@@ -1,0 +1,116 @@
+-- Adapted for dotted module paths from the workspace verification utility
+-- arxiv-2611.19370-reference-wip/audit/Replay.lean.
+import Lean.Replay
+import Lean.Util.FoldConsts
+import Lean.Util.Path
+
+/-! Local verification utility. This file is never imported by the
+mathematical development. Only Lean and the locked external dependencies
+are imported into the initial environment. Each project module is then
+submitted to the kernel in the order specified by the dependency graph. -/
+
+open Lean
+
+namespace KacAudit
+
+def readList (file : System.FilePath) : IO (Array Name) := do
+  return (((← IO.FS.readFile file).splitOn "\n").filter (· != "")).toArray.map String.toName
+
+def axiomCheck (env : Kernel.Environment) (roots : Array Name) (locals : Std.HashSet Name)
+    (extra : Array Name := #[]) :
+    IO Unit := do
+  let mut seen : Std.HashSet Name := {}
+  let mut found : NameSet := {}
+  let mut pending := roots ++ extra
+  let mut project := 0
+  while !pending.isEmpty do
+    let name := pending.back!
+    pending := pending.pop
+    if seen.contains name then continue
+    seen := seen.insert name
+    if locals.contains name then project := project + 1
+    let some ci := env.find? name | throw (IO.userError s!"missing constant {name}")
+    if ci.isUnsafe || ci.isPartial then
+      throw (IO.userError s!"non-kernel dependency {name}")
+    if let .axiomInfo _ := ci then
+      unless [`propext, `Classical.choice, `Quot.sound].contains name do
+        throw (IO.userError s!"unexpected axiom {name}")
+      found := found.insert name
+    for dep in ci.getUsedConstantsAsSet do
+      if !seen.contains dep then pending := pending.push dep
+  IO.println s!"CLOSURE roots={roots.size} local={project} total={seen.size} axioms={found.toList}"
+
+/-- Independent modules can generate an equation or congruence theorem
+of the same name. Lean permits these duplicates if their types agree.
+Also check each second proof in a temporary extension under a fresh name.
+Only the original declaration is visible to subsequent modules. -/
+def checkRepeat (env : Kernel.Environment) (t : TheoremVal) (i : Nat) : IO Unit := do
+  let name := Name.num `KacAudit.repeated i
+  let copy : TheoremVal := {t with name, all := [name]}
+  match env.addDeclCore 0 0 (.thmDecl copy) (cancelTk? := none) with
+  | .ok _ => pure ()
+  | .error e => throw (IO.userError s!"repeat {t.name}: {← (e.toMessageData {}).toString}")
+
+def run (dir : System.FilePath) : IO Unit := do
+  initSearchPath (← findSysroot)
+  let modules ← readList (dir / "modules.txt")
+  let external ← readList (dir / "external.txt")
+  let roots ← readList (dir / "roots.txt")
+  if modules.isEmpty || roots.isEmpty then throw (IO.userError "empty replay plan")
+  for name in external do
+    unless (`Mathlib).isPrefixOf name do throw (IO.userError s!"untrusted external import {name}")
+  let imports : Array Import := external.map fun name => {module := name}
+  let imported ← importModules imports {} 0
+  let mut env := imported.toKernelEnv
+  let mut names : Std.HashSet Name := {}
+  let mut processed : Std.HashSet Name := {}
+  let mut theorems : Std.HashSet Name := {}
+  let mut repeated := 0
+  let mut extra : Array Name := #[]
+  let mut count := 0
+  let out ← IO.getStdout
+  for mod in modules do
+    let path := dir / ((mod.toString.replace "." "/") ++ ".olean")
+    if (← (OLeanLevel.private.adjustFileName path).pathExists) then
+      throw (IO.userError s!"multi-part local object unsupported {mod}")
+    let (obj, _) ← readModuleData path
+    for imp in obj.imports do
+      unless imp.module == `Init || external.contains imp.module || processed.contains imp.module do
+        throw (IO.userError s!"unexpected or out-of-order import {imp.module} in {mod}")
+    let mut incoming : Std.HashMap Name ConstantInfo := {}
+    let mut duplicates : Array TheoremVal := #[]
+    for ci in obj.constants do
+      if incoming.contains ci.name then throw (IO.userError s!"repeated within module {ci.name}")
+      if let .axiomInfo _ := ci then throw (IO.userError s!"local axiom {ci.name}")
+      if ci.isUnsafe || ci.isPartial then
+        throw (IO.userError s!"non-kernel local declaration {mod} {ci.name}")
+      if (env.find? ci.name).isSome then
+        let .thmInfo t := ci | throw (IO.userError s!"repeated non-theorem {ci.name}")
+        duplicates := duplicates.push t
+        for dep in ci.getUsedConstantsAsSet do
+          if dep == ci.name then throw (IO.userError s!"self reference {ci.name}")
+          extra := extra.push dep
+      if let .thmInfo _ := ci then theorems := theorems.insert ci.name
+      names := names.insert ci.name
+      incoming := incoming.insert ci.name ci
+    env ← env.replay incoming
+    for t in duplicates do
+      checkRepeat env t repeated
+      repeated := repeated + 1
+      IO.println s!"RECHECK {mod} {t.name}"
+    count := count + incoming.size
+    processed := processed.insert mod
+    IO.println s!"REPLAY {mod} {incoming.size}"
+    out.flush
+  for root in roots do
+    unless theorems.contains root do throw (IO.userError s!"missing local theorem {root}")
+  IO.println s!"TOTAL modules={processed.size} declarations={names.size} theorems={theorems.size} excluded=0 entries={count} repeated={repeated}"
+  axiomCheck env roots names
+  axiomCheck env names.toArray names extra
+  IO.println "KERNEL REPLAY PASSED"
+
+end KacAudit
+
+def main (args : List String) : IO Unit := do
+  let [dir] := args | throw (IO.userError "expected a build directory")
+  KacAudit.run dir

@@ -1,0 +1,17 @@
+{
+  "image_platform": "linux/amd64",
+  "lean": "6a10ac8c22beadecabdbb0919c2b50214762f91d",
+  "lean_version": "4.34.0-rc2",
+  "mathlib_archive_sha256": "27dab0e3936f6534dd79ad116134339b2727aeed0380ea48953fe4cd8e8c71ce",
+  "packages": {
+    "Cli": "ab3a82db9fea14cf0fd7f5a2de650f4b534640af",
+    "LeanSearchClient": "ba67e212be1197b84c1f1f6299488a10a3002713",
+    "Qq": "507746ab8f4b643ccdacb2ec4cdb5853fa9f8ab3",
+    "aesop": "18889deb9e83ea7420ef51c160d6f88552e744e3",
+    "batteries": "4cac2177c37f5530c4da76aa8e4307f3fc9e4dcb",
+    "importGraph": "e6f3c9cd0408a0024ba182319984f6243752cf4d",
+    "mathlib": "369aeb92f434826041d430d3b015d6ab0006bf72",
+    "plausible": "d9598f07b1bc701f1e3aae163d2681c1fd978793",
+    "proofwidgets": "a8acbfd87375ff4abe14ce09db5b7664d383bc7f"
+  }
+}

@@ -1,0 +1,127 @@
+KacLandau.paper {γ T : ℝ} (range : γ ∈ Icc (-3) 1) (hT : 0 < T) (f : Curve) (F : Ensemble)
+  (initial : ∃ B, ∀ᵐ (x : Velocity), (f 0).val x ≤ B)
+  (bounded : ∃ A, ∀ᵐ (t : ℝ) ∂volume.restrict (Ioi 0), ∀ᵐ (x : Velocity), (f t).val x ≤ A)
+  (energy : ∀ (t : ℝ), 0 ≤ t → NormalEnergy (f t)) (trace : WeakTests f (𝓝[>] 0) (f 0))
+  (S D : ℝ → SchwartzMap Velocity ℝ) (value : ∀ (t : ℝ), 0 < t → ⇑(S t) = (f t).val)
+  (diff : ∀ (t : ℝ), 0 < t → HasDerivAt S (D t) t) (cont : ContinuousOn D (Ioi 0))
+  (equation : ∀ (t : ℝ), 0 < t → ∀ (v : Velocity), (D t) v = landau γ (f t).val v)
+  (master : ∀ (n : ℕ), 0 < n → UniqueCb γ T ((f 0).tensor n) (F n)) (p : Velocity → Vec)
+  (meas : ∀ (i : Axis), Measurable fun v => p v i)
+  (weak : ∀ (i : Axis), WeakPartial i (f 0).val fun v => (f 0).val v * p v i)
+  (fisher : Integrable (fun v => br (max (-γ) (2 * γ + 6)) v * vecSq (p v)) (f 0).prob) (m : ℝ)
+  (high : max 6 (2 * γ + 8) < m) (moment : Integrable (br m) (f 0).prob) : UniformChaos T F f
+KacLandau.Article.bounded_tests {γ T M : ℝ} {f : Curve} {a : ScalarField} {F : Ensemble} (h : SmoothSolution γ M f a)
+  (info : FiniteFisher γ (f 0)) (moment : HighMoment γ (f 0)) (hT : 0 < T) (q : CbFamily γ T (f 0) F) :
+  UniformChaos T F f
+KacLandau.Article.sqrt_version {γ T M : ℝ} {f : Curve} {a : ScalarField} {F : Ensemble} (h : SmoothSolution γ M f a)
+  (sys : CbFamily γ T (f 0) F) (info : RootFisher γ (f 0)) (moment : HighMoment γ (f 0)) (p : 0 < T) :
+  UniformChaos T F f
+KacLandau.Article.coulomb {T M : ℝ} {f : Curve} {a : ScalarField} {F : Ensemble} (h : SmoothSolution (-3) M f a)
+  (sys : CbFamily (-3) T (f 0) F) (g : Velocity → Vec) (meas : ∀ (i : Axis), Measurable fun v => g v i)
+  (weak : ∀ (i : Axis), WeakPartial i (fun v => √((f 0).val v)) fun v => g v i)
+  (fisher : Integrable (fun v => br 3 v * vecSq (g v)) volume) {m : ℝ} (hm : 6 < m)
+  (moment : Integrable (br m) (f 0).prob) (p : 0 < T) : UniformChaos T F f
+KacLandau.Article.classical_fisher {f : Curve} {a : ScalarField} {F : Ensemble} {γ T M m : ℝ}
+  (h : SmoothSolution γ M f a) (sys : CbFamily γ T (f 0) F) (c : ContDiff ℝ 1 (f 0).val)
+  (info :
+    Integrable (fun v => br (max (-γ) (2 * γ + 6)) v * vecSq (grad (fun x => Real.log ((f 0).val x)) v)) (f 0).prob)
+  (hm : max 6 (2 * γ + 8) < m) (moment : Integrable (br m) (f 0).prob) (p : 0 < T) : UniformChaos T F f
+KacLandau.Article.entropy_integrable {γ T M : ℝ} {f : Curve} {a : ScalarField} {F : Ensemble}
+  (h : SmoothSolution γ M f a) (sys : CbFamily γ T (f 0) F) (p : 0 < T) {t : ℝ} (ht : t ∈ Icc 0 T) (n : ℕ) :
+  Integrable (fun x => (F n t).val x * Real.log ((F n t).val x)) volume ∧
+    Integrable (fun x => (f t).val x * Real.log ((f t).val x)) volume
+KacLandau.Article.couplings {n k : ℕ} {γ T M : ℝ} {f : Curve} {a : ScalarField} {F : Ensemble}
+  (h : SmoothSolution γ M f a) (sys : CbFamily γ T (f 0) F) (p : 0 < T) {t : ℝ} (ht : t ∈ Icc 0 T) (hn : k ≤ n) :
+  (∃ π, Couples π ((F n t).marginal (f t) k).prob ((f t).tensor k).prob) ∧
+    ∀ (π : Measure ((Fin k → Velocity) × (Fin k → Velocity))),
+      Couples π ((F n t).marginal (f t) k).prob ((f t).tensor k).prob →
+        Integrable sqCost π ∧ ∫ (z : (Fin k → Velocity) × (Fin k → Velocity)), sqCost z ∂π ≤ 12 * ↑k
+KacLandau.Article.uniform {γ T M : ℝ} {f : Curve} {a : ScalarField} {F : Ensemble} (h : SmoothSolution γ M f a)
+  (sys : IntegratedFamily γ T (f 0) F) (info : FiniteFisher γ (f 0)) (moment : HighMoment γ (f 0)) (hT : 0 < T) :
+  UniformChaos T F f
+KacLandau.Article.main_results {γ T M : ℝ} {f : Curve} {a : ScalarField} {F : Ensemble} (h : SmoothSolution γ M f a)
+  (sys : IntegratedFamily γ T (f 0) F) (info : FiniteFisher γ (f 0)) (moment : HighMoment γ (f 0)) (hT : 0 < T)
+  (t : ℝ) : t ∈ Icc 0 T → Chaos (fun n => F n t) (f t)
+KacLandau.Article.theorem_1_1 {γ T M : ℝ} {f : Curve} {a : ScalarField} {F : Ensemble} (h : SmoothSolution γ M f a)
+  (sys : IntegratedFamily γ T (f 0) F) (info : FiniteFisher γ (f 0)) (moment : HighMoment γ (f 0)) (hT : 0 < T) (t : ℝ)
+  (ht : t ∈ Icc 0 T) (k : ℕ) (hk : 1 ≤ k) (φ : Velocity → ℝ) (d : ContDiff ℝ ∞ φ) (c : HasCompactSupport φ) :
+  Tendsto (fun n => ∫ (x : Config k), (((F n t).marginal (f t) k).val x - ((f t).tensor k).val x) * ∏ i, φ (x i)) atTop
+    (𝓝 0)
+KacLandau.Article.corollary_1_3 {γ T M : ℝ} {f : Curve} {a : ScalarField} {F : Ensemble} (h : SmoothSolution γ M f a)
+  (sys : IntegratedFamily γ T (f 0) F) (info : FiniteFisher γ (f 0)) (moment : HighMoment γ (f 0)) (hT : 0 < T) (t : ℝ)
+  (ht : t ∈ Icc 0 T) (k : ℕ) (hk : 1 ≤ k) :
+  Tendsto (fun n => wasserstein₂ ((F n t).marginal (f t) k) ((f t).tensor k)) atTop (𝓝 0)
+KacLandau.Article.theorem_1_4 {γ T M : ℝ} {f : Curve} {a : ScalarField} {F : Ensemble} (h : SmoothSolution γ M f a)
+  (sys : IntegratedFamily γ T (f 0) F) (info : FiniteFisher γ (f 0)) (moment : HighMoment γ (f 0)) (hT : 0 < T) (t : ℝ)
+  (ht : t ∈ Icc 0 T) :
+  Tendsto (fun n => (F n t).entropy / ↑n) atTop (𝓝 (f t).entropy) ∧
+    ∀ (k : ℕ),
+      1 ≤ k →
+        Tendsto (fun n => ∫ (x : Config k), |((F n t).marginal (f t) k).val x - ((f t).tensor k).val x|) atTop (𝓝 0)
+KacLandau.Article.exists_family {γ T M : ℝ} {f : Curve} {a : ScalarField} (h : SmoothSolution γ M f a)
+  (info : FiniteFisher γ (f 0)) (moment : HighMoment γ (f 0)) (hT : 0 < T) :
+  ∃ G, (∀ (n : ℕ), IntegratedWeak (landauMaster γ n) T ((f 0).tensor n) (G n)) ∧ UniformChaos T G f
+KacLandau.main_results {γ T : ℝ} {f : Curve} {a : ScalarField} {F : Ensemble} (h : Reference γ f a)
+  (sys : MasterFamily γ T (f 0) F) (info : FiniteFisher γ (f 0)) (moment : HighMoment γ (f 0)) (hT : 0 < T) (t : ℝ) :
+  t ∈ Icc 0 T → Chaos (fun n => F n t) (f t)
+KacLandau.contiguous_and_chaotic {γ T : ℝ} {f : Curve} {a : ScalarField} {F : Ensemble} (h : Reference γ f a)
+  (sys : MasterFamily γ T (f 0) F) (info : FiniteFisher γ (f 0)) (moment : HighMoment γ (f 0)) (hT : 0 < T) (t : ℝ)
+  (ht : t ∈ Icc 0 T) : Contiguous (fun n => (F n t).prob) (f t).prob ∧ Chaos (fun n => F n t) (f t)
+KacLandau.theorem_1_1 {γ T : ℝ} {f : Curve} {a : ScalarField} {F : Ensemble} (h : Reference γ f a)
+  (sys : MasterFamily γ T (f 0) F) (info : FiniteFisher γ (f 0)) (moment : HighMoment γ (f 0)) (hT : 0 < T) (t : ℝ)
+  (ht : t ∈ Icc 0 T) (k : ℕ) (hk : 1 ≤ k) (φ : Velocity → ℝ) (d : ContDiff ℝ ∞ φ) (c : HasCompactSupport φ) :
+  Tendsto (fun n => ∫ (x : Config k), (((F n t).marginal (f t) k).val x - ((f t).tensor k).val x) * ∏ i, φ (x i)) atTop
+    (𝓝 0)
+KacLandau.corollary_1_3 {γ T : ℝ} {f : Curve} {a : ScalarField} {F : Ensemble} (h : Reference γ f a)
+  (sys : MasterFamily γ T (f 0) F) (info : FiniteFisher γ (f 0)) (moment : HighMoment γ (f 0)) (hT : 0 < T) (t : ℝ)
+  (ht : t ∈ Icc 0 T) (k : ℕ) (hk : 1 ≤ k) :
+  Tendsto (fun n => wasserstein₂ ((F n t).marginal (f t) k) ((f t).tensor k)) atTop (𝓝 0)
+KacLandau.theorem_1_4 {γ T : ℝ} {f : Curve} {a : ScalarField} {F : Ensemble} (h : Reference γ f a)
+  (sys : MasterFamily γ T (f 0) F) (info : FiniteFisher γ (f 0)) (moment : HighMoment γ (f 0)) (hT : 0 < T) (t : ℝ)
+  (ht : t ∈ Icc 0 T) :
+  Tendsto (fun n => (F n t).entropy / ↑n) atTop (𝓝 (f t).entropy) ∧
+    ∀ (k : ℕ),
+      1 ≤ k →
+        Tendsto (fun n => ∫ (x : Config k), |((F n t).marginal (f t) k).val x - ((f t).tensor k).val x|) atTop (𝓝 0)
+KacLandau.MaxwellMolecules.well_posed {T M : ℝ} {P : PDF Velocity} (p : 0 < T) (e : NormalEnergy P) (m : 1 ≤ M)
+  (c : ∀ᵐ (x : Velocity), P.val x ≤ M) (n : ℕ) : ∃ G, UniqueIntegrated (landauMaster 0 n) T (P.tensor n) G
+KacLandau.MaxwellMolecules.uniform {T M : ℝ} {f : Curve} {a : ScalarField} {F : Ensemble} (h : SmoothSolution 0 M f a)
+  (sys : ∀ (n : ℕ), 0 < n → IntegratedWeak (landauMaster 0 n) T ((f 0).tensor n) (F n)) (info : FiniteFisher 0 (f 0))
+  (moment : HighMoment 0 (f 0)) (p : 0 < T) : UniformChaos T F f
+KacLandau.Equilibrium.solution {γ : ℝ} (a : -3 ≤ γ) (b : γ ≤ 1) :
+  SmoothSolution γ Equilibrium.cap (fun x => Equilibrium.law) fun x x_1 => 0
+KacLandau.Equilibrium.example_all {T : ℝ} (p : 0 < T) :
+  UniformChaos T (fun n x => Equilibrium.law.tensor n) fun x => Equilibrium.law
+'KacLandau.paper' depends on axioms: [propext, Classical.choice, Quot.sound]
+'KacLandau.Article.bounded_tests' depends on axioms: [propext, Classical.choice, Quot.sound]
+'KacLandau.Article.sqrt_version' depends on axioms: [propext, Classical.choice, Quot.sound]
+'KacLandau.Article.coulomb' depends on axioms: [propext, Classical.choice, Quot.sound]
+'KacLandau.Article.classical_fisher' depends on axioms: [propext, Classical.choice, Quot.sound]
+'KacLandau.Article.entropy_integrable' depends on axioms: [propext, Classical.choice, Quot.sound]
+'KacLandau.Article.couplings' depends on axioms: [propext, Classical.choice, Quot.sound]
+'KacLandau.NormalSystem.transport_formula' depends on axioms: [propext, Classical.choice, Quot.sound]
+'KacLandau.RootFisher.score' depends on axioms: [propext, Classical.choice, Quot.sound]
+'KacLandau.WeakPair.square' depends on axioms: [propext, Classical.choice, Quot.sound]
+'KacLandau.UniqueCb.compact' depends on axioms: [propext, Classical.choice, Quot.sound]
+'KacLandau.Equilibrium.stationary' depends on axioms: [propext, Classical.choice, Quot.sound]
+'KacLandau.Equilibrium.family' depends on axioms: [propext, Classical.choice, Quot.sound]
+'KacLandau.Equilibrium.particle' depends on axioms: [propext, Classical.choice, Quot.sound]
+'KacLandau.Equilibrium.example_all' depends on axioms: [propext, Classical.choice, Quot.sound]
+'KacLandau.MaxwellMolecules.well_posed' depends on axioms: [propext, Classical.choice, Quot.sound]
+'KacLandau.MaxwellMolecules.uniform' depends on axioms: [propext, Classical.choice, Quot.sound]
+'KacLandau.Article.main_results' depends on axioms: [propext, Classical.choice, Quot.sound]
+'KacLandau.Article.uniform' depends on axioms: [propext, Classical.choice, Quot.sound]
+'KacLandau.Article.theorem_1_1' depends on axioms: [propext, Classical.choice, Quot.sound]
+'KacLandau.Article.corollary_1_3' depends on axioms: [propext, Classical.choice, Quot.sound]
+'KacLandau.Article.theorem_1_4' depends on axioms: [propext, Classical.choice, Quot.sound]
+'KacLandau.Article.exists_family' depends on axioms: [propext, Classical.choice, Quot.sound]
+'KacLandau.SmoothSolution.reference' depends on axioms: [propext, Classical.choice, Quot.sound]
+'KacLandau.integrated_family_iff' depends on axioms: [propext, Classical.choice, Quot.sound]
+'KacLandau.exists_particle_law' depends on axioms: [propext, Classical.choice, Quot.sound]
+'KacLandau.main_results' depends on axioms: [propext, Classical.choice, Quot.sound]
+'KacLandau.contiguous_and_chaotic' depends on axioms: [propext, Classical.choice, Quot.sound]
+'KacLandau.theorem_1_1' depends on axioms: [propext, Classical.choice, Quot.sound]
+'KacLandau.corollary_1_3' depends on axioms: [propext, Classical.choice, Quot.sound]
+'KacLandau.theorem_1_4' depends on axioms: [propext, Classical.choice, Quot.sound]
+'KacLandau.Reference.pair_estimate' depends on axioms: [propext, Classical.choice, Quot.sound]
+'KacLandau.uniform_fisher' depends on axioms: [propext, Classical.choice, Quot.sound]

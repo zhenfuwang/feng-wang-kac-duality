@@ -1,0 +1,26 @@
+{
+  "image": "Lean (version 4.34.0-rc2, x86_64-unknown-linux-gnu, commit 6a10ac8c22beadecabdbb0919c2b50214762f91d, Release)",
+  "local": "Lean (version 4.34.0-rc2, arm64-apple-darwin24.6.0, commit 6a10ac8c22beadecabdbb0919c2b50214762f91d, Release)",
+  "mathlib_files_compared": 9053,
+  "commits": {
+    "mathlib": "369aeb92f434826041d430d3b015d6ab0006bf72",
+    "plausible": "d9598f07b1bc701f1e3aae163d2681c1fd978793",
+    "LeanSearchClient": "ba67e212be1197b84c1f1f6299488a10a3002713",
+    "importGraph": "e6f3c9cd0408a0024ba182319984f6243752cf4d",
+    "proofwidgets": "a8acbfd87375ff4abe14ce09db5b7664d383bc7f",
+    "aesop": "18889deb9e83ea7420ef51c160d6f88552e744e3",
+    "Qq": "507746ab8f4b643ccdacb2ec4cdb5853fa9f8ab3",
+    "batteries": "4cac2177c37f5530c4da76aa8e4307f3fc9e4dcb",
+    "Cli": "ab3a82db9fea14cf0fd7f5a2de650f4b534640af"
+  },
+  "paper_url": "https://arxiv.org/src/2506.14309v2",
+  "paper_archive_sha256": "dd2636c8d4320141e2506f0e053ab6746a752e73562e5128e7527a61a5f4c667",
+  "main_tex_sha256": "e587babf073da416db2672c1ece61d65903d08553dd8b127187ae5dc9bd04fd8",
+  "mathlib_comparison_scope": {
+    "lean_sources": 9051,
+    "metadata": [
+      "lean-toolchain",
+      "lake-manifest.json"
+    ]
+  }
+}
