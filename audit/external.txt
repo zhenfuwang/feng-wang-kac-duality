@@ -1,4 +1,5 @@
 Mathlib.Algebra.BigOperators.Group.Finset.Powerset
+Mathlib.Analysis.Calculus.ContDiff.Convolution
 Mathlib.Analysis.Calculus.ContDiff.Deriv
 Mathlib.Analysis.Calculus.Deriv.Add
 Mathlib.Analysis.Calculus.Deriv.MeanValue
@@ -35,6 +36,7 @@ Mathlib.MeasureTheory.Function.AEEqOfIntegral
 Mathlib.MeasureTheory.Function.AEEqOfLIntegral
 Mathlib.MeasureTheory.Function.ConvergenceInMeasure
 Mathlib.MeasureTheory.Function.L2Space
+Mathlib.MeasureTheory.Function.LpSeminorm.Prod
 Mathlib.MeasureTheory.Integral.Bochner.ContinuousLinearMap
 Mathlib.MeasureTheory.Integral.DominatedConvergence
 Mathlib.MeasureTheory.Integral.IntervalIntegral.AbsolutelyContinuousFun
@@ -44,6 +46,7 @@ Mathlib.MeasureTheory.Integral.Pi
 Mathlib.MeasureTheory.Measure.CharacteristicFunction.Basic
 Mathlib.MeasureTheory.Measure.Haar.InnerProductSpace
 Mathlib.MeasureTheory.Measure.Prokhorov
+Mathlib.MeasureTheory.Measure.SeparableMeasure
 Mathlib.MeasureTheory.OuterMeasure.OfAddContent
 Mathlib.Probability.BrownianMotion.Basic
 Mathlib.Probability.Independence.Basic

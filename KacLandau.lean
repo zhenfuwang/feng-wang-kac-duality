@@ -13,5 +13,9 @@ import KacLandau.SDEInitial
 import KacLandau.SDEMartingale
 import KacLandau.EntropyWeak
 import KacLandau.HierarchyLocalEquation
+import KacLandau.EntropyRootRigidity
+import KacLandau.HierarchyPatchSequence
+import KacLandau.HierarchyRegularLimit
+import KacLandau.SDEDriverSystemOrdered
 
 /-! # Kac's program for the Landau equation, ARMA 250, Article 72 (2026) -/

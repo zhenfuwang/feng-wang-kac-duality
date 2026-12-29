@@ -647,6 +647,191 @@ KacLandau.Appendix.weak_score_solution {γ T M : ℝ} {n : ℕ} {P : PDF Velocit
               ∀ t ∈ Icc 0 T,
                 ∫ (s : ℝ) in Ioc 0 t, ‖v s‖ ^ 2 = Barrier.Entropy.dissipation γ G t ∧
                   (G t).entropy + ∫ (s : ℝ) in Ioc 0 t, ‖v s‖ ^ 2 ≤ ↑n * P.entropy
+KacLandau.Hierarchy.Bridge.spatial_identity {γ B : ℝ} {f : Curve} {a : ScalarField} {W : (N : ℕ) → ℝ → Test (Config N)}
+  {k : ℕ} : Hierarchy.Bridge.PatchIdentity γ f a W k B
+KacLandau.Hierarchy.Bridge.regular_limit {T γ B M : ℝ} {f : Curve} {a : ScalarField} {φ : Velocity → ℝ}
+  (h : SmoothSolution γ M f a) (info : FiniteFisher γ (f 0)) (moment : HighMoment γ (f 0)) (z : 0 < T) (k : ℕ)
+  (c : Continuous φ) (bp : 0 < B) (bd : ∀ (x : Velocity), |φ x| ≤ B) :
+  ∃ W,
+    Duality.IsDual γ T (Duality.observable k c bp bd) W ∧
+      ∀ (ρ : ℕ → ℕ),
+        StrictMono ρ →
+          ∃ θ v,
+            StrictMono θ ∧
+              Hierarchy.Compactness.TestsLimit f T (Hierarchy.physical k B W) (ρ ∘ θ) v ∧
+                Hierarchy.Rows.Spatial f T v ∧
+                  (∀ (n : ℕ), Hierarchy.Rows.Joint (v n)) ∧
+                    (∀ (n : ℕ),
+                        Hierarchy.Compactness.Cap (Hierarchy.times T) volume (Hierarchy.Compactness.lift f (v n))
+                          (B ^ k)) ∧
+                      (∀ (g : Hierarchy.Factors 0),
+                          Hierarchy.Bridge.ZeroTrace γ T f a v g ((∫ (x : Velocity), φ x ∂(f T).prob) ^ k)) ∧
+                        ∀ (n : ℕ),
+                          0 < n →
+                            Hierarchy.Bridge.LocalLimit γ T f a v n ∧
+                              Hierarchy.Bridge.Interior γ T f a v (Hierarchy.physical k B W) (ρ ∘ θ) n ∧
+                                ∃ F,
+                                  Hierarchy.Bridge.SlicesAt f T v (Hierarchy.physical k B W) (ρ ∘ θ) (B ^ k) F ∧
+                                    (fun x => F (T, x)) =ᵐ[volume] 0 ∧
+                                      ∀ τ ∈ Ioc 0 T,
+                                        ∀ (g : ↥(Lp ℝ 2 (law n (f τ).prob))),
+                                          ContinuousWithinAt
+                                            (fun t => ∫ (x : Config n), F (t, x) * (√(((f τ).tensor n).val x) * ↑↑g x))
+                                            (Ioc 0 T) τ
+KacLandau.Hierarchy.Bridge.SlicesAt.products {T γ B : ℝ} {f : Curve} {a : ScalarField} {v : Hierarchy.Levels}
+  {σ : ℕ → ℕ} {n : ℕ} {δ L τ : ℝ} {Φ : Hierarchy.Compactness.Family} {F : ℝ × Config n → ℝ}
+  (b : Hierarchy.Bridge.SlicesAt f T v Φ σ B F) (e : Hierarchy.Bridge.Interior γ T f a v Φ σ n)
+  (g : Hierarchy.Factors n) (m : ∀ (i : Fin n), Profile (g i).val) (dp : 0 < δ) (dt : δ < τ) (le : τ ≤ T) (lp : 0 < L)
+  (lower : ∀ t ∈ Icc δ τ, ∀ (x : Config n), (Hierarchy.product g).val x ≠ 0 → L ≤ ((f t).tensor n).val x) :
+  ∃ Y Z,
+    Hierarchy.Bridge.PatchRate γ δ τ f a g v Z ∧
+      Y =ᵐ[volume.restrict (Icc δ τ)] Hierarchy.Trace.productPair v g ∧
+        AbsolutelyContinuousOnInterval Y δ τ ∧
+          (∀ᵐ (t : ℝ) ∂volume.restrict (Icc δ τ), HasDerivAt Y (Z t) t) ∧
+            ∀ t ∈ Ioc δ τ, ∫ (x : Config n), F (t, x) * Hierarchy.Bridge.rootTest f g t x = Y t
+KacLandau.Hierarchy.Bridge.projected_sequence {T γ B M : ℝ} {f : Curve} {a : ScalarField} {k : ℕ} {φ : Velocity → ℝ}
+  (h : SmoothSolution γ M f a) (info : FiniteFisher γ (f 0)) (mom : HighMoment γ (f 0)) (p : 0 < T) (c : Continuous φ)
+  (bp : 0 < B) (bd : ∀ (x : Velocity), |φ x| ≤ B)
+  (approx :
+    ∀ (v : Hierarchy.Levels),
+      Hierarchy.Rows.Spatial f T v →
+        (∀ (n : ℕ), Hierarchy.Rows.Joint (v n)) →
+          (∀ (n : ℕ),
+              Hierarchy.Compactness.Cap (Hierarchy.times T) volume (Hierarchy.Compactness.lift f (v n)) (B ^ k)) →
+            (∀ (g : Hierarchy.Factors 0),
+                Hierarchy.Bridge.ZeroTrace γ T f a v g ((∫ (x : Velocity), φ x ∂(f T).prob) ^ k)) →
+              ∀ (l : ∀ (n : ℕ), 0 < n → Hierarchy.Bridge.LocalLimit γ T f a v n) (n : ℕ) (hn : 0 < n),
+                ∃ D, D.Approximates ⋯) :
+  ∃ W,
+    Duality.IsDual γ T (Duality.observable k c bp bd) W ∧
+      ∀ (n : ℕ),
+        0 < n →
+          ∀ (g : ℝ → Config n → ℝ),
+            Hierarchy.Compactness.MixedTest (Hierarchy.times T) volume (Hierarchy.Compactness.lift f g) →
+              Tendsto
+                (fun N =>
+                  ∫ (t : ℝ),
+                    Hierarchy.Compactness.timePair f (Hierarchy.Compactness.scaled f (Hierarchy.physical k B W) n N) g
+                      t ∂Hierarchy.times T)
+                atTop (𝓝 0)
+KacLandau.SDE.Approx.exists_isometric_process {γ : ℝ} {P : PDF Velocity} {M T : ℝ} (lo : -3 ≤ γ) (hi : γ ≤ 1)
+  (p : 0 < T) (b : 0 < M) (h : ∀ᵐ (x : Velocity), P.val x ≤ M) (n : ℕ) :
+  ∃ Q F X,
+    ∃ (m : ∀ (t : NNReal), StronglyMeasurable (X t)) (A : SDE.MartingaleSystem γ X m ↑Q),
+      SDE.Approx.PathSolution γ T M P Q F ∧
+        ProbabilityTheory.HasLaw (X 0) (law n P.prob) ↑Q ∧
+          (∀ (t : NNReal), ProbabilityTheory.HasLaw (X t) (F ↑t).prob ↑Q) ∧
+            (∀ (q : SDE.Approx.Trajectory n) (t : NNReal), SDE.Approx.totals (X t q) = SDE.Approx.totals (X 0 q)) ∧
+              (∀ (f : Config n → ℝ),
+                  ContDiff ℝ 2 f →
+                    HasCompactSupport f → ∀ (c : SDE.Channel n) (t : NNReal), MemLp (SDE.integrand γ f c ∘ X t) 2 ↑Q) ∧
+                (∀ (f g : Config n → ℝ),
+                    ContDiff ℝ 2 f →
+                      HasCompactSupport f →
+                        ContDiff ℝ 2 g →
+                          HasCompactSupport g → Martingale (SDE.productProcess γ X f g) (Filtration.natural X m) ↑Q) ∧
+                  Nonempty (SDE.IntegralDecomposition A)
+KacLandau.SDE.Driver.exists_ordered_process {γ : ℝ} {P : PDF Velocity} {M T : ℝ} (lo : -3 ≤ γ) (hi : γ ≤ 1) (p : 0 < T)
+  (b : 0 < M) (h : ∀ᵐ (x : Velocity), P.val x ≤ M) (n : ℕ) :
+  ∃ Q F X,
+    ∃ (m : ∀ (t : NNReal), StronglyMeasurable (X t)) (A : SDE.MartingaleSystem γ X m ↑Q),
+      ∃ I L,
+        let μ := ↑Q;
+        have Z := L.pairPath I;
+        SDE.Approx.PathSolution γ T M P Q F ∧
+          ProbabilityTheory.HasLaw (fun z => X 0 z.1) (law n P.prob) (SDE.source n μ) ∧
+            (∀ (t : NNReal), ProbabilityTheory.HasLaw (fun z => X t z.1) (F ↑t).prob (SDE.source n μ)) ∧
+              (∀ (q : SDE.Approx.Trajectory n) (t : NNReal), SDE.Approx.totals (X t q) = SDE.Approx.totals (X 0 q)) ∧
+                (∀ (i j : Fin n) (t : NNReal), Measurable (Z i j t)) ∧
+                  (∀ (i j : Fin n) (t : NNReal) (q : SDE.Source n (SDE.Approx.Trajectory n)), Z j i t q = -Z i j t q) ∧
+                    (∀ᵐ (q : SDE.Source n (SDE.Approx.Trajectory n)) ∂SDE.source n μ, ∀ (i j : Fin n), Z i j 0 q = 0) ∧
+                      (∀ (s t : NNReal),
+                          s ≤ t →
+                            ∀ (B : Set (SDE.Approx.Trajectory n)),
+                              MeasurableSet B →
+                                ∀ (i j k l : Fin n) (a r : Axis),
+                                  ∫ (q : SDE.Source n (SDE.Approx.Trajectory n)) in Prod.fst ⁻¹' B,
+                                        (Z i j t q).ofLp a - (Z i j s q).ofLp a ∂SDE.source n μ =
+                                      0 ∧
+                                    ∫ (q : SDE.Source n (SDE.Approx.Trajectory n)) in Prod.fst ⁻¹' B,
+                                        ((Z i j t q).ofLp a - (Z i j s q).ofLp a) *
+                                          ((Z k l t q).ofLp r - (Z k l s q).ofLp r) ∂SDE.source n μ =
+                                      μ.real B * ((↑t - ↑s) * SDE.Driver.delta i j k l a r)) ∧
+                        ∀ (i : Fin n) (a : Axis) (t : NNReal),
+                          ∃ V,
+                            (∀ (k : ℕ),
+                                ↑↑(V k) =ᵐ[volume.prod μ]
+                                  (Ioc 0 ↑t ×ˢ univ).indicator fun z =>
+                                    shellCut k (X 0 z.2) •
+                                      √(2 / ↑n) •
+                                        ∑ j,
+                                          ∑ r,
+                                            SDE.sigma γ (X z.1.toNNReal z.2 i - X z.1.toNNReal z.2 j) a r •
+                                              SDE.Driver.pairDirection i j r) ∧
+                              ∀ᵐ (q : SDE.Source n (SDE.Approx.Trajectory n)) ∂SDE.source n μ,
+                                ∀ᶠ (k : ℕ) in atTop,
+                                  ↑↑((L.completed I) (V k)) q =
+                                    (X t q.1 i).ofLp a - (X 0 q.1 i).ofLp a -
+                                      ∫ (u : ℝ) in Ioc 0 ↑t,
+                                        2 / ↑n * ∑ j, drift γ (X u.toNNReal q.1 i - X u.toNNReal q.1 j) a
+KacLandau.SDE.Driver.WienerIntegral.conditional_fourier.{u_1} {Ω : Type u_1} [MeasurableSpace Ω] {μ : Measure Ω}
+  [IsProbabilityMeasure μ] {n : ℕ} {γ : ℝ} {X : NNReal → Ω → Config n} {m : ∀ (t : NNReal), StronglyMeasurable (X t)}
+  {A : SDE.MartingaleSystem γ X m μ} (L : SDE.Driver.WienerIntegral n μ) (I : SDE.IntegralDecomposition A)
+  (a : SDE.Driver.Pulse n Ω) :
+  ∀ᵐ (q : Ω) ∂μ,
+    ∀ (r : ℝ),
+      charFun (Measure.map (fun w => ↑↑((L.completed I) (SDE.Driver.Pulse.H μ a)) (q, w)) (SDE.Driver.ν n)) r =
+        Complex.exp (↑r * ↑(↑↑(I.integral (SDE.Driver.Pulse.H μ a)) q) * Complex.I) *
+          Complex.exp (-↑r ^ 2 * ↑(∫ (t : ℝ), ‖↑↑(I.residual (SDE.Driver.Pulse.H μ a)) (t, q)‖ ^ 2) / 2)
+KacLandau.Appendix.projected_root_solution {γ T M : ℝ} {n : ℕ} {P : PDF Velocity}
+  (sol : Appendix.ClassicalSolvability γ (T + 1) n) (lo : -3 ≤ γ) (hi : γ ≤ 1) (p : 0 ≤ T)
+  (ip : Integrable kinetic P.prob) (m : 0 ≤ M) (b : ∀ᵐ (x : Velocity), P.val x ≤ M) :
+  ∃ G Q,
+    IntegratedWeak (landauMaster γ n) T (P.tensor n) G ∧
+      G 0 = P.tensor n ∧
+        Barrier.Entropy.PairContinuous T G ∧
+          (∀ᵐ (s : ℝ) ∂volume.restrict (Ioc 0 T), Barrier.Entropy.Root.ProjectedRoot γ (G s) (Q s)) ∧
+            IntegrableOn (fun s => ∫ (x : Config n), Barrier.Entropy.Root.cartesian γ (Q s) x) (Ioc 0 T) volume ∧
+              ∀ t ∈ Icc 0 T,
+                ∫ (s : ℝ) in Ioc 0 t, ∫ (x : Config n), Barrier.Entropy.Root.cartesian γ (Q s) x =
+                    Barrier.Entropy.dissipation γ G t ∧
+                  (G t).entropy + ∫ (s : ℝ) in Ioc 0 t, ∫ (x : Config n), Barrier.Entropy.Root.cartesian γ (Q s) x ≤
+                    ↑n * P.entropy
+KacLandau.Appendix.exists_entropy_le_initial {n : ℕ} {M γ T : ℝ} {P : PDF (Config n)} (lo : -3 ≤ γ) (hi : γ ≤ 1)
+  (p : 0 < T) (ip : Integrable energy P.prob) (b : ∀ᵐ (x : Config n), P.val x ≤ M) :
+  ∃ G, IntegratedWeak (landauMaster γ n) T P G ∧ ∀ t ∈ Icc 0 T, (G t).entropy ≤ P.entropy
+KacLandau.UniqueIntegrated.entropy_antitone {n : ℕ} {γ T : ℝ} {P : PDF (Config n)} {G : ℝ → PDF (Config n)}
+  (a : UniqueIntegrated (landauMaster γ n) T P G) (lo : -3 ≤ γ) (hi : γ ≤ 1) (ip : Integrable energy P.prob) :
+  AntitoneOn (fun t => (G t).entropy) (Icc 0 T)
+KacLandau.Appendix.correlated_projected_solution {n : ℕ} {γ T M : ℝ} {P : PDF (Config n)}
+  (sol : Appendix.ClassicalSolvability γ (T + 1) n) (lo : -3 ≤ γ) (hi : γ ≤ 1) (p : 0 ≤ T)
+  (ip : Integrable energy P.prob) (m : 0 ≤ M) (b : ∀ᵐ (x : Config n), P.val x ≤ M) :
+  ∃ F Q,
+    IntegratedWeak (landauMaster γ n) T P F ∧
+      (∀ᵐ (s : ℝ) ∂volume.restrict (Ioc 0 T), Barrier.Entropy.Root.ProjectedRoot γ (F s) (Q s)) ∧
+        IntegrableOn (fun s => ∫ (x : Config n), Barrier.Entropy.Root.cartesian γ (Q s) x) (Ioc 0 T) volume ∧
+          ∀ t ∈ Icc 0 T,
+            ∫ (s : ℝ) in Ioc 0 t, ∫ (x : Config n), Barrier.Entropy.Root.cartesian γ (Q s) x =
+                Barrier.Entropy.dissipation γ F t ∧
+              (F t).entropy + ∫ (s : ℝ) in Ioc 0 t, ∫ (x : Config n), Barrier.Entropy.Root.cartesian γ (Q s) x ≤
+                P.entropy
+KacLandau.UniqueIntegrated.projected_dissipation {n : ℕ} {γ T : ℝ} {P : PDF (Config n)} {G : ℝ → PDF (Config n)}
+  (a : UniqueIntegrated (landauMaster γ n) T P G) (sol : Appendix.ClassicalSolvability γ (T + 1) n) (lo : -3 ≤ γ)
+  (hi : γ ≤ 1) (ip : Integrable energy P.prob) (p : 0 < T) :
+  ∃ Q,
+    (∀ᵐ (r : ℝ) ∂volume.restrict (Ioc 0 T), Barrier.Entropy.Root.ProjectedRoot γ (G r) (Q r)) ∧
+      IntegrableOn (fun r => ∫ (x : Config n), Barrier.Entropy.Root.cartesian γ (Q r) x) (Ioc 0 T) volume ∧
+        (∀ t ∈ Icc 0 T,
+            ∫ (r : ℝ) in Ioc 0 t, ∫ (x : Config n), Barrier.Entropy.Root.cartesian γ (Q r) x =
+              Barrier.Entropy.dissipation γ G t) ∧
+          ∀ s ∈ Icc 0 T,
+            ∀ t ∈ Icc s T,
+              (G t).entropy + ∫ (r : ℝ) in Ioc s t, ∫ (x : Config n), Barrier.Entropy.Root.cartesian γ (Q r) x ≤
+                (G s).entropy
+KacLandau.IntegratedWeak.maxwellian_of_entropy {n : ℕ} {γ T : ℝ} {F : ℝ → PDF (Config n)}
+  (a : IntegratedWeak (landauMaster γ n) T (Equilibrium.law.tensor n) F)
+  (h : ∀ t ∈ Icc 0 T, (F t).entropy ≤ (Equilibrium.law.tensor n).entropy) (t : ℝ) :
+  t ∈ Icc 0 T → (F t).prob = (Equilibrium.law.tensor n).prob
 'KacLandau.paper' depends on axioms: [propext, Classical.choice, Quot.sound]
 'KacLandau.Article.bounded_tests' depends on axioms: [propext, Classical.choice, Quot.sound]
 'KacLandau.Article.sqrt_version' depends on axioms: [propext, Classical.choice, Quot.sound]
@@ -887,3 +1072,99 @@ KacLandau.Appendix.weak_score_solution {γ T M : ℝ} {n : ℕ} {P : PDF Velocit
 'KacLandau.Barrier.Entropy.weak_pairing_continuous' depends on axioms: [propext, Classical.choice, Quot.sound]
 'KacLandau.Barrier.Entropy.scores_on_interval' depends on axioms: [propext, Classical.choice, Quot.sound]
 'KacLandau.Appendix.weak_score_solution' depends on axioms: [propext, Classical.choice, Quot.sound]
+'KacLandau.Hierarchy.SpatialRows.angle_pair' depends on axioms: [propext, Classical.choice, Quot.sound]
+'KacLandau.Hierarchy.SpatialRows.edge_draw' depends on axioms: [propext, Classical.choice, Quot.sound]
+'KacLandau.Hierarchy.SpatialRows.edge_vanish' depends on axioms: [propext, Classical.choice, Quot.sound]
+'KacLandau.Hierarchy.SpatialRows.cancellation' depends on axioms: [propext, Classical.choice, Quot.sound]
+'KacLandau.Hierarchy.SpatialRows.Placement.internal' depends on axioms: [propext, Classical.choice, Quot.sound]
+'KacLandau.Hierarchy.SpatialRows.Placement.mixed' depends on axioms: [propext, Classical.choice, Quot.sound]
+'KacLandau.Hierarchy.SpatialRows.Placement.external' depends on axioms: [propext, Classical.choice, Quot.sound]
+'KacLandau.Hierarchy.SpatialRows.Placement.time_block' depends on axioms: [propext, Classical.choice, Quot.sound]
+'KacLandau.Hierarchy.SpatialRows.signed_table' depends on axioms: [propext, Classical.choice, Quot.sound]
+'KacLandau.Hierarchy.SpatialRows.Placement.split' depends on axioms: [propext, Classical.choice, Quot.sound]
+'KacLandau.Hierarchy.Bridge.spatial_identity' depends on axioms: [propext, Classical.choice, Quot.sound]
+'KacLandau.Hierarchy.Bridge.patch' depends on axioms: [propext, Classical.choice, Quot.sound]
+'KacLandau.Hierarchy.Bridge.PatchIdentity.weak_trace' depends on axioms: [propext, Classical.choice, Quot.sound]
+'KacLandau.Hierarchy.Bridge.WeakTrace.regular' depends on axioms: [propext, Classical.choice, Quot.sound]
+'KacLandau.Hierarchy.Bridge.WeakTrace.distribution' depends on axioms: [propext, Classical.choice, Quot.sound]
+'KacLandau.Hierarchy.Bridge.WeakTrace.up_to_terminal' depends on axioms: [propext, Classical.choice, Quot.sound]
+'KacLandau.Hierarchy.Bridge.WeakTrace.terminal_average' depends on axioms: [propext, Classical.choice, Quot.sound]
+'KacLandau.Hierarchy.Bridge.WeakTrace.essential' depends on axioms: [propext, Classical.choice, Quot.sound]
+'KacLandau.Hierarchy.Bridge.ProductTraces.weak_terminal' depends on axioms: [propext, Classical.choice, Quot.sound]
+'KacLandau.Hierarchy.Bridge.ProductTraces.test_pair' depends on axioms: [propext, Classical.choice, Quot.sound]
+'KacLandau.Hierarchy.Bridge.PatchIdentity.endpoint' depends on axioms: [propext, Classical.choice, Quot.sound]
+'KacLandau.Hierarchy.Bridge.LocalLimit.moving_average' depends on axioms: [propext, Classical.choice, Quot.sound]
+'KacLandau.Hierarchy.Bridge.energy_of_integrated' depends on axioms: [propext, Classical.choice, Quot.sound]
+'KacLandau.Hierarchy.Bridge.patch_sequence' depends on axioms: [propext, Classical.choice, Quot.sound]
+'KacLandau.Hierarchy.Bridge.zero_time' depends on axioms: [propext, Classical.choice, Quot.sound]
+'KacLandau.Hierarchy.Bridge.zero_terminal' depends on axioms: [propext, Classical.choice, Quot.sound]
+'KacLandau.Hierarchy.Bridge.zero_ramp' depends on axioms: [propext, Classical.choice, Quot.sound]
+'KacLandau.Hierarchy.Bridge.PatchIdentity.zero_ramps' depends on axioms: [propext, Classical.choice, Quot.sound]
+'KacLandau.Hierarchy.Bridge.PatchIdentity.zero_trace' depends on axioms: [propext, Classical.choice, Quot.sound]
+'KacLandau.Hierarchy.Bridge.original_limit' depends on axioms: [propext, Classical.choice, Quot.sound]
+'KacLandau.Hierarchy.Bridge.restrict_tests' depends on axioms: [propext, Classical.choice, Quot.sound]
+'KacLandau.Hierarchy.Bridge.intermediate_ramp' depends on axioms: [propext, Classical.choice, Quot.sound]
+'KacLandau.Hierarchy.Bridge.interior_limit' depends on axioms: [propext, Classical.choice, Quot.sound]
+'KacLandau.Hierarchy.Bridge.regular_products' depends on axioms: [propext, Classical.choice, Quot.sound]
+'KacLandau.Hierarchy.Bridge.Interior.at_time' depends on axioms: [propext, Classical.choice, Quot.sound]
+'KacLandau.Hierarchy.Bridge.lifted_tests' depends on axioms: [propext, Classical.choice, Quot.sound]
+'KacLandau.Hierarchy.Bridge.spatial_identification' depends on axioms: [propext, Classical.choice, Quot.sound]
+'KacLandau.Hierarchy.Bridge.Interior.slices' depends on axioms: [propext, Classical.choice, Quot.sound]
+'KacLandau.Hierarchy.Bridge.SlicesAt.products' depends on axioms: [propext, Classical.choice, Quot.sound]
+'KacLandau.Hierarchy.Bridge.SlicesAt.continuous' depends on axioms: [propext, Classical.choice, Quot.sound]
+'KacLandau.Hierarchy.Bridge.SlicesAt.terminal' depends on axioms: [propext, Classical.choice, Quot.sound]
+'KacLandau.Hierarchy.Bridge.regular_limit' depends on axioms: [propext, Classical.choice, Quot.sound]
+'KacLandau.Hierarchy.Bridge.LocalLimit.frame' depends on axioms: [propext, Classical.choice, Quot.sound]
+'KacLandau.Hierarchy.Bridge.Frame.projection' depends on axioms: [propext, Classical.choice, Quot.sound]
+'KacLandau.Hierarchy.Bridge.Frame.tail' depends on axioms: [propext, Classical.choice, Quot.sound]
+'KacLandau.Hierarchy.Bridge.Frame.finite' depends on axioms: [propext, Classical.choice, Quot.sound]
+'KacLandau.Hierarchy.Bridge.Frame.pythagoras' depends on axioms: [propext, Classical.choice, Quot.sound]
+'KacLandau.Hierarchy.Bridge.Frame.projected_estimate' depends on axioms: [propext, Classical.choice, Quot.sound]
+'KacLandau.Hierarchy.Bridge.Frame.best' depends on axioms: [propext, Classical.choice, Quot.sound]
+'KacLandau.Hierarchy.Bridge.System.dense_of_linear' depends on axioms: [propext, Classical.choice, Quot.sound]
+'KacLandau.Hierarchy.Bridge.System.tail' depends on axioms: [propext, Classical.choice, Quot.sound]
+'KacLandau.Hierarchy.Bridge.measurable_energy_uniqueness' depends on axioms: [propext, Classical.choice, Quot.sound]
+'KacLandau.Hierarchy.Bridge.vanish_of_approximation' depends on axioms: [propext, Classical.choice, Quot.sound]
+'KacLandau.Hierarchy.Bridge.projected_sequence' depends on axioms: [propext, Classical.choice, Quot.sound]
+'KacLandau.SDE.MartingaleSystem.product_martingale' depends on axioms: [propext, Classical.choice, Quot.sound]
+'KacLandau.SDE.MartingaleSystem.conditional_isometry' depends on axioms: [propext, Classical.choice, Quot.sound]
+'KacLandau.SDE.MartingaleSystem.exists_decomposition' depends on axioms: [propext, Classical.choice, Quot.sound]
+'KacLandau.SDE.Approx.exists_isometric_process' depends on axioms: [propext, Classical.choice, Quot.sound]
+'KacLandau.SDE.Driver.exists_wiener_integral' depends on axioms: [propext, Classical.choice, Quot.sound]
+'KacLandau.SDE.Driver.exists_completed_process' depends on axioms: [propext, Classical.choice, Quot.sound]
+'KacLandau.SDE.Driver.exists_ordered_process' depends on axioms: [propext, Classical.choice, Quot.sound]
+'KacLandau.SDE.Driver.ordered_coefficient' depends on axioms: [propext, Classical.choice, Quot.sound]
+'KacLandau.SDE.Driver.particleRow_component' depends on axioms: [propext, Classical.choice, Quot.sound]
+'KacLandau.SDE.Driver.WienerIntegral.completed_isometry' depends on axioms: [propext, Classical.choice, Quot.sound]
+'KacLandau.SDE.Driver.WienerIntegral.completed_covariance' depends on axioms: [propext, Classical.choice, Quot.sound]
+'KacLandau.SDE.Driver.WienerIntegral.representation' depends on axioms: [propext, Classical.choice, Quot.sound]
+'KacLandau.SDE.Driver.WienerIntegral.conditional_gaussian' depends on axioms: [propext, Classical.choice, Quot.sound]
+'KacLandau.SDE.Driver.WienerIntegral.conditional_characteristic' depends on axioms: [propext,
+ Classical.choice,
+ Quot.sound]
+'KacLandau.SDE.Driver.WienerIntegral.conditional_fourier' depends on axioms: [propext, Classical.choice, Quot.sound]
+'KacLandau.SDE.Driver.WienerIntegral.conditional_mean' depends on axioms: [propext, Classical.choice, Quot.sound]
+'KacLandau.SDE.Driver.WienerIntegral.conditional_covariance' depends on axioms: [propext, Classical.choice, Quot.sound]
+'KacLandau.SDE.Driver.WienerIntegral.observable_increment' depends on axioms: [propext, Classical.choice, Quot.sound]
+'KacLandau.SDE.Driver.WienerIntegral.pairPath_skew' depends on axioms: [propext, Classical.choice, Quot.sound]
+'KacLandau.SDE.Driver.WienerIntegral.pairPath_diag' depends on axioms: [propext, Classical.choice, Quot.sound]
+'KacLandau.SDE.Driver.WienerIntegral.ordered_covariance' depends on axioms: [propext, Classical.choice, Quot.sound]
+'KacLandau.SDE.Driver.WienerIntegral.pair_increment' depends on axioms: [propext, Classical.choice, Quot.sound]
+'KacLandau.SDE.Driver.WienerIntegral.ordered_test' depends on axioms: [propext, Classical.choice, Quot.sound]
+'KacLandau.SDE.Driver.WienerIntegral.localized_particle' depends on axioms: [propext, Classical.choice, Quot.sound]
+'KacLandau.SDE.Driver.WienerIntegral.particle_integral' depends on axioms: [propext, Classical.choice, Quot.sound]
+'KacLandau.SDE.Driver.WienerIntegral.candidate_distance' depends on axioms: [propext, Classical.choice, Quot.sound]
+'KacLandau.SDE.Driver.WienerIntegral.candidate_continuous' depends on axioms: [propext, Classical.choice, Quot.sound]
+'KacLandau.SDE.Driver.WienerIntegral.ordered_particle_sum' depends on axioms: [propext, Classical.choice, Quot.sound]
+'KacLandau.Barrier.Entropy.Root.angular_root' depends on axioms: [propext, Classical.choice, Quot.sound]
+'KacLandau.Barrier.Entropy.Root.root_from_score' depends on axioms: [propext, Classical.choice, Quot.sound]
+'KacLandau.Barrier.Entropy.Root.projected_root' depends on axioms: [propext, Classical.choice, Quot.sound]
+'KacLandau.Barrier.Entropy.Root.ProjectedRoot.test' depends on axioms: [propext, Classical.choice, Quot.sound]
+'KacLandau.Appendix.weak_root_solution' depends on axioms: [propext, Classical.choice, Quot.sound]
+'KacLandau.Appendix.projected_root_solution' depends on axioms: [propext, Classical.choice, Quot.sound]
+'KacLandau.Appendix.exists_entropy_le_initial' depends on axioms: [propext, Classical.choice, Quot.sound]
+'KacLandau.UniqueIntegrated.entropy_antitone' depends on axioms: [propext, Classical.choice, Quot.sound]
+'KacLandau.Appendix.correlated_projected_solution' depends on axioms: [propext, Classical.choice, Quot.sound]
+'KacLandau.UniqueIntegrated.projected_dissipation' depends on axioms: [propext, Classical.choice, Quot.sound]
+'KacLandau.IntegratedWeak.stationary_of_entropy' depends on axioms: [propext, Classical.choice, Quot.sound]
+'KacLandau.IntegratedWeak.maxwellian_of_entropy' depends on axioms: [propext, Classical.choice, Quot.sound]

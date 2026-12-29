@@ -85,6 +85,20 @@ open scoped Topology ContDiff
 #check KacLandau.Barrier.Entropy.weak_scores
 #check KacLandau.Appendix.weak_score_solution
 
+#check KacLandau.Hierarchy.Bridge.spatial_identity
+#check KacLandau.Hierarchy.Bridge.regular_limit
+#check KacLandau.Hierarchy.Bridge.SlicesAt.products
+#check KacLandau.Hierarchy.Bridge.projected_sequence
+#check KacLandau.SDE.Approx.exists_isometric_process
+#check KacLandau.SDE.Driver.exists_ordered_process
+#check KacLandau.SDE.Driver.WienerIntegral.conditional_fourier
+#check KacLandau.Appendix.projected_root_solution
+#check KacLandau.Appendix.exists_entropy_le_initial
+#check KacLandau.UniqueIntegrated.entropy_antitone
+#check KacLandau.Appendix.correlated_projected_solution
+#check KacLandau.UniqueIntegrated.projected_dissipation
+#check KacLandau.IntegratedWeak.maxwellian_of_entropy
+
 #print axioms KacLandau.paper
 #print axioms KacLandau.Article.bounded_tests
 #print axioms KacLandau.Article.sqrt_version
@@ -323,6 +337,100 @@ open scoped Topology ContDiff
 #print axioms KacLandau.Barrier.Entropy.weak_pairing_continuous
 #print axioms KacLandau.Barrier.Entropy.scores_on_interval
 #print axioms KacLandau.Appendix.weak_score_solution
+#print axioms KacLandau.Hierarchy.SpatialRows.angle_pair
+#print axioms KacLandau.Hierarchy.SpatialRows.edge_draw
+#print axioms KacLandau.Hierarchy.SpatialRows.edge_vanish
+#print axioms KacLandau.Hierarchy.SpatialRows.cancellation
+#print axioms KacLandau.Hierarchy.SpatialRows.Placement.internal
+#print axioms KacLandau.Hierarchy.SpatialRows.Placement.mixed
+#print axioms KacLandau.Hierarchy.SpatialRows.Placement.external
+#print axioms KacLandau.Hierarchy.SpatialRows.Placement.time_block
+#print axioms KacLandau.Hierarchy.SpatialRows.signed_table
+#print axioms KacLandau.Hierarchy.SpatialRows.Placement.split
+#print axioms KacLandau.Hierarchy.Bridge.spatial_identity
+#print axioms KacLandau.Hierarchy.Bridge.patch
+#print axioms KacLandau.Hierarchy.Bridge.PatchIdentity.weak_trace
+#print axioms KacLandau.Hierarchy.Bridge.WeakTrace.regular
+#print axioms KacLandau.Hierarchy.Bridge.WeakTrace.distribution
+#print axioms KacLandau.Hierarchy.Bridge.WeakTrace.up_to_terminal
+#print axioms KacLandau.Hierarchy.Bridge.WeakTrace.terminal_average
+#print axioms KacLandau.Hierarchy.Bridge.WeakTrace.essential
+#print axioms KacLandau.Hierarchy.Bridge.ProductTraces.weak_terminal
+#print axioms KacLandau.Hierarchy.Bridge.ProductTraces.test_pair
+#print axioms KacLandau.Hierarchy.Bridge.PatchIdentity.endpoint
+#print axioms KacLandau.Hierarchy.Bridge.LocalLimit.moving_average
+#print axioms KacLandau.Hierarchy.Bridge.energy_of_integrated
+#print axioms KacLandau.Hierarchy.Bridge.patch_sequence
+#print axioms KacLandau.Hierarchy.Bridge.zero_time
+#print axioms KacLandau.Hierarchy.Bridge.zero_terminal
+#print axioms KacLandau.Hierarchy.Bridge.zero_ramp
+#print axioms KacLandau.Hierarchy.Bridge.PatchIdentity.zero_ramps
+#print axioms KacLandau.Hierarchy.Bridge.PatchIdentity.zero_trace
+#print axioms KacLandau.Hierarchy.Bridge.original_limit
+#print axioms KacLandau.Hierarchy.Bridge.restrict_tests
+#print axioms KacLandau.Hierarchy.Bridge.intermediate_ramp
+#print axioms KacLandau.Hierarchy.Bridge.interior_limit
+#print axioms KacLandau.Hierarchy.Bridge.regular_products
+#print axioms KacLandau.Hierarchy.Bridge.Interior.at_time
+#print axioms KacLandau.Hierarchy.Bridge.lifted_tests
+#print axioms KacLandau.Hierarchy.Bridge.spatial_identification
+#print axioms KacLandau.Hierarchy.Bridge.Interior.slices
+#print axioms KacLandau.Hierarchy.Bridge.SlicesAt.products
+#print axioms KacLandau.Hierarchy.Bridge.SlicesAt.continuous
+#print axioms KacLandau.Hierarchy.Bridge.SlicesAt.terminal
+#print axioms KacLandau.Hierarchy.Bridge.regular_limit
+#print axioms KacLandau.Hierarchy.Bridge.LocalLimit.frame
+#print axioms KacLandau.Hierarchy.Bridge.Frame.projection
+#print axioms KacLandau.Hierarchy.Bridge.Frame.tail
+#print axioms KacLandau.Hierarchy.Bridge.Frame.finite
+#print axioms KacLandau.Hierarchy.Bridge.Frame.pythagoras
+#print axioms KacLandau.Hierarchy.Bridge.Frame.projected_estimate
+#print axioms KacLandau.Hierarchy.Bridge.Frame.best
+#print axioms KacLandau.Hierarchy.Bridge.System.dense_of_linear
+#print axioms KacLandau.Hierarchy.Bridge.System.tail
+#print axioms KacLandau.Hierarchy.Bridge.measurable_energy_uniqueness
+#print axioms KacLandau.Hierarchy.Bridge.vanish_of_approximation
+#print axioms KacLandau.Hierarchy.Bridge.projected_sequence
+#print axioms KacLandau.SDE.MartingaleSystem.product_martingale
+#print axioms KacLandau.SDE.MartingaleSystem.conditional_isometry
+#print axioms KacLandau.SDE.MartingaleSystem.exists_decomposition
+#print axioms KacLandau.SDE.Approx.exists_isometric_process
+#print axioms KacLandau.SDE.Driver.exists_wiener_integral
+#print axioms KacLandau.SDE.Driver.exists_completed_process
+#print axioms KacLandau.SDE.Driver.exists_ordered_process
+#print axioms KacLandau.SDE.Driver.ordered_coefficient
+#print axioms KacLandau.SDE.Driver.particleRow_component
+#print axioms KacLandau.SDE.Driver.WienerIntegral.completed_isometry
+#print axioms KacLandau.SDE.Driver.WienerIntegral.completed_covariance
+#print axioms KacLandau.SDE.Driver.WienerIntegral.representation
+#print axioms KacLandau.SDE.Driver.WienerIntegral.conditional_gaussian
+#print axioms KacLandau.SDE.Driver.WienerIntegral.conditional_characteristic
+#print axioms KacLandau.SDE.Driver.WienerIntegral.conditional_fourier
+#print axioms KacLandau.SDE.Driver.WienerIntegral.conditional_mean
+#print axioms KacLandau.SDE.Driver.WienerIntegral.conditional_covariance
+#print axioms KacLandau.SDE.Driver.WienerIntegral.observable_increment
+#print axioms KacLandau.SDE.Driver.WienerIntegral.pairPath_skew
+#print axioms KacLandau.SDE.Driver.WienerIntegral.pairPath_diag
+#print axioms KacLandau.SDE.Driver.WienerIntegral.ordered_covariance
+#print axioms KacLandau.SDE.Driver.WienerIntegral.pair_increment
+#print axioms KacLandau.SDE.Driver.WienerIntegral.ordered_test
+#print axioms KacLandau.SDE.Driver.WienerIntegral.localized_particle
+#print axioms KacLandau.SDE.Driver.WienerIntegral.particle_integral
+#print axioms KacLandau.SDE.Driver.WienerIntegral.candidate_distance
+#print axioms KacLandau.SDE.Driver.WienerIntegral.candidate_continuous
+#print axioms KacLandau.SDE.Driver.WienerIntegral.ordered_particle_sum
+#print axioms KacLandau.Barrier.Entropy.Root.angular_root
+#print axioms KacLandau.Barrier.Entropy.Root.root_from_score
+#print axioms KacLandau.Barrier.Entropy.Root.projected_root
+#print axioms KacLandau.Barrier.Entropy.Root.ProjectedRoot.test
+#print axioms KacLandau.Appendix.weak_root_solution
+#print axioms KacLandau.Appendix.projected_root_solution
+#print axioms KacLandau.Appendix.exists_entropy_le_initial
+#print axioms KacLandau.UniqueIntegrated.entropy_antitone
+#print axioms KacLandau.Appendix.correlated_projected_solution
+#print axioms KacLandau.UniqueIntegrated.projected_dissipation
+#print axioms KacLandau.IntegratedWeak.stationary_of_entropy
+#print axioms KacLandau.IntegratedWeak.maxwellian_of_entropy
 
 section
 open KacLandau.Article

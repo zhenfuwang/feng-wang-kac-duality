@@ -51,6 +51,29 @@ def checkRepeat (env : Kernel.Environment) (t : TheoremVal) (i : Nat) : IO Unit 
   | .ok _ => pure ()
   | .error e => throw (IO.userError s!"repeat {t.name}: {← (e.toMessageData {}).toString}")
 
+/-- Follow the project dependencies of the hierarchy argument. External
+libraries were loaded before the project, so no path through an external
+declaration can lead back to a project theorem. -/
+def checkHierarchy (env : Kernel.Environment) (locals : Std.HashSet Name) (root : Name) :
+    IO Unit := do
+  let mut seen : Std.HashSet Name := {}
+  let mut pending := #[root]
+  while !pending.isEmpty do
+    let name := pending.back!
+    pending := pending.pop
+    if seen.contains name then continue
+    seen := seen.insert name
+    if [`KacLandau.Duality.concentration, `KacLandau.Duality.variance_limit,
+        `KacLandau.Hierarchy.realized_profile, `KacLandau.Hierarchy.hierarchy_integrals].contains name then
+      throw (IO.userError s!"unexpected hierarchy dependency {name} in {root}")
+    let some ci := env.find? name | throw (IO.userError s!"missing constant {name}")
+    for dep in ci.getUsedConstantsAsSet do
+      if locals.contains dep && !seen.contains dep then pending := pending.push dep
+  for name in [`KacLandau.Hierarchy.Bridge.spatial_identity, `KacLandau.Hierarchy.finite_hierarchy,
+      `KacLandau.Hierarchy.Bridge.ramp_convergence] do
+    unless seen.contains name do throw (IO.userError s!"missing hierarchy step {name} in {root}")
+  IO.println s!"HIERARCHY {root} local={seen.size} finite=yes concentration=no"
+
 def run (dir : System.FilePath) : IO Unit := do
   initSearchPath (← findSysroot)
   let modules ← readList (dir / "modules.txt")
@@ -104,6 +127,8 @@ def run (dir : System.FilePath) : IO Unit := do
     out.flush
   for root in roots do
     unless theorems.contains root do throw (IO.userError s!"missing local theorem {root}")
+  checkHierarchy env names `KacLandau.Hierarchy.Bridge.regular_limit
+  checkHierarchy env names `KacLandau.Hierarchy.Bridge.projected_sequence
   IO.println s!"TOTAL modules={processed.size} declarations={names.size} theorems={theorems.size} excluded=0 entries={count} repeated={repeated}"
   axiomCheck env roots names
   axiomCheck env names.toArray names extra

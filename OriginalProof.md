@@ -1,8 +1,8 @@
 # The hierarchy, particle dynamics and Appendix A
 
-This guide follows [Feng and Wang, arXiv:2506.14309v2](https://arxiv.org/html/2506.14309v2). The [input record](audit/inputs.json) identifies the TeX source. It has one appendix, **Well-posedness of the Master Equation**. The names below omit the prefix `KacLandau`. See the [printed theorem types](audit/statements.log) for exact quantifiers.
+This guide follows [Feng and Wang, arXiv:2506.14309v2](https://arxiv.org/html/2506.14309v2). The [input record](audit/inputs.json) identifies the TeX source. It has one appendix, **Well-posedness of the Master Equation**. The names below omit the prefix `KacLandau`. In the hierarchy section `Bridge` abbreviates `KacLandau.Hierarchy.Bridge`. See the [printed theorem types](audit/statements.log) for exact quantifiers.
 
-**Scope.** Three entry points are [Hierarchy.hierarchy_integrals](KacLandau/HierarchyIntegrals.lean), [SDE.Approx.exists_martingale_process](KacLandau/SDEMartingale.lean) and [Appendix.weak_score_solution](KacLandau/EntropyWeak.lean). The first uses the collision-walk estimate to identify the limit. The second solves the martingale problem. The third assumes classical solvability of the regularized equations. The main results of §1.3 have a [separate proof](ProofMap.md).
+**Scope.** Start with [Bridge.regular_limit](KacLandau/HierarchyRegularLimit.lean) for the finite hierarchy, weakly continuous slices and terminal data, [SDE.Driver.exists_ordered_process](KacLandau/SDEDriverSystemOrdered.lean) for the antisymmetric channel construction, and [Appendix.projected_root_solution](KacLandau/EntropyRootCartesian.lean) for the entropy inequality. The sections below give the remaining hypotheses and open steps. The main results of §1.3 have a [separate proof](ProofMap.md).
 
 ## Sections 2 and 4. Correlations
 
@@ -36,13 +36,43 @@ The table below uses the [Lean names of the summands](KacLandau/HierarchyInsert.
 
 At the Coulomb endpoint the local drift can behave like $|v-w|^{-2}$. [Conditional averaging](KacLandau/HierarchyEnvelope.lean) controls the integral when either velocity is absent. When both are present, [swapping the retained variables](KacLandau/HierarchySwap.lean) produces a difference of first derivatives. The Hessian bound gives a factor of $|v-w|$, so the square is locally integrable. [The mixed derivative estimate](KacLandau/HierarchyGradient.lean) handles the diffusion matrix times the logarithmic gradient using weighted Fisher dissipation.
 
+### The finite spatial identities
+
+[Bridge.spatial_identity](KacLandau/HierarchySpatial.lean) proves the finite split for every positive time, every admissible localized product and every symmetric bounded dual test. It uses $R$ slots with two distinct unused labels and $N\ge R$. The construction for a level $n$ uses $R=n+2$.
+
+1. [Sampling](KacLandau/HierarchySpatialSample.lean) expresses a marginal pairing by replacing the retained coordinates on the product space. The [angular difference quotient](KacLandau/HierarchySpatialAngle.lean) transfers a selected edge to this pairing. An edge missing both sampled labels gives zero.
+2. [Centering](KacLandau/HierarchySpatialMass.lean) and relabeling under an injection give the [internal and mixed](KacLandau/HierarchySpatialMixed.lean), [external](KacLandau/HierarchySpatialExternal.lean) and [time](KacLandau/HierarchySpatialHidden.lean) identities. They include the deleted labels in the inclusion–exclusion sums.
+3. [The signed conversion](KacLandau/HierarchySpatialSigned.lean) and [Placement.split](KacLandau/HierarchySpatialTable.lean) identify these four blocks with the fourteen tested contractions. [Bridge.patch](KacLandau/HierarchyPatch.lean) supplies the quotient test where the product density is bounded below on the support of the test.
+
 ### The limit and the terminal value
 
-[Hierarchy.hierarchy_integrals](KacLandau/HierarchyIntegrals.lean) constructs one signed dual family under the hypotheses of `Article.bounded_tests` and the stated observable hypotheses. It gives all fourteen limits, the integrated and variational equations, smoothness of a representative and a strong terminal trace. Level zero equals the $k$th power of the terminal mean of the observable. Every positive level vanishes. The identification uses [collision concentration](KacLandau/BackwardVariance.lean), [measurable representatives](KacLandau/HierarchyMeasurable.lean) and [spatial $L^2$ convergence uniform in time at each fixed level](KacLandau/HierarchyStrongProfile.lean). The measurable version agrees with the original dual almost everywhere in space at every fixed time.
+[Bridge.regular_limit](KacLandau/HierarchyRegularLimit.lean) starts from the smooth Landau solution, the Fisher and moment hypotheses at time zero, a positive time horizon and a bounded continuous observable. It constructs the dual from the backward equation. Every increasing sequence of particle numbers has a further subsequence common to all levels. The theorem uses neither the concentration estimate nor uniqueness of the particle equation. The [kernel replay](audit/Replay.lean) checks that the proof depends on the finite spatial identity, differentiation of the finite hierarchy and ramp convergence, and excludes the concentration and variance results.
 
-The argument through the finite hierarchy has a separate interface. [Bridge.local_endpoint](KacLandau/HierarchyLocalEquation.lean) recovers the trace by testing up to $T$, using a local positive lower bound near points of positive terminal density and differentiating ball averages. [Trace.Integrated.balance](KacLandau/HierarchyTraceVariational.lean) freezes spatial tests on successive subintervals to derive the energy balance. [Hierarchy.joint_sequence](KacLandau/HierarchyRegularSequence.lean) combines compactness and uniqueness under the indicated spatial representation and regularity assumptions.
+For a product of smooth profile densities $g$ supported where $f_t^{\otimes n}$ has a positive lower bound on $[\delta,r]\subset(0,T]$, write $Y$ for its pairing with the limit and $Z$ for the four surviving projected terms. The [intermediate ramp identity](KacLandau/HierarchyInteriorRamp.lean) gives
 
-**Remaining work on the original route.** The finite generator blocks in `finite_hierarchy` still need to be identified with the individual spatial integrals for the local product tests in [LocalSplit](KacLandau/HierarchyLocalEquation.lean). The [projected formulation](KacLandau/HierarchyBridgeLocal.lean) uses `FieldsFor`. A proof from compactness alone would also have to construct an integrated regular representative of the limit with finite gradients and the two-time bounds in `Trace.Integrated`. The concentration proof above supplies a representative for the constructed dual.
+$$
+(r-s)Y(r)=\int_s^r Y(t)\,dt+\int_s^r(t-s)Z(t)\,dt,\qquad \delta<s<r.
+$$
+
+Both integrals are limits of the corresponding finite tests. [Regularity on overlapping intervals](KacLandau/HierarchyInterior.lean) gives an absolutely continuous representative with derivative $Z$ almost everywhere. The finite pairings converge at each time in $(\delta,r]$. [WeakTrace.distribution](KacLandau/HierarchyPatchWeak.lean) also allows time tests reaching the final endpoint.
+
+At every positive level, write $F_t$ for the representative of $\sqrt{f_t^{\otimes n}}\,\bar C_n(t)$. Local products [separate the cluster points](KacLandau/HierarchySliceRoots.lean) at each positive time. [Interior.at_time](KacLandau/HierarchySliceLimit.lean) gives weak convergence of the lifted slices against all spatial $L^2(dv)$ tests along the same subsequence. [Scalar identification](KacLandau/HierarchySliceScalar.lean) and [separability](KacLandau/HierarchySliceIdentify.lean) show that the representatives agree almost everywhere with the space-time limit. The chosen slices satisfy $\|F_t\|_2\le B^k$ at every positive time, where $B>0$ bounds the observable. They vanish almost everywhere on the zero set of $f_t^{\otimes n}$. Dividing by the square root on the positive set therefore recovers a representative in the weighted space.
+
+For each $\tau\in(0,T]$ and $g\in L^2(f_\tau^{\otimes n})$, the function
+
+$$
+t\longmapsto \int F_t(v)\sqrt{f_\tau^{\otimes n}(v)}\,g(v)\,dv
+$$
+
+is [continuous at $\tau$ relative to $(0,T]$](KacLandau/HierarchySliceTrace.lean). This gives an ordinary weak left trace at $T$, where $F_T=0$ almost everywhere. For the original measurable version, [the essential limit](KacLandau/HierarchyPatchLimit.lean) and [terminal averages](KacLandau/HierarchyPatchAverage.lean) are independent of changes on a null set of times. At level zero the affine correction in the signed observable survives. Its [absolutely continuous scalar representative](KacLandau/HierarchyZeroTrace.lean) ends at $(\int\varphi f_T)^k$.
+
+### The energy step in Lemma 4.5
+
+For a finite set of localized products, [Frame.projection](KacLandau/HierarchyPatchProjection.lean) uses the moving Gram matrix. [Frame.tail](KacLandau/HierarchyPatchFrame.lean) proves the exact projected energy identity. [The projected estimate](KacLandau/HierarchyPatchEstimate.lean) bounds the energy by a backward integral involving levels $n$ and $n+2$, the squared projection error and the integral of the negative part of a spatial discrepancy. [Measurable energy uniqueness](KacLandau/HierarchyPatchVolterra.lean) applies once the two errors vanish.
+
+**Remaining work on the original route.** [Bridge.projected_sequence](KacLandau/HierarchyPatchSequence.lean) proves full-sequence convergence at each positive level given [System.Approximates](KacLandau/HierarchyPatchApproximation.lean). Constructing these systems for the extracted limits remains open. One needs nonsingular Gram matrices on intervals exhausting positive time, almost-everywhere convergence in weighted spatial $L^2$ and integrable negative discrepancies tending to zero in $L^1$ in time. The discrepancy compares the adjoint equation paired with the projected coefficients to the spatial energy form of the projection. The weak continuity theorem alone does not justify differentiating the full squared norm.
+
+[Hierarchy.hierarchy_integrals](KacLandau/HierarchyIntegrals.lean) gives a smooth representative and a strong terminal trace by a separate argument using [collision concentration](KacLandau/BackwardVariance.lean) under the hypotheses of the main duality theorem.
 
 **Independent check.** [Article.all_positive_levels](KacLandau/HierarchyAllLevels.lean) applies the collision-walk variance estimate to the signed dual. For any sequence $r_N>0$, even one growing with $N$, the squared spatial $L^2$ norm of $\sqrt{\binom N{r_N}}\,C_{N,r_N}$ tends uniformly to zero on $[0,T]$. The convention is zero when $r_N>N$. This proof uses the hypotheses of the existing duality theorem and bypasses the identification problem.
 
@@ -67,7 +97,20 @@ is a Mathlib martingale for the natural filtration of $X$. The proof has four st
 3. [The fourth-moment bound](KacLandau/SDEContinuityCoulomb.lean) for compactly supported $C^2$ observables taking values in $[0,1]$ is of order $|t-s|^{6/5}$ at small time increments. The near-diagonal estimate uses the integrable power $-5/2$. [Nested grids](KacLandau/SDEContinuityGrid.lean) and [localization](KacLandau/SDEContinuityVersion.lean) give a continuous modification.
 4. [SDEContinuity.lean](KacLandau/SDEContinuity.lean) places the time integral inside the expectation. [SDEMartingaleHistory.lean](KacLandau/SDEMartingaleHistory.lean) extends the identities from continuous finite histories to all events in the natural filtration.
 
-**Remaining SDE problem.** The martingale construction still needs a stochastic integral representation with the prescribed independent Cartesian Brownian motions on unordered pairs and opposite increments on reversed edges. The input `ItoExpansion` to `Article.sde` remains separate. Neither uniqueness in law for the general particle process nor pathwise uniqueness is claimed here. [Single-particle solutions](KacLandau/SDEExamples.lean) and [diagonal solutions](KacLandau/SDEInitial.lean) are direct examples.
+### Ordered channels and particle integrals
+
+[SDE.Approx.exists_isometric_process](KacLandau/SDEDriver.lean) constructs the square-integrable compensated observables. The [product martingale](KacLandau/SDEDriverProduct.lean) identifies their brackets. The [conditional isometry](KacLandau/SDEDriverIsometry.lean) defines the integral on the span of observable integrands. [Hilbert space completion](KacLandau/SDEDriverHilbert.lean) extends it to the closure of this span. An [independent Wiener integral](KacLandau/SDEDriverResidual.lean) supplies the orthogonal complement on a product space.
+
+[SDE.Driver.exists_ordered_process](KacLandau/SDEDriverSystemOrdered.lean) gives a three-dimensional array $Z^{ij}=-Z^{ji}$ with $Z^{ii}=0$. The channels start at zero almost surely and are continuous in mean square. For $s\le t$ their increments have conditional mean zero given the past of $X$ and satisfy
+
+$$
+\mathbb E[\Delta Z^{ij}_a \Delta Z^{kl}_b\mid\mathcal F_s^X]
+=(t-s)\delta_{ab}(\delta_{ik}\delta_{jl}-\delta_{il}\delta_{jk}).
+$$
+
+The [particle integral](KacLandau/SDEDriverParticles.lean) uses the ordered coefficient $\sqrt{2/N}\,\sigma(v^i-v^j)$ and the drift factor $2/N$. Conservation of energy makes the localized integrals stabilize almost surely at each fixed time. Their value is the velocity increment minus the integrated drift. The finite left sums in [ordered_particle_sum](KacLandau/SDEDriverSystemOrdered.lean) have the ordered antisymmetric form.
+
+**Remaining SDE problem.** The completed channel increments still need a proof of the independent Gaussian law given the **joint past of the particles and the channels**. The [conditional Fourier formula](KacLandau/SDEDriverRepresentation.lean) conditions on the particle trajectory. Sample continuity of the completed channels and convergence of the left sums to the constructed integral also remain open. The Brownian representation required by the paper and the input to [Article.sde](KacLandau/SDE.lean) therefore remain to be established for general bounded product data.
 
 ## Appendix A. Viscosity and entropy
 
@@ -104,4 +147,18 @@ $$
 
 For a nonsmooth limiting law, [Appendix.weak_score_solution](KacLandau/EntropyWeak.lean) constructs a family of distributional angular scores in the weighted $L^2$ spaces. [Hilbert space duality](KacLandau/EntropyWeakRiesz.lean) gives a representative at almost every time. [The minimum-norm property](KacLandau/EntropyWeakTime.lean) determines the score uniquely in the weighted space. Its squared norm is integrable and its integral on every $[0,t]$ equals the variational dissipation. The pairings against fixed compactly supported $C^1$ test fields whose components avoid their respective collision diagonals have continuous representatives. These statements do not require a jointly measurable pointwise choice of the score. [Barrier.Entropy.identify_cartesian](KacLandau/EntropyBalanceIdentification.lean) gives the Cartesian formula for densities that are strictly positive and $C^2$ at almost every time. It uses an admissible cutoff, continuity of the pairings and bounded variational costs, all available for the constructed limit.
 
-**Remaining analytic inputs.** Classical existence for the regularized equation and uniqueness of general bounded weak solutions are open in this development. The Cartesian square-root gradient formula for nonsmooth densities and monotonicity of Fisher information also remain open. The entropy inequality here compares each time with the initial entropy. The [construction by collision approximations](KacLandau/Article.lean) establishes existence independently of classical parabolic theory.
+### The square root at vacuum and entropy on subintervals
+
+[Appendix.weak_root_solution](KacLandau/EntropyRoot.lean) passes from the weak score to angular derivatives of $\sqrt G$ in the sense of distributions. The argument uses regularization, the chain rule and removal of the cutoff near the collision diagonals. The derivatives vanish on vacuum. [Appendix.projected_root_solution](KacLandau/EntropyRootCartesian.lean) constructs the transverse Cartesian field $Q_{ij}$, zero on the diagonal and orthogonal to $v^i-v^j$ almost everywhere. The angular identities hold against compact $C^1$ tests across the diagonals. The production density is
+
+$$
+\frac{4}{2N}\sum_{i,j} Q_{ij}\cdot a(v^i-v^j)Q_{ij}.
+$$
+
+This identifies the projected derivatives needed by the diffusion form. A full longitudinal Sobolev derivative and joint space-time measurability of the chosen field are outside the conclusion.
+
+For any bounded initial configuration density with finite kinetic energy, including correlated data, [Appendix.exists_entropy_le_initial](KacLandau/EntropyRootMonotone.lean) constructs an integrated weak solution with $H(G_t)\le H(G_0)$ by collision approximations. This result is independent of classical solvability and uniqueness. With uniqueness for the original datum, restarting gives [entropy monotonicity](KacLandau/EntropyRootMonotone.lean).
+
+[Appendix.correlated_projected_solution](KacLandau/EntropyRootDissipation.lean) gives the projected entropy inequality from time zero for correlated data under classical solvability of the viscous problems. With uniqueness for the original datum, [UniqueIntegrated.projected_dissipation](KacLandau/EntropyRootDissipation.lean) supplies one family of projected derivatives for all $0\le s\le t\le T$ and bounds the integrated production on $(s,t]$ by $H(G_s)-H(G_t)$. [Entropy rigidity](KacLandau/EntropyRootRigidity.lean) identifies stationary solutions in the stated entropy class, including Maxwellian products.
+
+**Remaining analytic inputs.** Classical solvability for the viscous equations and uniqueness of general bounded weak solutions remain open in Lean. Appendix A cites Carrillo and Guo for control of the joint Fisher information. The proof of its monotonicity for the particle law is also open here.
