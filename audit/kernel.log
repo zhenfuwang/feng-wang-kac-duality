@@ -151,11 +151,31 @@ REPLAY KacLandau.Gaussian 40
 REPLAY KacLandau.Maxwell 23
 REPLAY KacLandau.Stationary 8
 REPLAY KacLandau.Example 6
+REPLAY KacLandau.Cluster 42
+REPLAY KacLandau.Terminal 11
+REPLAY KacLandau.DualIdentity 8
+REPLAY KacLandau.BackwardEquation 8
+REPLAY KacLandau.BackwardLimit 22
+REPLAY KacLandau.VolumeLimit 1
+REPLAY KacLandau.BackwardVariance 4
+REPLAY KacLandau.TerminalVariance 21
+REPLAY KacLandau.Correlations 10
+REPLAY KacLandau.WeakStar 5
+REPLAY KacLandau.CorrelationTests 2
+RECHECK KacLandau.DualChaos KacLandau.Duality.observable.eq_1
+REPLAY KacLandau.DualChaos 4
+RECHECK KacLandau.DirectedKernel KacLandau.raw.eq_1
+REPLAY KacLandau.DirectedKernel 30
+REPLAY KacLandau.DirectedBound 10
+RECHECK KacLandau.DirectedCentering KacLandau.grad.eq_1
+REPLAY KacLandau.DirectedCentering 9
+REPLAY KacLandau.Directed 6
+REPLAY KacLandau.Duality 2
 REPLAY KacLandau.WeakPair 11
 REPLAY KacLandau.WeakSquare 4
 REPLAY KacLandau.RootFisher 16
 REPLAY KacLandau 0
-TOTAL modules=152 declarations=3127 theorems=2352 excluded=0 entries=3132 repeated=5
-CLOSURE roots=33 local=2497 total=57411 axioms=[Quot.sound, Classical.choice, propext]
-CLOSURE roots=3127 local=3127 total=58048 axioms=[Quot.sound, Classical.choice, propext]
+TOTAL modules=169 declarations=3319 theorems=2523 excluded=0 entries=3327 repeated=8
+CLOSURE roots=58 local=2660 total=57688 axioms=[Quot.sound, Classical.choice, propext]
+CLOSURE roots=3319 local=3319 total=58354 axioms=[Quot.sound, Classical.choice, propext]
 KERNEL REPLAY PASSED

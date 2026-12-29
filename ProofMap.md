@@ -148,6 +148,65 @@ $$
 
 [UniformDual.lean](KacLandau/UniformDual.lean) allows the terminal time to depend on $N$. The extended pairing can have a corner at $t_N$. This gives contiguity along any sequence $t_N\in[0,T]$.
 
+## Duality in Section 2
+
+### The signed terminal observable
+
+For a continuous test $\varphi$ with $|\varphi|\le B$ and $B>0$, [Terminal.lean](KacLandau/Terminal.lean) defines
+
+$$
+U_N(x)=\binom{N}{k}^{-1}\sum_{\substack{S\subseteq [N]\\ |S|=k}}
+                  \prod_{i\in S}\varphi(x_i).
+$$
+
+The sum counts each choice of $k$ labels exactly once. For $N\ge k$, exchangeability gives $\int U_N\,dF_N=\int\varphi^{\otimes k}\,dF_{N,k}$. The collision walk acts on $[0,1]$-valued tests, with terminal datum $w_N=(U_N+B^k)/(2B^k)$. Let $E_N(s)$ denote the pairing of the normalized backward observable at time $s$ with $f_s^{\otimes N}$. [Duality.identity](KacLandau/DualIdentity.lean) proves
+
+$$
+\left(\int \varphi\,df_T\right)^k-\int\varphi^{\otimes k}\,dF_{N,k}(T)
+=2B^k\int_0^T E_N'(s)\,ds .
+$$
+
+The two terms on the left come from the endpoints $T$ and $0$, respectively. The proof establishes integrability of $E_N'$ down to zero before applying the fundamental theorem of calculus.
+
+[BackwardLimit.lean](KacLandau/BackwardLimit.lean) proves Jensen's inequality for the discrete walk and constructs symmetric representatives by a weak $L^2$ limit. [VolumeLimit.lean](KacLandau/VolumeLimit.lean) uses a strictly positive Gaussian reference density to identify the limit against every Lebesgue-integrable test. This yields a single representative even where the Landau density vanishes. [BackwardEquation.lean](KacLandau/BackwardEquation.lean) proves the weak backward equation. The identity $\int L_N\psi=0$ for $\psi\in C_c^2$ permits the shift by a constant when undoing the normalization.
+
+The theorem [Article.duality](KacLandau/Duality.lean) uses the same family $\Phi_N=2B^k W_N-B^k$ for the signed terminal data, the weak backward equation, the marginal identity at time zero and the two correlation limits. For each $\psi\in C_c^2$, its pairing is continuous up to $T$ and satisfies
+
+$$
+\frac{d}{dt}\int \psi\Phi_N(t)
+=-\int (L_N\psi)\Phi_N(t),\qquad
+\int\psi\Phi_N(T)=\int\psi U_N .
+$$
+
+### The ordered kernel and Proposition 2.2
+
+Write $Q(v,w)$ for the symmetric two-particle quotient above, $u(v)=\partial_t f(v)/f(v)$ and $D(v,w)=a(v-w):\nabla^2 f(v)/f(v)$. [DirectedKernel.lean](KacLandau/DirectedKernel.lean) identifies the kernel of §2.1 on the set where both densities are positive as
+
+$$
+V_f(v,w)=u(v)-\tfrac12\big(Q(v,w)+D(v,w)-D(w,v)\big).
+$$
+
+Averaging over the two orders of $v,w$ gives the centered kernel used in the tensorization defect. The ordered sum retains the diagonal $V_f(v,v)=u(v)$. The theorem `directed_tensor_defect` proves the identity almost everywhere, including the treatment of zeros of the density. [DirectedCentering.lean](KacLandau/DirectedCentering.lean) proves cancellation in each variable separately.
+
+The antisymmetric part drops out of the ordered sum but contributes to the square of the original kernel. [DirectedBound.lean](KacLandau/DirectedBound.lean) bounds the weighted squared Hessian quotient by the single-particle dissipation. [Directed.lean](KacLandau/Directed.lean) combines this estimate with the bound on $Q$ and a projection estimate for $u$. The conclusion includes both weighted space-time square integrals in Proposition 2.2 and time integrability of the spatial $L^2$ norm. The diagonal is estimated from its pointwise formula, independently of the product-measure equivalence class.
+
+### Correlations, Lemma 2.4 and Proposition 2.3
+
+[Cluster.lean](KacLandau/Cluster.lean) integrates out the complement of a set $S$ of labels under the reference product law to obtain $M_S$. Inclusion-exclusion defines $C_S$ from the $M_R$ with $R\subseteq S$. Inverting the sum recovers $M_S$. Averaging out any coordinate of $C_S$ indexed by $S$ gives zero. Hence distinct clusters are orthogonal. Parseval's identity and symmetry imply, for $j=|S|>0$ and any constant $c$,
+
+$$
+\binom Nj \int |C_S|^2\,df_t^{\otimes N}
+\le \int |\Phi_N-c|^2\,df_t^{\otimes N}.
+$$
+
+The restriction to $j$ coordinates preserves the squared norm. For $j=2$, the elementary bound $N^2\le 4\binom N2$ for $N\ge 2$ accounts for the factor $N$ in the rescaled correlation.
+
+[TerminalVariance.lean](KacLandau/TerminalVariance.lean) compares averaging over all subsets with averaging over disjoint blocks, using the symmetry of the multiplier. The mean square of the centered normalized terminal observable under the product law is at most $\lfloor N/k\rfloor^{-1/2}$. [DualChaos.lean](KacLandau/DualChaos.lean) applies the backward argument to the squared discrepancy. This gives a direct proof of Theorem 1.1 at the terminal time without using strong convergence of the marginals.
+
+[BackwardVariance.lean](KacLandau/BackwardVariance.lean) freezes the scalar pairing before an arbitrary time $\tau_N\in[0,T]$. The same backward estimate thus controls the variance uniformly in the starting time. [Correlations.lean](KacLandau/Correlations.lean) restores the signed scale and proves uniform decay of the spatial squared norms of $C_{N,1}$ and $N C_{N,2}$ for this realization of the dual.
+
+[CorrelationTests.lean](KacLandau/CorrelationTests.lean) gives the corresponding weak-star pairings. The test class in [WeakStar.lean](KacLandau/WeakStar.lean) requires an almost-everywhere spatial $L^2$ test, an integrable time profile of its norm and measurable scalar pairings for all sufficiently large $N$. The proof supplies their integrability in time and the vanishing of their time integrals. The construction does not require a jointly measurable choice of representatives.
+
 ## Convergence and further checks
 
 * [Strong.lean](KacLandau/Strong.lean) partitions the particles into disjoint blocks of size $k$. Under the product law the variance of the block average tends to zero. [UniformStrong.lean](KacLandau/UniformStrong.lean) uses contiguity and exchangeability, then takes as test the indicator of the set where one density dominates the other. This proves $L^1$ convergence of the marginals. Weak convergence against bounded tests follows directly.

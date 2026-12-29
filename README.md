@@ -22,6 +22,22 @@ $$
 
 This estimate concerns the mean absolute deviation of the log density per particle. Fisher information chaos is a separate question.
 
+## Duality and correlations
+
+[**Article.duality**](KacLandau/Duality.lean) constructs a symmetric bounded backward observable with the signed terminal $U$-statistic of [§2.1](https://arxiv.org/html/2506.14309v2#S2.SS1). For the same family it proves the weak backward equation, the identity between the initial pairing and the actual terminal marginal, and the two vanishing correlation pairings. The [proof map](ProofMap.md#duality-in-section-2) gives the normalization, sign and order of the limits.
+
+| Paper | Lean theorem | What the proof establishes |
+| --- | --- | --- |
+| Theorem 1.1 by duality | [`Article.theorem_1_1_duality`](KacLandau/DualChaos.lean) | A direct proof at any positive final time using the squared deviation of the terminal statistic |
+| §2.1 | [`Duality.identity`](KacLandau/DualIdentity.lean) | The difference of product and marginal expectations as the time integral of the derivative of a backward pairing |
+| §2.1 | [`Reference.directed_cancellation`](KacLandau/DirectedCentering.lean) | Cancellation in each velocity variable of the paper’s nonsymmetric kernel $V_f$ |
+| Proposition 2.2 | [`Article.proposition_2_2`](KacLandau/Directed.lean) | Weighted space-time square integrability for $V_f(v,w)$ and $V_f(v,v)$, and time integrability of the spatial $L^2$ norm |
+| Proposition 2.3 | [`Article.proposition_2_3`](KacLandau/Correlations.lean) | The spatial squared norms of $C_{N,1}$ and $N C_{N,2}$ tend to zero uniformly on $[0,T]$ for the constructed dual |
+| Proposition 2.3 | [`Article.proposition_2_3_weak_star`](KacLandau/CorrelationTests.lean) | Convergence of the time-integrated pairings against the tests specified by [`WeakStarZero`](KacLandau/WeakStar.lean) |
+| Lemma 2.4 | [`Cluster.lemma_2_4`](KacLandau/Cluster.lean) | The binomial $L^2$ bound from cluster inversion, centering, orthogonality and Parseval’s identity |
+
+The weak-star formulation uses spatial $L^2$ tests with time-integrable norm. It requires the scalar pairings to be measurable for all sufficiently large $N$. Their time integrability and convergence are proved in Lean. The uniform estimates on the spatial norms are independent of this measurability condition.
+
 ## Using the library
 
 Import [KacLandau.lean](KacLandau.lean) in the pinned project. The following example extracts uniform $L^1$ convergence.
@@ -41,7 +57,7 @@ example {γ T M : ℝ} {f : Curve} {a : ScalarField} {F : Ensemble}
   (Article.bounded_tests h hi hm hp sys).strong k hk
 ```
 
-[Statements.lean](audit/Statements.lean) checks the types of the pointwise and uniform limits and prints the axioms used by the public theorems. [Standalone.lean](Standalone.lean) contains all proofs and interface checks in a single file with only Mathlib imports. For development, edit the modules in `KacLandau/` and regenerate the standalone file.
+[Statements.lean](audit/Statements.lean) checks the types of the pointwise and uniform limits and prints the axioms used by the public theorems. [Standalone.lean](Standalone.lean) contains all proofs and interface checks in a single file with only Mathlib imports. For development, edit the modules in `KacLandau/` and regenerate the standalone file. Please use English for source comments, documentation and commit messages.
 
 ## Hypotheses and correspondence with the paper
 
@@ -102,8 +118,8 @@ The default is two concurrent compilation jobs. To resume an interrupted check, 
 
 ### Verification record
 
-The original source archive records a successful `lake --no-cache build KacLandau` and a second build from an empty local build directory with the same external dependencies. The two kernel replays agreed byte for byte. The [modular interface output](audit/statements.log) and [standalone output](audit/standalone.log) also agree byte for byte and show the hypotheses and conclusions printed by Lean.
+The project was checked using both `lake --no-cache build KacLandau` and the independent module build in `verify.py`. The kernel replays of the two builds agreed byte for byte. The [modular interface output](audit/statements.log) and [standalone output](audit/standalone.log) also agree byte for byte and show the hypotheses and conclusions printed by Lean.
 
-The [kernel replay](audit/kernel.log) covers 152 local modules and 3,127 distinct declarations. It separately checks five repeated proofs of identically named theorems. The dependency closures of the [33 public theorems](audit/roots.txt) and of all local declarations use only `propext`, `Classical.choice` and `Quot.sound`. There are no custom axioms or unfinished proofs.
+The [kernel replay](audit/kernel.log) covers 169 local modules and 3,319 distinct declarations, including 2,523 theorems. It separately checks eight repeated proofs of identically named theorems. The dependency closures of the [58 public theorems](audit/roots.txt) and of all local declarations use only `propext`, `Classical.choice` and `Quot.sound`. There are no custom axioms or unfinished proofs.
 
 The [full report](audit/verification.json) records the toolchain, dependencies, compiler flags, source hashes and log hashes. The [input record](audit/inputs.json) includes the hashes of the arXiv source files. The recorded verification platform is macOS ARM64. No Linux container check is claimed.

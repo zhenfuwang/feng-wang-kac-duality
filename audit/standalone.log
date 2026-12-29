@@ -61,6 +61,76 @@ KacLandau.Article.theorem_1_4 {γ T M : ℝ} {f : Curve} {a : ScalarField} {F : 
 KacLandau.Article.exists_family {γ T M : ℝ} {f : Curve} {a : ScalarField} (h : SmoothSolution γ M f a)
   (info : FiniteFisher γ (f 0)) (moment : HighMoment γ (f 0)) (hT : 0 < T) :
   ∃ G, (∀ (n : ℕ), IntegratedWeak (landauMaster γ n) T ((f 0).tensor n) (G n)) ∧ UniformChaos T G f
+KacLandau.Article.duality {γ T M : ℝ} {f : Curve} {a : ScalarField} {F : Ensemble} {k : ℕ} {φ : Velocity → ℝ} {B : ℝ}
+  (h : SmoothSolution γ M f a) (sys : CbFamily γ T (f 0) F) (info : FiniteFisher γ (f 0)) (moment : HighMoment γ (f 0))
+  (p : 0 < T) (hk : 0 < k) (d : Continuous φ) (bp : 0 < B) (b : ∀ (v : Velocity), |φ v| ≤ B) :
+  ∃ Φ,
+    (∀ (n : ℕ) (t : ℝ),
+        Measurable (Φ n t) ∧
+          (∀ (x : Config n), |Φ n t x| ≤ B ^ k) ∧ ∀ (σ : Perm n) (x : Fin n → Velocity), Φ n t (x ∘ ⇑σ) = Φ n t x) ∧
+      (∀ (n : ℕ),
+          k ≤ n →
+            ∀ (ψ : Config n → ℝ),
+              ContDiff ℝ 2 ψ →
+                HasCompactSupport ψ →
+                  ∫ (x : Config n), ψ x * Φ n T x = ∫ (x : Config n), ψ x * Duality.terminal k φ x ∧
+                    ContinuousOn (fun t => ∫ (x : Config n), ψ x * Φ n t x) (Iic T) ∧
+                      ∀ t < T,
+                        HasDerivAt (fun s => ∫ (x : Config n), ψ x * Φ n s x)
+                          (-∫ (x : Config n), landauMaster γ n ψ x * Φ n t x) t) ∧
+        (∀ (n : ℕ),
+            k ≤ n →
+              ∫ (x : Fin n → Velocity), Φ n 0 x ∂law n (f 0).prob =
+                ∫ (y : Fin k → Velocity), ∏ i, φ (y i) ∂((F n T).marginal (f T) k).prob) ∧
+          (WeakStarZero T (fun t => law 1 (f t).prob) fun n t => Duality.correlation 1 (f t).prob (Φ n t)) ∧
+            WeakStarZero T (fun t => law 2 (f t).prob) fun n t x => ↑n * Duality.correlation 2 (f t).prob (Φ n t) x
+KacLandau.Article.theorem_1_1_duality {γ T M : ℝ} {f : Curve} {a : ScalarField} {F : Ensemble}
+  (h : SmoothSolution γ M f a) (sys : CbFamily γ T (f 0) F) (info : FiniteFisher γ (f 0)) (moment : HighMoment γ (f 0))
+  (p : 0 < T) : WeakChaos (fun n => F n T) (f T)
+KacLandau.Article.proposition_2_2 {γ T M : ℝ} {f : Curve} {a : ScalarField} (h : SmoothSolution γ M f a)
+  (info : FiniteFisher γ (f 0)) (moment : HighMoment γ (f 0)) (p : 0 < T) :
+  Integrable (fun z => (f z.1).val z.2.1 * (f z.1).val z.2.2 * directedKernel γ (f z.1) (a z.1) z.2 ^ 2)
+      ((volume.restrict (Ioc 0 T)).prod volume) ∧
+    Integrable (fun z => (f z.1).val z.2 * directedKernel γ (f z.1) (a z.1) (z.2, z.2) ^ 2)
+        ((volume.restrict (Ioc 0 T)).prod volume) ∧
+      IntegrableOn
+        (fun t => √(∫ (z : Velocity × Velocity), (f t).val z.1 * (f t).val z.2 * directedKernel γ (f t) (a t) z ^ 2))
+        (Ioc 0 T) volume
+KacLandau.Article.proposition_2_3_weak_star {γ T M : ℝ} {f : Curve} {a : ScalarField} {F : Ensemble}
+  (h : SmoothSolution γ M f a) (sys : CbFamily γ T (f 0) F) (info : FiniteFisher γ (f 0)) (moment : HighMoment γ (f 0))
+  (p : 0 < T) {k : ℕ} (hk : 0 < k) {φ : Velocity → ℝ} (d : Continuous φ) {B : ℝ} (bp : 0 < B)
+  (b : ∀ (v : Velocity), |φ v| ≤ B) :
+  ∃ W,
+    Duality.IsDual γ T (Duality.observable k d bp b) W ∧
+      (WeakStarZero T (fun t => law 1 (f t).prob) fun n t =>
+          Duality.correlation 1 (f t).prob (Duality.signed k B (W n t))) ∧
+        WeakStarZero T (fun t => law 2 (f t).prob) fun n t x =>
+          ↑n * Duality.correlation 2 (f t).prob (Duality.signed k B (W n t)) x
+KacLandau.Article.proposition_2_3 {γ T M : ℝ} {f : Curve} {a : ScalarField} {F : Ensemble} (h : SmoothSolution γ M f a)
+  (sys : CbFamily γ T (f 0) F) (info : FiniteFisher γ (f 0)) (moment : HighMoment γ (f 0)) (p : 0 < T) {k : ℕ}
+  (hk : 0 < k) {φ : Velocity → ℝ} (d : Continuous φ) {B : ℝ} (bp : 0 < B) (b : ∀ (v : Velocity), |φ v| ≤ B) :
+  ∃ W,
+    Duality.IsDual γ T (Duality.observable k d bp b) W ∧
+      TendstoUniformlyOn
+          (fun n t =>
+            ∫ (x : Fin 1 → Velocity),
+              Duality.correlation 1 (f t).prob (Duality.signed k B (W n t)) x ^ 2 ∂law 1 (f t).prob)
+          (fun x => 0) atTop (Icc 0 T) ∧
+        TendstoUniformlyOn
+          (fun n t =>
+            ∫ (x : Fin 2 → Velocity),
+              (↑n * Duality.correlation 2 (f t).prob (Duality.signed k B (W n t)) x) ^ 2 ∂law 2 (f t).prob)
+          (fun x => 0) atTop (Icc 0 T)
+KacLandau.Duality.identity {γ T M : ℝ} {f : Curve} {a : ScalarField} {F : Ensemble} {n k : ℕ}
+  (h : SmoothSolution γ M f a) (sys : CbFamily γ T (f 0) F) (info : FiniteFisher γ (f 0)) (moment : HighMoment γ (f 0))
+  (p : 0 < T) (hn : k ≤ n) {φ : Velocity → ℝ} (d : Continuous φ) {B : ℝ} (bp : 0 < B)
+  (b : ∀ (v : Velocity), |φ v| ≤ B) :
+  (∫ (v : Velocity), φ v ∂(f T).prob) ^ k - ∫ (y : Fin k → Velocity), ∏ i, φ (y i) ∂((F n T).marginal (f T) k).prob =
+    2 * B ^ k * ∫ (s : ℝ) in 0..T, deriv (Duality.pairing γ T f (Duality.terminalTest hn d bp b)) s
+KacLandau.Cluster.lemma_2_4.{u_1} {n : ℕ} {X : Type u_1} [MeasurableSpace X] (μ : Measure X) [IsProbabilityMeasure μ]
+  {Φ : (Fin n → X) → ℝ} {B : ℝ} (m : Measurable Φ) (b : ∀ (x : Fin n → X), |Φ x| ≤ B)
+  (sym : ∀ (σ : Equiv.Perm (Fin n)) (x : Fin n → X), Φ (x ∘ ⇑σ) = Φ x) (hB : 0 ≤ B) (s : Finset (Fin n)) :
+  √(∫ (x : Fin n → X), Cluster.cumulant μ Φ s x ^ 2 ∂law n μ) ≤ B / √↑(n.choose s.card)
 KacLandau.main_results {γ T : ℝ} {f : Curve} {a : ScalarField} {F : Ensemble} (h : Reference γ f a)
   (sys : MasterFamily γ T (f 0) F) (info : FiniteFisher γ (f 0)) (moment : HighMoment γ (f 0)) (hT : 0 < T) (t : ℝ) :
   t ∈ Icc 0 T → Chaos (fun n => F n t) (f t)
@@ -125,3 +195,28 @@ KacLandau.Equilibrium.example_all {T : ℝ} (p : 0 < T) :
 'KacLandau.theorem_1_4' depends on axioms: [propext, Classical.choice, Quot.sound]
 'KacLandau.Reference.pair_estimate' depends on axioms: [propext, Classical.choice, Quot.sound]
 'KacLandau.uniform_fisher' depends on axioms: [propext, Classical.choice, Quot.sound]
+'KacLandau.Article.theorem_1_1_duality' depends on axioms: [propext, Classical.choice, Quot.sound]
+'KacLandau.Article.proposition_2_2' depends on axioms: [propext, Classical.choice, Quot.sound]
+'KacLandau.Article.proposition_2_3_weak_star' depends on axioms: [propext, Classical.choice, Quot.sound]
+'KacLandau.Article.proposition_2_3' depends on axioms: [propext, Classical.choice, Quot.sound]
+'KacLandau.Duality.identity' depends on axioms: [propext, Classical.choice, Quot.sound]
+'KacLandau.Cluster.lemma_2_4' depends on axioms: [propext, Classical.choice, Quot.sound]
+'KacLandau.Reference.directedKernel_eq' depends on axioms: [propext, Classical.choice, Quot.sound]
+'KacLandau.Reference.directed_cancellation' depends on axioms: [propext, Classical.choice, Quot.sound]
+'KacLandau.directed_tensor_defect' depends on axioms: [propext, Classical.choice, Quot.sound]
+'KacLandau.Duality.derivative_integrable' depends on axioms: [propext, Classical.choice, Quot.sound]
+'KacLandau.Cluster.expansion' depends on axioms: [propext, Classical.choice, Quot.sound]
+'KacLandau.Cluster.centered' depends on axioms: [propext, Classical.choice, Quot.sound]
+'KacLandau.Cluster.orthogonal' depends on axioms: [propext, Classical.choice, Quot.sound]
+'KacLandau.Cluster.parseval' depends on axioms: [propext, Classical.choice, Quot.sound]
+'KacLandau.Cluster.restrict_norm' depends on axioms: [propext, Classical.choice, Quot.sound]
+'KacLandau.Duality.signed_terminal' depends on axioms: [propext, Classical.choice, Quot.sound]
+'KacLandau.Duality.variance_limit' depends on axioms: [propext, Classical.choice, Quot.sound]
+'KacLandau.backward_limit' depends on axioms: [propext, Classical.choice, Quot.sound]
+'KacLandau.Duality.concentration' depends on axioms: [propext, Classical.choice, Quot.sound]
+'KacLandau.Article.duality' depends on axioms: [propext, Classical.choice, Quot.sound]
+'KacLandau.Duality.initial_pairing' depends on axioms: [propext, Classical.choice, Quot.sound]
+'KacLandau.Represents.weak' depends on axioms: [propext, Classical.choice, Quot.sound]
+'KacLandau.Represents.signed_weak' depends on axioms: [propext, Classical.choice, Quot.sound]
+'KacLandau.volume_backward_limit' depends on axioms: [propext, Classical.choice, Quot.sound]
+'KacLandau.Duality.product_limit' depends on axioms: [propext, Classical.choice, Quot.sound]

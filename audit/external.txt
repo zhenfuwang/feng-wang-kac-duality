@@ -1,3 +1,4 @@
+Mathlib.Algebra.BigOperators.Group.Finset.Powerset
 Mathlib.Analysis.Calculus.ContDiff.Deriv
 Mathlib.Analysis.Calculus.Deriv.MeanValue
 Mathlib.Analysis.Calculus.Deriv.Mul
@@ -22,6 +23,8 @@ Mathlib.Analysis.SpecialFunctions.Log.Deriv
 Mathlib.Analysis.SpecialFunctions.Pow.Deriv
 Mathlib.Analysis.SpecialFunctions.Pow.Integral
 Mathlib.Analysis.SpecialFunctions.Trigonometric.Deriv
+Mathlib.Data.Finset.Sort
+Mathlib.Data.Nat.Choose.Cast
 Mathlib.Logic.Equiv.Fintype
 Mathlib.MeasureTheory.Function.AEEqOfLIntegral
 Mathlib.MeasureTheory.Function.L2Space

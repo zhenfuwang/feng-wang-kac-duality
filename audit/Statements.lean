@@ -18,6 +18,13 @@ open scoped Topology ContDiff
 #check KacLandau.Article.corollary_1_3
 #check KacLandau.Article.theorem_1_4
 #check KacLandau.Article.exists_family
+#check KacLandau.Article.duality
+#check KacLandau.Article.theorem_1_1_duality
+#check KacLandau.Article.proposition_2_2
+#check KacLandau.Article.proposition_2_3_weak_star
+#check KacLandau.Article.proposition_2_3
+#check KacLandau.Duality.identity
+#check KacLandau.Cluster.lemma_2_4
 #check KacLandau.main_results
 #check KacLandau.contiguous_and_chaotic
 #check KacLandau.theorem_1_1
@@ -62,6 +69,31 @@ open scoped Topology ContDiff
 #print axioms KacLandau.theorem_1_4
 #print axioms KacLandau.Reference.pair_estimate
 #print axioms KacLandau.uniform_fisher
+#print axioms KacLandau.Article.theorem_1_1_duality
+#print axioms KacLandau.Article.proposition_2_2
+#print axioms KacLandau.Article.proposition_2_3_weak_star
+#print axioms KacLandau.Article.proposition_2_3
+#print axioms KacLandau.Duality.identity
+#print axioms KacLandau.Cluster.lemma_2_4
+#print axioms KacLandau.Reference.directedKernel_eq
+#print axioms KacLandau.Reference.directed_cancellation
+#print axioms KacLandau.directed_tensor_defect
+#print axioms KacLandau.Duality.derivative_integrable
+#print axioms KacLandau.Cluster.expansion
+#print axioms KacLandau.Cluster.centered
+#print axioms KacLandau.Cluster.orthogonal
+#print axioms KacLandau.Cluster.parseval
+#print axioms KacLandau.Cluster.restrict_norm
+#print axioms KacLandau.Duality.signed_terminal
+#print axioms KacLandau.Duality.variance_limit
+#print axioms KacLandau.backward_limit
+#print axioms KacLandau.Duality.concentration
+#print axioms KacLandau.Article.duality
+#print axioms KacLandau.Duality.initial_pairing
+#print axioms KacLandau.Represents.weak
+#print axioms KacLandau.Represents.signed_weak
+#print axioms KacLandau.volume_backward_limit
+#print axioms KacLandau.Duality.product_limit
 
 section
 open KacLandau.Article
