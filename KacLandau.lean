@@ -10,5 +10,8 @@ import KacLandau.AppendixSquareRoot
 import KacLandau.HierarchyAllLevels
 import KacLandau.HierarchyDistribution
 import KacLandau.SDEInitial
+import KacLandau.SDEMartingale
+import KacLandau.EntropyWeak
+import KacLandau.HierarchyLocalEquation
 
 /-! # Kac's program for the Landau equation, ARMA 250, Article 72 (2026) -/

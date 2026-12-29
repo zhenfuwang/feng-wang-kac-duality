@@ -60,6 +60,31 @@ open scoped Topology ContDiff
 #check KacLandau.Appendix.weak_from_classical
 #check KacLandau.IntegratedWeak.momentum_energy_law
 
+#check KacLandau.Hierarchy.Rows.split
+#check KacLandau.Hierarchy.Rows.weightedEdge_ibp
+#check KacLandau.Hierarchy.Rows.adjoint_terms
+#check KacLandau.Hierarchy.Rows.endpoint_ramps
+#check KacLandau.Hierarchy.Trace.Integrated.balance
+#check KacLandau.Hierarchy.Bridge.endpoint
+#check KacLandau.Hierarchy.regular_limit
+#check KacLandau.Hierarchy.joint_sequence
+#check KacLandau.Hierarchy.hierarchy_integrals
+#check KacLandau.SDE.Approx.exists_martingale_law
+#check KacLandau.SDE.Approx.PathSolution.uniform_fourth
+#check KacLandau.SDE.Approx.exists_continuous_process
+#check KacLandau.SDE.Approx.PathSolution.compensated_identity
+#check KacLandau.Barrier.Entropy.gaussian_balance
+#check KacLandau.Barrier.Entropy.cartesian_inequality
+#check KacLandau.Appendix.prepared_data
+#check KacLandau.Appendix.weak_entropy_from_classical
+#check KacLandau.Appendix.uniform_entropy_bound
+
+#check KacLandau.SDE.Approx.exists_martingale_process
+
+#check KacLandau.Hierarchy.Bridge.local_endpoint
+#check KacLandau.Barrier.Entropy.weak_scores
+#check KacLandau.Appendix.weak_score_solution
+
 #print axioms KacLandau.paper
 #print axioms KacLandau.Article.bounded_tests
 #print axioms KacLandau.Article.sqrt_version
@@ -207,6 +232,97 @@ open scoped Topology ContDiff
 #print axioms KacLandau.IntegratedWeak.momentum_energy
 #print axioms KacLandau.IntegratedWeak.product_momentum_energy
 #print axioms KacLandau.IntegratedWeak.normal_system
+#print axioms KacLandau.Hierarchy.Rows.split
+#print axioms KacLandau.Hierarchy.Rows.fourteen
+#print axioms KacLandau.Hierarchy.Rows.derivative
+#print axioms KacLandau.Hierarchy.Rows.scale_eq
+#print axioms KacLandau.Hierarchy.Rows.term_limit
+#print axioms KacLandau.Hierarchy.Rows.sum_limit
+#print axioms KacLandau.Hierarchy.Rows.mp_fill
+#print axioms KacLandau.Hierarchy.Rows.project_l2
+#print axioms KacLandau.Hierarchy.Rows.project_pair
+#print axioms KacLandau.Hierarchy.Rows.weights
+#print axioms KacLandau.Hierarchy.Rows.integrated_terms
+#print axioms KacLandau.Hierarchy.Rows.singular_terms
+#print axioms KacLandau.Hierarchy.Rows.average_major
+#print axioms KacLandau.Hierarchy.Rows.projected_slice
+#print axioms KacLandau.Hierarchy.Rows.SymmetricSlice.sym
+#print axioms KacLandau.Hierarchy.Rows.reduced_terms
+#print axioms KacLandau.Hierarchy.Rows.diffusion_square
+#print axioms KacLandau.Hierarchy.Rows.cross_square
+#print axioms KacLandau.Hierarchy.Rows.drift_test
+#print axioms KacLandau.Hierarchy.Rows.weightedEdge_identity
+#print axioms KacLandau.Hierarchy.Rows.weightedEdge_reference
+#print axioms KacLandau.Hierarchy.Rows.weightedEdge_ibp
+#print axioms KacLandau.Hierarchy.Rows.adjoint_edge_table
+#print axioms KacLandau.Hierarchy.Rows.adjoint_master
+#print axioms KacLandau.Hierarchy.Rows.adjoint_test
+#print axioms KacLandau.Hierarchy.Rows.SmoothTest.separable
+#print axioms KacLandau.Hierarchy.Rows.adjoint_terms
+#print axioms KacLandau.Hierarchy.Rows.fourteen_limits
+#print axioms KacLandau.Hierarchy.Rows.time_integrable
+#print axioms KacLandau.Hierarchy.Rows.endpoint_ramps
+#print axioms KacLandau.Hierarchy.Trace.distributional_trace
+#print axioms KacLandau.Hierarchy.Trace.Integrated.balance
+#print axioms KacLandau.Hierarchy.Trace.LocalTests.trace
+#print axioms KacLandau.Hierarchy.Trace.hierarchy_sequence
+#print axioms KacLandau.Hierarchy.Bridge.prefix_limit
+#print axioms KacLandau.Hierarchy.Bridge.ramp_convergence
+#print axioms KacLandau.Hierarchy.Bridge.signed_tests
+#print axioms KacLandau.Hierarchy.Bridge.product_domination
+#print axioms KacLandau.Hierarchy.Bridge.sequence
+#print axioms KacLandau.Hierarchy.Bridge.endpoint
+#print axioms KacLandau.Hierarchy.Version.symmetric_version
+#print axioms KacLandau.Hierarchy.Version.lift_scaled
+#print axioms KacLandau.Hierarchy.trace_variational
+#print axioms KacLandau.Hierarchy.strong_trace
+#print axioms KacLandau.Hierarchy.realized_profile
+#print axioms KacLandau.Hierarchy.StrongProfile.tests
+#print axioms KacLandau.Hierarchy.TestsLimit_unique
+#print axioms KacLandau.Hierarchy.regular_limit
+#print axioms KacLandau.Hierarchy.hierarchy_limits
+#print axioms KacLandau.Hierarchy.joint_extraction
+#print axioms KacLandau.Hierarchy.trace_integrated
+#print axioms KacLandau.Hierarchy.representatives_of_tests
+#print axioms KacLandau.Hierarchy.joint_sequence
+#print axioms KacLandau.Hierarchy.realized_sequence
+#print axioms KacLandau.Hierarchy.integrals_eq
+#print axioms KacLandau.Hierarchy.hierarchy_integrals
+#print axioms KacLandau.SDE.Approx.exists_path_solution
+#print axioms KacLandau.SDE.Approx.exists_martingale_law
+#print axioms KacLandau.SDE.Approx.PathSolution.particle_drift
+#print axioms KacLandau.SDE.Approx.PathSolution.particle_covariance
+#print axioms KacLandau.SDE.Approx.PathSolution.mean_square
+#print axioms KacLandau.SDE.Approx.PathSolution.test_continuity
+#print axioms KacLandau.SDE.Approx.vanishing_jumps
+#print axioms KacLandau.SDE.Approx.PathSolution.uniform_fourth
+#print axioms KacLandau.SDE.Approx.PathSolution.continuous_paths
+#print axioms KacLandau.SDE.Approx.velocity_joint
+#print axioms KacLandau.SDE.Approx.exists_continuous_process
+#print axioms KacLandau.SDE.Approx.PathSolution.generator_integrable
+#print axioms KacLandau.SDE.Approx.PathSolution.compensated_identity
+#print axioms KacLandau.Barrier.Entropy.gaussian_balance
+#print axioms KacLandau.Barrier.Entropy.entropy_inequality
+#print axioms KacLandau.Barrier.Entropy.identify_cartesian
+#print axioms KacLandau.Barrier.Entropy.cartesian_inequality
+#print axioms KacLandau.Appendix.InitialApproximation.joint_limit
+#print axioms KacLandau.Appendix.prepared_data
+#print axioms KacLandau.Appendix.Prepared.bounded_limit
+#print axioms KacLandau.Appendix.weak_entropy_from_classical
+#print axioms KacLandau.Appendix.uniform_entropy_bound
+#print axioms KacLandau.SDE.Approx.natural_history
+#print axioms KacLandau.SDE.Approx.PathSolution.martingale_of_modification
+#print axioms KacLandau.SDE.Approx.exists_martingale_process
+#print axioms KacLandau.Hierarchy.Bridge.ramp_of_terms
+#print axioms KacLandau.Hierarchy.Bridge.endpoint_of_products
+#print axioms KacLandau.Hierarchy.Bridge.local_endpoint
+#print axioms KacLandau.Barrier.Entropy.score_of_variational
+#print axioms KacLandau.Barrier.Entropy.weakScore_exists
+#print axioms KacLandau.Barrier.Entropy.minimal_score
+#print axioms KacLandau.Barrier.Entropy.weak_scores
+#print axioms KacLandau.Barrier.Entropy.weak_pairing_continuous
+#print axioms KacLandau.Barrier.Entropy.scores_on_interval
+#print axioms KacLandau.Appendix.weak_score_solution
 
 section
 open KacLandau.Article

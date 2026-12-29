@@ -94,11 +94,11 @@ The [section-by-section guide](OriginalProof.md) links the proofs to the corresp
 
 | Topic | Verified results | Remaining inputs |
 | --- | --- | --- |
-| §§2 and 4 | [Simultaneous weak compactness](KacLandau/HierarchyCompactLimit.lean), [finite tested hierarchy](KacLandau/HierarchyPairs.lean), [terminal data](KacLandau/HierarchyTerminalLimit.lean), [energy uniqueness](KacLandau/HierarchyEnergyFinal.lean) and [full-sequence reduction](KacLandau/HierarchyConvergence.lean) | Identification of the individual contractions, regularity of the limiting hierarchy and its terminal trace |
-| §1.2 | [Brownian paths](KacLandau/Wiener.lean), [independent initial data](KacLandau/SDEInitial.lean), [generator](KacLandau/SDEGenerator.lean), [pathwise conservation and the master equation](KacLandau/SDE.lean) | Construction of general interacting trajectories satisfying the stated Itô expansion |
-| Appendix A | [Normalized approximation](KacLandau/AppendixInitial.lean), [maximum principle and mass](KacLandau/BarrierAppendix.lean), [viscosity limit](KacLandau/ViscosityLimit.lean), [joint momentum and energy law](KacLandau/AppendixInvariants.lean), [entropy lower bound and dissipation](KacLandau/BarrierEntropyEnergy.lean) | Classical solvability, general weak uniqueness, regularized entropy estimates, identification of the weak dissipation and Fisher monotonicity |
+| §§2 and 4 | [All fourteen tested limits, regular representative and terminal trace for the constructed dual](KacLandau/HierarchyIntegrals.lean), [time integrability and ramps](KacLandau/HierarchyIntegralTrace.lean), [local trace argument](KacLandau/HierarchyLocalEquation.lean) | Finite spatial identities for the local tests and a regularity argument independent of concentration |
+| §1.2 | [Continuous solutions to the natural-filtration martingale problem](KacLandau/SDEMartingale.lean) for bounded product initial data, including Coulomb interactions, with conserved momentum and energy | Representation with the paper’s antisymmetric Brownian drivers |
+| Appendix A | [Initial energy and entropy convergence](KacLandau/EntropyDataTensor.lean), [regularized balance](KacLandau/EntropyBalanceInitial.lean), [weak entropy inequality](KacLandau/EntropyData.lean) and [weak angular scores](KacLandau/EntropyWeak.lean) for bounded product data with finite kinetic energy | Classical solvability on $[0,T+1]$ with continuous right-hand side, general weak uniqueness, the nonsmooth Cartesian gradient formula and Fisher monotonicity |
 
-Independently, [Article.all_positive_levels](KacLandau/HierarchyAllLevels.lean) proves strong decay of the binomially weighted correlations of the collision-walk dual, uniformly in time, for every choice of positive level as a function of the particle number.
+The construction in `Hierarchy.hierarchy_integrals` uses the collision-walk concentration estimate. [Article.all_positive_levels](KacLandau/HierarchyAllLevels.lean) proves strong decay of the binomially weighted correlations of the collision-walk dual, uniformly in time, for every choice of positive level as a function of the particle number.
 
 ## Building and checking the proofs
 
@@ -134,6 +134,6 @@ The default is two concurrent compilation jobs. To resume an interrupted check, 
 
 The project was checked using both `lake --no-cache build KacLandau` and the independent module build in `verify.py`. The kernel replays of the two builds agreed byte for byte. The [modular interface output](audit/statements.log) and [standalone output](audit/standalone.log) also agree byte for byte and show the hypotheses and conclusions printed by Lean.
 
-The [kernel replay](audit/kernel.log) covers 245 local modules and 4,467 distinct declarations, including 3,355 theorems. It separately checks 13 repeated proofs of identically named theorems. The dependency closures of the [147 audited theorems](audit/roots.txt) and of all local declarations use only `propext`, `Classical.choice` and `Quot.sound`. The checked declarations use no custom axioms or proof placeholders.
+The [kernel replay](audit/kernel.log) covers 350 local modules and 5,677 distinct declarations, including 4,293 theorems. It separately checks 20 repeated proofs of identically named theorems. The dependency closures of the [238 audited theorems](audit/roots.txt) and of all local declarations use only `propext`, `Classical.choice` and `Quot.sound`. The checked declarations use no custom axioms or proof placeholders.
 
 The [full report](audit/verification.json) records the toolchain, dependencies, compiler flags, source hashes and log hashes. The [input record](audit/inputs.json) includes the hashes of the arXiv source files. The recorded verification platform is macOS ARM64. No Linux container check is claimed.

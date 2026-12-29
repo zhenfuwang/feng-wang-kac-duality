@@ -17,6 +17,7 @@ import Mathlib.Analysis.InnerProductSpace.Dual
 import Mathlib.Analysis.InnerProductSpace.PiL2
 import Mathlib.Analysis.MeanInequalities
 import Mathlib.Analysis.Normed.Lp.SmoothApprox
+import Mathlib.Analysis.Normed.Module.HahnBanach
 import Mathlib.Analysis.Real.Sqrt
 import Mathlib.Analysis.SpecialFunctions.Gaussian.GaussianIntegral
 import Mathlib.Analysis.SpecialFunctions.JapaneseBracket
@@ -29,21 +30,25 @@ import Mathlib.Data.Finset.Sort
 import Mathlib.Data.Nat.Choose.Cast
 import Mathlib.Logic.Equiv.Fintype
 import Mathlib.MeasureTheory.Constructions.ProjectiveFamilyContent
+import Mathlib.MeasureTheory.Covering.DensityTheorem
 import Mathlib.MeasureTheory.Function.AEEqOfIntegral
 import Mathlib.MeasureTheory.Function.AEEqOfLIntegral
 import Mathlib.MeasureTheory.Function.ConvergenceInMeasure
 import Mathlib.MeasureTheory.Function.L2Space
 import Mathlib.MeasureTheory.Integral.Bochner.ContinuousLinearMap
 import Mathlib.MeasureTheory.Integral.DominatedConvergence
+import Mathlib.MeasureTheory.Integral.IntervalIntegral.AbsolutelyContinuousFun
 import Mathlib.MeasureTheory.Integral.IntervalIntegral.FundThmCalculus
 import Mathlib.MeasureTheory.Integral.IntervalIntegral.IntegrationByParts
 import Mathlib.MeasureTheory.Integral.Pi
 import Mathlib.MeasureTheory.Measure.CharacteristicFunction.Basic
 import Mathlib.MeasureTheory.Measure.Haar.InnerProductSpace
+import Mathlib.MeasureTheory.Measure.Prokhorov
 import Mathlib.MeasureTheory.OuterMeasure.OfAddContent
 import Mathlib.Probability.BrownianMotion.Basic
 import Mathlib.Probability.Independence.Basic
 import Mathlib.Probability.Independence.Integration
+import Mathlib.Probability.Martingale.Basic
 import Mathlib.Tactic.FieldSimp
 import Mathlib.Tactic.FinCases
 import Mathlib.Tactic.GCongr
@@ -26316,6 +26321,10645 @@ end KacLandau.SDE
 end
 end
 
+-- KacLandau.SDEApproxUniform
+section
+/-!
+# Sampling the discrete collision clock with a Wiener process
+
+The cumulative distribution function turns every unit Brownian increment
+into a uniform draw. We only need interval probabilities strictly inside
+the unit interval, so no generalized inverse is required.
+-/
+
+noncomputable section
+open MeasureTheory ProbabilityTheory Set Filter
+open scoped Topology
+namespace KacLandau.SDE.Approx
+
+abbrev normal := gaussianReal 0 1
+
+def draw (z : ℝ) := normal.real (Iic z)
+
+private theorem diff {x y : ℝ} (h : x ≤ y) :
+    normal.real (Ioc x y) = draw y - draw x := by
+  have eq : Ioc x y = Iic y \ Iic x := by ext; simp [and_comm]
+  rw [eq,measureReal_sdiff (Iic_subset_Iic.mpr h) measurableSet_Iic]
+  rfl
+
+theorem draw_strict : StrictMono draw := by
+  intro x y h
+  rw [← sub_pos,← diff h.le]
+  apply ENNReal.toReal_pos _ (measure_ne_top _ _)
+  intro e
+  have u := gaussianReal_absolutelyContinuous' 0 (v := 1) one_ne_zero e
+  rw [Real.volume_Ioc] at u
+  exact (ENNReal.ofReal_pos.mpr (sub_pos.mpr h)).ne' u
+
+theorem draw_cont : Continuous draw := by
+  let : NullSingletonClass normal :=
+    ⟨fun x => gaussianReal_absolutelyContinuous 0 one_ne_zero (measure_singleton x)⟩
+  apply continuous_iff_continuousAt.mpr
+  intro x
+  have h : IntegrableOn (fun _ : ℝ => (1:ℝ)) (Iic (x+1)) normal :=
+    (integrable_const 1).integrableOn
+  have c := h.continuousOn_Iic_primitive_Iic.continuousAt
+    (Iic_mem_nhds (show x < x+1 by linarith))
+  unfold draw
+  simpa only [setIntegral_const,smul_eq_mul,mul_one] using c
+
+theorem draw_range {p : ℝ} (h : p ∈ Ioo (0:ℝ) 1) : p ∈ range draw := by
+  have u : Tendsto draw atTop (𝓝 1) := by
+    unfold draw
+    simpa [Measure.real,Function.comp_def] using
+      (ENNReal.tendsto_toReal (measure_ne_top _ _)).comp (tendsto_measure_Iic_atTop normal)
+  have d : Tendsto (fun x => normal.real (Ici x)) atBot (𝓝 1) := by
+    simpa [Measure.real,Function.comp_def] using
+      (ENNReal.tendsto_toReal (measure_ne_top _ _)).comp (tendsto_measure_Ici_atBot normal)
+  obtain ⟨b,hb⟩ := (u.eventually (lt_mem_nhds h.2)).exists
+  obtain ⟨a,ha⟩ := (d.eventually (lt_mem_nhds (show 1-p < 1 by linarith [h.1]))).exists
+  refine intermediate_value_univ (a-1) b draw_cont ⟨?_,hb.le⟩
+  refine (measureReal_mono (μ := normal) (s₁ := Iic (a-1)) (s₂ := (Ici a)ᶜ) ?_).trans ?_
+  · intro x hx
+    simp only [mem_compl_iff,mem_Ici,not_le]
+    exact lt_of_le_of_lt hx (by linarith)
+  · rw [measureReal_compl measurableSet_Ici,probReal_univ]
+    change 1-p < normal.real (Ici a) at ha
+    linarith
+
+theorem draw_interval {p q : ℝ} (hp : 0 < p) (hq : q < 1) (h : p ≤ q) :
+    normal.real (draw ⁻¹' Ioc p q) = q-p := by
+  obtain ⟨x,rfl⟩ := draw_range (p := p) ⟨hp,h.trans_lt hq⟩
+  obtain ⟨y,rfl⟩ := draw_range (p := q) ⟨hp.trans_le h,hq⟩
+  have e : draw ⁻¹' Ioc (draw x) (draw y) = Ioc x y := by
+    ext
+    simp [draw_strict.lt_iff_lt,draw_strict.le_iff_le]
+  rw [e,diff (draw_strict.le_iff_le.mp h)]
+
+end KacLandau.SDE.Approx
+end
+end
+
+-- KacLandau.SDEApproxStep
+section
+/-!
+# One random binary collision
+
+Assign a disjoint interval to every ordered label and sign. A draw outside
+the active intervals leaves the velocities unchanged. Integration over a
+single standard normal gives exactly the reversible collision operator.
+-/
+
+noncomputable section
+open MeasureTheory ProbabilityTheory Set Finset
+namespace KacLandau.SDE.Approx
+
+abbrev Choice (n : ℕ) := Label n × Bool
+
+variable {n : ℕ} (γ : ℝ) (m : ℕ)
+
+def rank (r : Choice n) := (Fintype.equivFin (Choice n) r).val
+
+def base (r : Choice n) := ((rank r : ℝ) + 1/2) * reserve n
+
+def cell (r : Choice n) (x : Config n) :=
+  draw ⁻¹' Ioc (base r) (base r + weight γ m r.1 x)
+
+def next (m : ℕ) (r : Choice n) (x : Config n) :=
+  hit r.1 (if r.2 then radius m else -radius m) x
+
+def update (x : Config n) (z : ℝ) :=
+  x + ∑ r : Choice n, (cell γ m r x).indicator (fun _ => next m r x - x) z
+
+theorem cell_meas (r : Choice n) (x : Config n) : MeasurableSet (cell γ m r x) :=
+  draw_cont.measurable measurableSet_Ioc
+
+theorem cell_prob (r : Choice n) (x : Config n) :
+    normal.real (cell γ m r x) = weight γ m r.1 x := by
+  have h : (rank r : ℝ) < (Fintype.card (Label n) : ℝ) * 2 := by
+    have g : rank r < Fintype.card (Choice n) := (Fintype.equivFin (Choice n) r).isLt
+    rw [show Fintype.card (Choice n) = Fintype.card (Label n) * 2 by
+      rw [Fintype.card_prod,Fintype.card_bool]] at g
+    exact_mod_cast g
+  have a : 0 < base r := mul_pos (by positivity) (reserve_pos _)
+  have b : base r + weight γ m r.1 x < 1 := by
+    refine (add_le_add le_rfl (weight_le _ _ _ _)).trans_lt ?_
+    rw [base,reserve,mul_one_div,← add_div,div_lt_one (by positivity)]
+    linarith
+  rw [cell,draw_interval a b (le_add_of_nonneg_right (weight_nn _ _ _ _)),add_sub_cancel_left]
+
+theorem unique_cell {r s : Choice n} {x : Config n} {z : ℝ}
+    (a : z ∈ cell γ m r x) (b : z ∈ cell γ m s x) : r = s := by
+  have bound (i j : Choice n) (l : rank i < rank j) :
+      base i + weight γ m i.1 x ≤ base j := by
+    refine (add_le_add le_rfl (weight_le _ _ _ _)).trans ?_
+    have e : (rank i : ℝ) + 1 ≤ rank j := by exact_mod_cast l
+    rw [base,base,← add_one_mul]
+    exact mul_le_mul_of_nonneg_right (by linarith) (reserve_pos _).le
+  rcases lt_trichotomy (rank r) (rank s) with h|h|h
+  · exact False.elim (b.1.not_ge (a.2.trans (bound _ _ h)))
+  · exact (Fintype.equivFin (Choice n)).injective (Fin.ext h)
+  · exact False.elim (a.1.not_ge (b.2.trans (bound _ _ h)))
+
+theorem update_hit {x : Config n} {z : ℝ} {r : Choice n} (h : z ∈ cell γ m r x) :
+    update γ m x z = next m r x := by
+  rw [update,Finset.sum_eq_single r,Set.indicator_of_mem h,add_sub_cancel]
+  · exact fun s _ d => Set.indicator_of_notMem (fun e => d (unique_cell γ m e h)) _
+  · simp
+
+theorem update_idle {x : Config n} {z : ℝ} (h : ∀ r, z ∉ cell γ m r x) :
+    update γ m x z = x := by
+  simp [update,h,Set.indicator_of_notMem]
+
+theorem update_meas : Measurable (fun p : Config n × ℝ => update γ m p.1 p.2) := by
+  apply measurable_fst.add
+  refine Finset.measurable_fun_sum _ fun r _ => ?_
+  have k : MeasurableSet {p : Config n × ℝ | p.2 ∈ cell γ m r p.1} :=
+    (measurableSet_lt measurable_const (draw_cont.measurable.comp measurable_snd)).inter
+      (measurableSet_le (draw_cont.measurable.comp measurable_snd)
+        (measurable_const.add ((edge γ m r.1).meas.comp measurable_fst)))
+  have b : Measurable (next m r) := measurable_collide _ _ _ _ _
+  exact ((b.comp measurable_fst).sub measurable_fst).indicator k
+
+theorem invariants (x : Config n) (z : ℝ) :
+    momentum (update γ m x z) = momentum x ∧ energy (update γ m x z) = energy x := by
+  by_cases h : ∃ r, z ∈ cell γ m r x
+  · obtain ⟨r,h⟩ := h
+    rw [update_hit γ m h]
+    exact ⟨momentum_hit _ _ _,collide_energy _ _ _ _ _ _⟩
+  · rw [update_idle γ m (not_exists.mp h)]
+    exact ⟨rfl,rfl⟩
+
+theorem update_expand (x : Config n) (z : ℝ) (w : Config n → ℝ) :
+    w (update γ m x z) = w x +
+      ∑ r : Choice n, (cell γ m r x).indicator (fun _ => w (next m r x) - w x) z := by
+  by_cases h : ∃ r, z ∈ cell γ m r x
+  · obtain ⟨r,h⟩ := h
+    rw [update_hit γ m h,Finset.sum_eq_single r,Set.indicator_of_mem h,add_sub_cancel]
+    · exact fun s _ d => Set.indicator_of_notMem (fun e => d (unique_cell γ m e h)) _
+    · simp
+  · have e := not_exists.mp h
+    simp [update_idle γ m e,e,Set.indicator_of_notMem]
+
+theorem transition (x : Config n) (w : Config n → ℝ) :
+    (∫ z, w (update γ m x z) ∂normal) = (batch γ m n).apply w x := by
+  let f (r : Choice n) := (cell γ m r x).indicator (fun _ => w (next m r x) - w x)
+  have i (r) (_ : r ∈ Finset.univ) : Integrable (f r) normal :=
+    (integrable_const _).indicator (cell_meas _ _ _ _)
+  simp_rw [update_expand γ m x _ w]
+  rw [integral_add (integrable_const _) (integrable_finsetSum _ i),integral_const,
+    probReal_univ,one_smul,integral_finsetSum _ i]
+  change _ = (batch γ m n).apply w x
+  simp only [f,integral_indicator_const _ (cell_meas γ m _ _),cell_prob,smul_eq_mul,
+    Fintype.sum_prod_type,Fintype.sum_bool,Mix.apply]
+  refine congrArg (w x + ·) (Finset.sum_congr rfl fun l _ => ?_)
+  iterate 3 refine Finset.sum_congr rfl fun _ _ => ?_
+  simp only [next,batch,edge,Jump.delta,Bool.false_eq_true,↓reduceIte]
+  ring
+
+end KacLandau.SDE.Approx
+end
+end
+
+-- KacLandau.SDEApproxWalk
+section
+/-!
+# Stochastic realizations on a common Wiener space
+
+At each integer clock tick the walk reads one fresh increment. The
+independence of that increment from the entire previous path follows
+from the Brownian weak Markov property. All mesh levels use the same
+Wiener path.
+-/
+
+noncomputable section
+open MeasureTheory ProbabilityTheory Set
+open scoped NNReal
+namespace KacLandau.SDE.Approx
+
+variable {n : ℕ} (γ : ℝ) (m : ℕ)
+
+def innovation (k : ℕ) (p : Wiener.Path) := p (k+1) - p k
+
+def walk (x : Config n) (p : Wiener.Path) : ℕ → Config n :=
+  Nat.rec (motive := fun _ => Config n) x (fun k y => update γ m y (innovation k p))
+
+theorem walk_succ (x : Config n) (p : Wiener.Path) (k : ℕ) :
+    walk γ m x p (k+1) = update γ m (walk γ m x p k) (innovation k p) := rfl
+
+theorem walk_meas (k : ℕ) :
+    Measurable (fun r : Config n × Wiener.Path => walk γ m r.1 r.2 k) := by
+  induction k with
+  | zero => exact measurable_fst
+  | succ k ih =>
+    exact (update_meas γ m).comp (ih.prodMk
+      (((measurable_pi_apply _).comp measurable_snd).sub
+        ((measurable_pi_apply _).comp measurable_snd)))
+
+theorem walk_adapted (x : Config n) (p q : Wiener.Path) (k : ℕ)
+    (e : ∀ t : ℝ≥0, t ≤ k → p t = q t) : walk γ m x p k = walk γ m x q k := by
+  induction k with
+  | zero => rfl
+  | succ k ih =>
+    have v : (k:ℝ≥0) ≤ (↑(k+1:ℕ) : ℝ≥0) := by exact_mod_cast k.le_succ
+    have w := ih (fun t l => e t (l.trans v))
+    rw [walk_succ,walk_succ,w,innovation,innovation,e _ v,e _ (by simp)]
+
+theorem walk_invariants (x : Config n) (p : Wiener.Path) (k : ℕ) :
+    momentum (walk γ m x p k) = momentum x ∧ energy (walk γ m x p k) = energy x := by
+  induction k with
+  | zero => exact ⟨rfl,rfl⟩
+  | succ k ih =>
+    have a := invariants γ m (walk γ m x p k) (innovation k p)
+    exact ⟨a.1.trans ih.1,a.2.trans ih.2⟩
+
+def path (ω : Wiener.Path) (t : ℝ≥0) := Wiener.version t ω
+
+theorem path_meas : Measurable path := Measurable.of_eval Wiener.measurable_version
+
+def state (x : Config n) (k : ℕ) (ω : Wiener.Path) := walk γ m x (path ω) k
+
+theorem state_meas (k : ℕ) : Measurable (fun r : Config n × Wiener.Path => state γ m r.1 k r.2) :=
+  (walk_meas γ m k).comp (measurable_fst.prodMk (path_meas.comp measurable_snd))
+
+def fresh (k : ℕ) := innovation k ∘ path
+
+theorem fresh_law (k : ℕ) : HasLaw (fresh k) normal Wiener.law :=
+  (Wiener.brownian.shift k).toIsPreBrownianReal.hasLaw_eval 1
+
+theorem state_independent (x : Config n) (k : ℕ) :
+    IndepFun (state γ m x k) (fresh k) Wiener.law := by
+  let a (q : Iic (k:ℝ≥0) → ℝ) (t : ℝ≥0) := q ⟨min t k,min_le_right t (k:ℝ≥0)⟩
+  have ma : Measurable a := Measurable.of_eval fun _ => measurable_pi_apply _
+  let h (ω : Wiener.Path) (t : Iic (k:ℝ≥0)) := Wiener.version t ω
+  have e : state γ m x k = (fun q => walk γ m x (a q) k) ∘ h := by
+    funext ω
+    exact walk_adapted γ m x _ _ k fun t l => by simp [a,h,path,min_eq_left l]
+  rw [e]
+  exact (Wiener.brownian.toIsPreBrownianReal.indepFun_shift k).symm.comp
+    ((walk_meas γ m k).comp (measurable_const.prodMk ma)) (measurable_pi_apply 1)
+
+theorem state_step (x : Config n) (k : ℕ) (w : Test (Config n)) :
+    (∫ ω, w (state γ m x (k+1) ω) ∂Wiener.law) =
+      ∫ ω, (collisions γ n).move m w (state γ m x k ω) ∂Wiener.law := by
+  let μ := Wiener.law.map (state γ m x k)
+  have mx : Measurable (state γ m x k) := (state_meas γ m k).comp
+    (measurable_const.prodMk measurable_id)
+  have hx : HasLaw (state γ m x k) μ Wiener.law := ⟨mx.aemeasurable,rfl⟩
+  have hy := fresh_law k
+  have joint : HasLaw (fun ω => (state γ m x k ω,fresh k ω)) (μ.prod normal) Wiener.law := by
+    refine ⟨mx.aemeasurable.prodMk hy.aemeasurable,?_⟩
+    rw [(state_independent γ m x k).map_prod_eq_prod_map_map mx.aemeasurable
+      hy.aemeasurable,hy.map_eq]
+  let v := w.comp (update_meas γ m)
+  have : IsProbabilityMeasure μ := (Measure.isProbabilityMeasure_map_iff mx.aemeasurable).mpr inferInstance
+  refine (joint.integral_comp v.meas.aestronglyMeasurable).trans ?_
+  rw [integral_prod _ (v.integrable _)]
+  refine Eq.trans ?_ (hx.integral_comp
+    ((collisions γ n).move m w).meas.aestronglyMeasurable).symm
+  exact integral_congr_ae (ae_of_all _ fun y => transition γ m y w)
+
+theorem state_expect (x : Config n) (k : ℕ) (w : Test (Config n)) :
+    (∫ ω, w (state γ m x k ω) ∂Wiener.law) = (collisions γ n).atStep m k w x := by
+  induction k generalizing w with
+  | zero => simp [state,walk,Scheme.atStep]
+  | succ k ih =>
+    rw [state_step,ih,Scheme.atStep,Scheme.atStep,Function.iterate_succ_apply]
+
+end KacLandau.SDE.Approx
+end
+end
+
+-- KacLandau.SDEApproxLimit
+section
+/-!
+# One-time laws of the random approximations
+
+The estimates hold uniformly over all times and all meshes. The limit
+uses the same fixed subnet at every time. It solves the forward equation
+of the Cartesian SDE. The convergence here concerns one-time laws.
+-/
+
+noncomputable section
+open MeasureTheory ProbabilityTheory Set Filter
+open scoped Topology NNReal
+namespace KacLandau.SDE.Approx
+
+abbrev Sample (n : ℕ) := Config n × Wiener.Path
+
+def space (n : ℕ) (P : PDF Velocity) := (P.tensor n).prob.prod Wiener.law
+
+variable {n : ℕ} (P : PDF Velocity) (γ : ℝ)
+
+instance : IsProbabilityMeasure (space n P) := by unfold space; infer_instance
+
+def process (γ : ℝ) (m : ℕ) (t : ℝ) (r : Sample n) :=
+  state γ m r.1 ((schedule n).count m t) r.2
+
+theorem process_meas (m : ℕ) (t : ℝ) :
+    Measurable (process (n := n) γ m t) := state_meas _ _ _
+
+theorem source_law (n : ℕ) :
+    HasLaw Prod.fst (law n P.prob) (space n P) ∧
+    IndepFun Prod.fst (path ∘ Prod.snd) (space n P) ∧
+    IsBrownianReal (fun t r => Wiener.version t r.2) (space n P) := by
+  have a : MeasurePreserving Prod.snd (space n P) Wiener.law := measurePreserving_snd
+  rw [← PDF.prob_tensor]
+  exact ⟨measurePreserving_fst.hasLaw,indepFun_prod measurable_id path_meas,
+    ⟨⟨fun I => (Wiener.brownian.hasLaw I).comp a.hasLaw⟩,
+    a.quasiMeasurePreserving.tendsto_ae.eventually Wiener.brownian.cont⟩⟩
+
+theorem process_invariants (m : ℕ) (t : ℝ) (r : Sample n) :
+    momentum (process γ m t r) = momentum r.1 ∧ energy (process γ m t r) = energy r.1 :=
+  walk_invariants _ _ _ _ _
+
+theorem process_expect (m : ℕ) (t : ℝ) (w : Test (Config n)) :
+    (∫ r, w (process γ m t r) ∂space n P) =
+      pair (P.tensor n).val ((collisions γ n).atTime m t w) := by
+  change (∫ r, (w.comp (process_meas γ m t)) r ∂(P.tensor n).prob.prod Wiener.law) = _
+  rw [integral_prod _ ((w.comp (process_meas γ m t)).integrable _)]
+  refine Eq.trans ?_ ((P.tensor n).expect ((collisions γ n).atTime m t w).val)
+  exact integral_congr_ae (ae_of_all _ fun x => state_expect γ m x _ w)
+
+variable {P γ} {M T : ℝ}
+
+theorem process_law (a : Scheme.Start (P.tensor n) M) (γ : ℝ) (m : ℕ) (t : ℝ) :
+    MeasurePreserving (process γ m t) (space n P)
+      (a.evolve (collision_reversible γ n) m t).prob := by
+  refine mp_of_test (process_meas γ m t) fun w => ?_
+  rw [process_expect,← a.dual (collision_reversible γ n)]
+  exact ((a.evolve (collision_reversible γ n) m t).expect w.val).symm
+
+theorem process_limit (lo : -3 ≤ γ) (hi : γ ≤ 1) (p : 0 < T)
+    (b : 0 < M) (h : ∀ᵐ v, P v ≤ M) (n : ℕ) :
+    ∃ F : ℝ → PDF (Config n), IntegratedWeak (landauMaster γ n) T (P.tensor n) F ∧
+      ∀ t, (∀ x, F t x ≤ M^n) ∧ Exchangeable (F t).prob ∧
+        (∀ w : Test (Config n),
+          Tendsto (fun m => ∫ r, w (process γ m t r) ∂space n P) subnet
+            (𝓝 (∫ x, w x ∂(F t).prob))) ∧
+        (∀ g : Config n → ℝ, Measurable g → Integrable g →
+          Tendsto (fun m => ∫ r, g (process γ m t r) ∂space n P) subnet
+            (𝓝 (∫ x, g x ∂(F t).prob))) := by
+  obtain ⟨a⟩ := Scheme.Start.exists_of_cap (pow_pos b _) (pdf_tensor_cap h n)
+  have e := collision_reversible γ n
+  choose F l using a.exists_limit e (shells n)
+    (fun m j => collision_conservative γ n _ (shell_radial n j) m)
+  have c := master_consistent lo hi n
+  have i : Exchangeable (P.tensor n).prob := by
+    rw [PDF.prob_tensor]
+    exact fun σ => mp_block P.prob σ.injective
+  refine ⟨F,(integrated_iff p (fun φ d k => (c φ d k).int')).mpr (c.weak l),fun t =>
+    ⟨(l t).cap,(collision_equivariant γ n).limit i (l t).dual,?_,?_⟩⟩
+  · intro w
+    simp_rw [process_expect,← (l t).dual w]
+    exact Scheme.limit _ (P.tensor n).int w t
+  · intro g mg ig
+    rw [(l t).forward ig]
+    refine (a.forward _ e t ig).congr fun m => ?_
+    rw [int_mp (process_law a γ m t) mg,PDF.expect]
+
+end KacLandau.SDE.Approx
+end
+end
+
+-- KacLandau.SDEApproxHistory
+section
+/-!
+# Conditioning the walks on the initial velocities and Wiener history
+
+A history test may depend on the initial state and on the full driving
+path up to a given tick. The conditional identity holds for every such
+measurable test with values in [0,1].
+-/
+
+noncomputable section
+open MeasureTheory ProbabilityTheory Set
+open scoped NNReal
+namespace KacLandau.SDE.Approx
+
+variable {n : ℕ} (γ : ℝ) (m : ℕ)
+
+def ticks (k : ℕ) (r : Sample n) := state γ m r.1 k r.2
+
+def driven (r : Sample n) : Sample n := (r.1,path r.2)
+
+theorem driven_meas : Measurable (driven (n := n)) :=
+  measurable_fst.prodMk (path_meas.comp measurable_snd)
+
+def History (k : ℕ) (w : Test (Sample n)) : Prop :=
+  ∀ x p q, (∀ t : ℝ≥0, t ≤ k → p t = q t) → w (x,p) = w (x,q)
+
+theorem History.mono {j k : ℕ} {w : Test (Sample n)} (h : History j w) (l : j ≤ k) :
+    History k w :=
+  fun x p q e => h x p q fun t a => e t (a.trans (by exact_mod_cast l))
+
+theorem joint_past {k : ℕ} {w : Test (Sample n)} (h : History k w) (x : Config n) :
+    IndepFun (fun ω => (state γ m x k ω,w (x,path ω))) (fresh k) Wiener.law := by
+  let a (q : Iic (k:ℝ≥0) → ℝ) (t : ℝ≥0) := q ⟨min t k,min_le_right t (k:ℝ≥0)⟩
+  have ma : Measurable a := Measurable.of_eval fun _ => measurable_pi_apply _
+  let b (ω : Wiener.Path) (t : Iic (k:ℝ≥0)) := Wiener.version t ω
+  have e : (fun ω => (state γ m x k ω,w (x,path ω))) =
+      (fun q => (walk γ m x (a q) k,w (x,a q))) ∘ b := by
+    funext ω
+    have d : ∀ t : ℝ≥0, t ≤ k → path ω t = a (b ω) t := by
+      intro t l
+      simp [a,b,path,min_eq_left l]
+    exact Prod.ext (walk_adapted γ m x _ _ k d) (h x _ _ d)
+  rw [e]
+  exact (Wiener.brownian.toIsPreBrownianReal.indepFun_shift k).symm.comp
+    (((walk_meas γ m k).comp (measurable_const.prodMk ma)).prodMk
+      (w.meas.comp (measurable_const.prodMk ma))) (measurable_pi_apply 1)
+
+theorem batch_meas {φ : Config n → ℝ} (d : Measurable φ) :
+    Measurable ((batch γ m n).apply φ) :=
+  d.add (Finset.measurable_fun_sum _ fun i _ => ((batch γ m n).edges i).measurable d)
+
+theorem fixed_condition {k : ℕ} {w : Test (Sample n)} (h : History k w) (x : Config n)
+    {φ : Config n → ℝ} (d : Continuous φ) (s : HasCompactSupport φ) :
+    (∫ ω, φ (state γ m x (k+1) ω) * w (x,path ω) ∂Wiener.law) =
+      ∫ ω, (batch γ m n).apply φ (state γ m x k ω) * w (x,path ω) ∂Wiener.law := by
+  let U (ω : Wiener.Path) := (state γ m x k ω,w (x,path ω))
+  let μ := Wiener.law.map U
+  have mu : Measurable U :=
+    ((state_meas γ m k).comp (measurable_const.prodMk measurable_id)).prodMk
+      (w.meas.comp (measurable_const.prodMk path_meas))
+  have hu : HasLaw U μ Wiener.law := ⟨mu.aemeasurable,rfl⟩
+  have hy := fresh_law k
+  have joint : HasLaw (fun ω => (U ω,fresh k ω)) (μ.prod normal) Wiener.law := by
+    refine ⟨mu.aemeasurable.prodMk hy.aemeasurable,?_⟩
+    rw [(joint_past γ m h x).map_prod_eq_prod_map_map mu.aemeasurable
+      hy.aemeasurable,hy.map_eq]
+  let v (r : (Config n × ℝ) × ℝ) := φ (update γ m r.1.1 r.2) * r.1.2
+  have vm : Measurable v := (d.measurable.comp ((update_meas γ m).comp
+    ((measurable_fst.comp measurable_fst).prodMk measurable_snd))).mul
+      (measurable_snd.comp measurable_fst)
+  obtain ⟨C,b⟩ := s.exists_bound_of_continuous d
+  have i : Integrable v (μ.prod normal) := by
+    rw [← joint.map_eq,integrable_map_measure vm.aestronglyMeasurable
+      joint.aemeasurable]
+    refine (integrable_const C).mono' (vm.comp_aemeasurable
+      joint.aemeasurable).aestronglyMeasurable (ae_of_all _ fun ω => ?_)
+    change ‖φ _ * w (x,path ω)‖ ≤ C
+    rw [norm_mul]
+    exact (mul_le_of_le_one_right (norm_nonneg _) (w.norm_le _)).trans (b _)
+  have : IsProbabilityMeasure μ :=
+    (Measure.isProbabilityMeasure_map_iff mu.aemeasurable).mpr inferInstance
+  refine (joint.integral_comp vm.aestronglyMeasurable).trans ?_
+  rw [integral_prod _ i]
+  refine Eq.trans ?_ (hu.integral_comp (((batch_meas γ m d.measurable).comp
+    measurable_fst).mul measurable_snd).aestronglyMeasurable).symm
+  refine integral_congr_ae (ae_of_all _ fun y => ?_)
+  simp only [v,integral_mul_const,transition]
+  rfl
+
+end KacLandau.SDE.Approx
+end
+end
+
+-- KacLandau.SDEApproxCompensator
+section
+/-!
+# The discrete compensator and its convergence to the Itô drift
+
+All errors are estimated under the actual walk law. The density bound
+allows an L¹ estimate against volume even for the Coulomb singularity.
+-/
+
+noncomputable section
+open MeasureTheory Filter
+open scoped Topology
+namespace KacLandau.SDE.Approx
+
+variable {n : ℕ} {P : PDF Velocity} {γ M : ℝ} {φ : Config n → ℝ}
+
+theorem time_ticks (γ : ℝ) (m k : ℕ) :
+    process (n := n) γ m ((schedule n).time m k) = ticks γ m k := by
+  have e : (schedule n).count m ((schedule n).time m k) = k := by
+    rw [Grid.count,Grid.time,mul_div_cancel_right₀ _ ((schedule n).pos m).ne',Nat.floor_natCast]
+  unfold process
+  rw [e]
+  rfl
+
+theorem tick_law (a : Scheme.Start (P.tensor n) M) (γ : ℝ) (m k : ℕ) :
+    MeasurePreserving (ticks γ m k) (space n P)
+      (a.evolve (collision_reversible γ n) m ((schedule n).time m k)).prob := by
+  rw [← time_ticks]
+  exact process_law a γ m _
+
+theorem tick_int (a : Scheme.Start (P.tensor n) M) (γ : ℝ) (m k : ℕ)
+    (i : Integrable φ) : Integrable (φ ∘ ticks γ m k) (space n P) := by
+  obtain ⟨q⟩ := Scheme.Start.exists_of_cap a.pos
+    (ae_of_all _ (a.cap (collision_reversible γ n) m ((schedule n).time m k)))
+  exact (tick_law a γ m k).integrable_comp_of_integrable (q.expect_int i)
+
+theorem tick_bound (a : Scheme.Start (P.tensor n) M) (γ : ℝ) (m k : ℕ)
+    (i : Integrable φ) :
+    (∫ r, |φ (ticks γ m k r)| ∂space n P) ≤ M * lOne φ := by
+  obtain ⟨q⟩ := Scheme.Start.exists_of_cap a.pos
+    (ae_of_all _ (a.cap (collision_reversible γ n) m ((schedule n).time m k)))
+  rw [mp_int (tick_law a γ m k) (q.expect_int i.abs), q.expect]
+  refine mul_le_mul_of_nonneg_left ((le_abs_self _).trans ((pair_le i.abs q.test).trans ?_))
+    a.pos.le
+  simp [lOne]
+
+theorem condition (a : Scheme.Start (P.tensor n) M) (γ : ℝ) (m k : ℕ)
+    {w : Test (Sample n)} (h : History k w) (d : Continuous φ) (s : HasCompactSupport φ) :
+    (∫ r, φ (ticks γ m (k+1) r) * w (driven r) ∂space n P) =
+      ∫ r, (batch γ m n).apply φ (ticks γ m k r) * w (driven r) ∂space n P := by
+  have i : Integrable φ := d.integrable_of_hasCompactSupport s
+  have b := (w.comp driven_meas).mul (tick_int a γ m (k+1) i)
+  have c := (w.comp driven_meas).mul (tick_int a γ m k ((batch γ m n).int i))
+  simp only [Function.comp_apply,Test.comp_apply] at b c
+  unfold space at *
+  rw [integral_prod _ b,integral_prod _ c]
+  exact integral_congr_ae (ae_of_all _ fun x => fixed_condition γ m h x d s)
+
+theorem scaled_integrable (γ : ℝ) (m : ℕ) (i : Integrable φ) :
+    Integrable (scaled γ m φ) :=
+  (((batch γ m n).int i).sub i).smul _
+
+theorem scaled_consistency (lo : -3 ≤ γ) (hi : γ ≤ 1) (d : ContDiff ℝ 2 φ)
+    (s : HasCompactSupport φ) :
+    Tendsto (fun m => lOne (scaled γ m φ - generator γ n φ)) atTop (𝓝 0) := by
+  have i : Integrable φ := d.continuous.integrable_of_hasCompactSupport s
+  have h := domain_of_orbits lo hi i (fun l => compact_orbit l φ d s)
+  have eq : generator γ n φ = master γ n φ :=
+    (funext (generator_eq_master γ φ)).trans (master_eq γ d).symm
+  rw [eq]
+  choose B j b using h.bound
+  let H := fun x => ∑ l, B l x / n
+  have u : Integrable H := integrable_finsetSum _ fun l _ => (j l).div_const _
+  have v (x) : Tendsto (fun m => scaled γ m φ x) atTop (𝓝 (master γ n φ x)) := by
+    simp_rw [scaled_apply,master]
+    exact tendsto_finsetSum _ fun l _ => (b l).limit x
+  have k (m x) : |scaled γ m φ x| ≤ H x := by
+    rw [scaled_apply]
+    exact (Finset.abs_sum_le_sum_abs _ _).trans (Finset.sum_le_sum fun l _ => (b l).le x m)
+  have y (x) : |master γ n φ x| ≤ H x := le_of_tendsto' (v x).abs fun m => k m x
+  change Tendsto (fun m => ∫ x, |scaled γ m φ x - master γ n φ x|) atTop (𝓝 0)
+  rw [← integral_zero (Config n) ℝ]
+  refine tendsto_integral_of_dominated_convergence _
+    (fun m => ((scaled_integrable γ m i).sub' h.valid.int').abs.1) (u.add u) ?_ ?_
+  · refine fun m => ae_of_all _ fun x => ?_
+    rw [Real.norm_eq_abs,abs_abs]
+    exact (abs_sub _ _).trans (add_le_add (k m x) (y x))
+  · exact ae_of_all _ fun x => by simpa using ((v x).sub_const (master γ n φ x)).abs
+
+theorem generator_int (lo : -3 ≤ γ) (hi : γ ≤ 1) (d : ContDiff ℝ 2 φ)
+    (s : HasCompactSupport φ) : Integrable (generator γ n φ) := by
+  rw [funext (generator_eq_master γ φ)]
+  exact (master_consistent lo hi n φ d s).int'
+
+def compensatedStep (γ : ℝ) (m k : ℕ) (φ : Config n → ℝ) (r : Sample n) :=
+  φ (ticks γ m (k+1) r) - φ (ticks γ m k r) -
+    (schedule n).step m * generator γ n φ (ticks γ m k r)
+
+theorem step_integrable (a : Scheme.Start (P.tensor n) M) (lo : -3 ≤ γ) (hi : γ ≤ 1)
+    (d : ContDiff ℝ 2 φ) (s : HasCompactSupport φ) (m k : ℕ) :
+    Integrable (compensatedStep γ m k φ) (space n P) := by
+  have i : Integrable φ := d.continuous.integrable_of_hasCompactSupport s
+  exact ((tick_int a γ m (k+1) i).sub (tick_int a γ m k i)).sub
+    ((tick_int a γ m k (generator_int lo hi d s)).const_mul _)
+
+theorem step_error (a : Scheme.Start (P.tensor n) M) (lo : -3 ≤ γ) (hi : γ ≤ 1)
+    (d : ContDiff ℝ 2 φ) (s : HasCompactSupport φ) (m k : ℕ)
+    {w : Test (Sample n)} (h : History k w) :
+    |∫ r, compensatedStep γ m k φ r * w (driven r) ∂space n P| ≤
+      (schedule n).step m * (M * lOne (scaled γ m φ - generator γ n φ)) := by
+  have i : Integrable φ := d.continuous.integrable_of_hasCompactSupport s
+  let err := scaled γ m φ - generator γ n φ
+  have ei : Integrable err := (scaled_integrable γ m i).sub (generator_int lo hi d s)
+  have j := (w.comp driven_meas).mul (tick_int a γ m k ei)
+  have b := (w.comp driven_meas).mul (tick_int a γ m (k+1) i)
+  have c := (w.comp driven_meas).mul (tick_int a γ m k ((batch γ m n).int i))
+  have z := (w.comp driven_meas).mul (step_integrable a lo hi d s m k)
+  simp only [Function.comp_apply,Test.comp_apply] at b c z
+  have eq : (∫ r, compensatedStep γ m k φ r * w (driven r) ∂space n P) =
+      (schedule n).step m * ∫ r, err (ticks γ m k r) * w (driven r) ∂space n P := by
+    rw [← integral_const_mul]
+    have v : (∫ r, φ (ticks γ m (k+1) r) * w (driven r) -
+        (batch γ m n).apply φ (ticks γ m k r) * w (driven r) ∂space n P) = 0 := by
+      rw [integral_sub b c,condition a γ m k h d.continuous s,sub_self]
+    rw [← sub_zero (∫ r, compensatedStep γ m k φ r * w (driven r) ∂space n P),
+      ← v,← integral_sub z (b.sub' c)]
+    refine integral_congr_ae (ae_of_all _ fun r => ?_)
+    simp only [Pi.sub_apply,compensatedStep,err,
+      scaled,Pi.smul_apply,smul_eq_mul]
+    have p := ((schedule n).pos m).ne'
+    field_simp
+    ring
+  rw [eq,abs_mul,abs_of_pos ((schedule n).pos m)]
+  apply mul_le_mul_of_nonneg_left _ ((schedule n).pos m).le
+  refine abs_integral_le_integral_abs.trans (le_trans ?_ (tick_bound a γ m k ei))
+  refine integral_mono j.abs (tick_int a γ m k ei).abs (fun r => ?_)
+  change |err _ * w (driven r)| ≤ |err _|
+  rw [abs_mul,abs_of_nonneg (w.nonneg _)]
+  exact mul_le_of_le_one_right (abs_nonneg _) (w.le_one _)
+
+end KacLandau.SDE.Approx
+end
+end
+
+-- KacLandau.SDEApproxMoments
+section
+/-!
+# Time estimates for weighted moments
+
+The history tests can change with the mesh. The estimates therefore
+apply to tests of the earlier positions of the walk itself.
+-/
+
+noncomputable section
+open MeasureTheory Filter Set
+open scoped Topology
+namespace KacLandau.SDE.Approx
+
+variable {n : ℕ} {P : PDF Velocity} {γ M s ε : ℝ} {φ ψ : Config n → ℝ}
+  {w : ℕ → Test (Sample n)}
+
+def Past (s : ℝ) (w : ℕ → Test (Sample n)) : Prop :=
+  ∀ m, History ((schedule n).count m s) (w m)
+
+/-- The k-th tick after the end of the history. -/
+def moment (P : PDF Velocity) (γ s : ℝ) (w : ℕ → Test (Sample n)) (m k : ℕ)
+    (φ : Config n → ℝ) :=
+  ∫ r, φ (ticks γ m ((schedule n).count m s + k) r) * w m (driven r) ∂space n P
+
+theorem moment_bound (a : Scheme.Start (P.tensor n) M) (γ s : ℝ)
+    (w : ℕ → Test (Sample n)) (m k : ℕ) (i : Integrable φ) :
+    |moment P γ s w m k φ| ≤ M * lOne φ := by
+  let l := (schedule n).count m s + k
+  have j := tick_int a γ m l i
+  refine abs_integral_le_integral_abs.trans (le_trans ?_ (tick_bound a γ m l i))
+  refine integral_mono ((w m |>.comp driven_meas).mul j).abs j.abs (fun r => ?_)
+  change |φ _ * w m (driven r)| ≤ |φ _|
+  rw [abs_mul,abs_of_nonneg ((w m).nonneg _)]
+  exact mul_le_of_le_one_right (abs_nonneg _) ((w m).le_one _)
+
+theorem moment_diff (a : Scheme.Start (P.tensor n) M) (γ s : ℝ)
+    (w : ℕ → Test (Sample n)) (m k : ℕ) (i : Integrable φ) (j : Integrable ψ) :
+    |moment P γ s w m k φ - moment P γ s w m k ψ| ≤ M * lOne (φ-ψ) := by
+  let l := (schedule n).count m s + k
+  have b := ((w m).comp driven_meas).mul (tick_int a γ m l i)
+  have c := ((w m).comp driven_meas).mul (tick_int a γ m l j)
+  simp only [Function.comp_apply,Test.comp_apply,l] at b c
+  have u := moment_bound a γ s w m k (i.sub j)
+  simp only [moment,Pi.sub_apply,sub_mul,integral_sub b c] at u
+  exact u
+
+theorem moment_jump (a : Scheme.Start (P.tensor n) M) (lo : -3 ≤ γ) (hi : γ ≤ 1)
+    (h : Past s w) (d : ContDiff ℝ 2 φ) (b : HasCompactSupport φ) (e : 0 < ε) :
+    ∀ᶠ m in atTop, ∀ k, |moment P γ s w m (k+1) φ - moment P γ s w m k φ -
+      (schedule n).step m * moment P γ s w m k (generator γ n φ)| ≤
+        (schedule n).step m * ε := by
+  have u := (scaled_consistency lo hi d b).const_mul M
+  rw [mul_zero] at u
+  filter_upwards [u.eventually (gt_mem_nhds e)] with m hm
+  intro k
+  let l := (schedule n).count m s + k
+  have i : Integrable φ := d.continuous.integrable_of_hasCompactSupport b
+  have y := ((w m).comp driven_meas).mul (tick_int a γ m (l+1) i)
+  have z := ((w m).comp driven_meas).mul (tick_int a γ m l i)
+  have v := (((w m).comp driven_meas).mul
+    (tick_int a γ m l (generator_int lo hi d b))).const_mul ((schedule n).step m)
+  simp only [Function.comp_apply,Test.comp_apply] at y z v
+  have g := step_error a lo hi d b m l ((h m).mono (Nat.le_add_right _ k))
+  simp only [compensatedStep,sub_mul,mul_assoc,integral_sub (y.sub' z) v,integral_sub y z,
+    integral_const_mul] at g
+  exact g.trans (mul_le_mul_of_nonneg_left hm.le ((schedule n).pos m).le)
+
+theorem moment_lip (a : Scheme.Start (P.tensor n) M) (lo : -3 ≤ γ) (hi : γ ≤ 1)
+    (h : Past s w) (d : ContDiff ℝ 2 φ) (b : HasCompactSupport φ) :
+    ∀ᶠ m in atTop, ∀ k l, |moment P γ s w m k φ - moment P γ s w m l φ| ≤
+      |(schedule n).time m k - (schedule n).time m l| *
+        (1 + M * lOne (generator γ n φ)) := by
+  filter_upwards [moment_jump a lo hi h d b one_pos] with m hm
+  intro k l
+  apply (schedule n).chain m (F := fun i => moment P γ s w m i φ)
+  intro i _
+  refine (abs_sub_le _ (moment P γ s w m i φ + (schedule n).step m *
+    moment P γ s w m i (generator γ n φ)) _).trans ?_
+  rw [← sub_sub,add_sub_cancel_left,abs_mul,abs_of_pos ((schedule n).pos m),mul_add]
+  exact add_le_add (hm i) (mul_le_mul_of_nonneg_left
+    (moment_bound a γ s w m i (generator_int lo hi d b)) ((schedule n).pos m).le)
+
+theorem moment_modulus (a : Scheme.Start (P.tensor n) M) (lo : -3 ≤ γ) (hi : γ ≤ 1)
+    (h : Past s w) (i : Integrable φ) (e : 0 < ε) :
+    ∃ C : ℝ, 0 ≤ C ∧ ∀ᶠ m in atTop, ∀ k l,
+      |moment P γ s w m k φ - moment P γ s w m l φ| ≤
+        ε + C * |(schedule n).time m k - (schedule n).time m l| := by
+  have p := a.pos
+  obtain ⟨g,b,d,u⟩ := lOne_approx i (show 0 < ε/2/M by positivity)
+  have j : Integrable g := d.continuous.integrable_of_hasCompactSupport b
+  have r := (le_div_iff₀' p).mp u
+  refine ⟨_,add_nonneg zero_le_one (mul_nonneg p.le (lOne_nn (generator γ n g))),?_⟩
+  filter_upwards [moment_lip a lo hi h (d.of_le (by norm_cast)) b] with m hm
+  intro k l
+  refine (abs_sub_le _ (moment P γ s w m k g) _).trans ?_
+  refine (add_le_add ((moment_diff a γ s w m k i j).trans r)
+    (abs_sub_le _ (moment P γ s w m l g) _)).trans ?_
+  rw [abs_sub_comm (moment P γ s w m l g)]
+  exact (add_le_add le_rfl (add_le_add (hm k l)
+    ((moment_diff a γ s w m l i j).trans r))).trans_eq (by ring)
+
+end KacLandau.SDE.Approx
+end
+end
+
+-- KacLandau.SDEApproxMartingale
+section
+/-!
+# The martingale identity for limiting correlations
+
+For each history test ending at s we form the limiting weighted
+expectations at times t ≥ s. They satisfy the integrated martingale
+identity with the exact Cartesian Itô generator, including at γ = -3.
+
+These are limits of correlations on a common subnet. This result does
+not assume or assert a path-space representation of the limiting
+correlations.
+-/
+
+noncomputable section
+open MeasureTheory Filter Set
+open scoped Topology
+namespace KacLandau.SDE.Approx
+
+variable {n : ℕ} {P : PDF Velocity} {γ M s t ε : ℝ} {φ : Config n → ℝ}
+  {w : ℕ → Test (Sample n)}
+
+def correlation (P : PDF Velocity) (γ : ℝ) (w : ℕ → Test (Sample n))
+    (φ : Config n → ℝ) (t : ℝ) :=
+  limUnder subnet (fun m => ∫ r, φ (process γ m t r) * w m (driven r) ∂space n P)
+
+def offset (n m : ℕ) (s t : ℝ) := (schedule n).count m t - (schedule n).count m s
+
+theorem count_mono (n m : ℕ) (h : s ≤ t) :
+    (schedule n).count m s ≤ (schedule n).count m t :=
+  Nat.floor_mono (div_le_div_of_nonneg_right h ((schedule n).pos m).le)
+
+theorem offset_limit (n : ℕ) (p : 0 ≤ s) (l : s ≤ t) :
+    Tendsto (fun m => (schedule n).time m (offset n m s t)) subnet (𝓝 (t-s)) := by
+  refine (((schedule n).time_lim (p.trans l)).sub ((schedule n).time_lim p)).congr fun m => ?_
+  rw [offset,Grid.time,Grid.time,Grid.time,Nat.cast_sub (count_mono n m l),sub_mul]
+
+theorem moment_eq (γ : ℝ) (h : s ≤ t) (m : ℕ) :
+    moment P γ s w m (offset n m s t) φ =
+      ∫ r, φ (process γ m t r) * w m (driven r) ∂space n P := by
+  rw [moment,offset,Nat.add_sub_of_le (count_mono n m h)]
+  rfl
+
+theorem correlation_limit (a : Scheme.Start (P.tensor n) M) (γ : ℝ) (i : Integrable φ)
+    (w : ℕ → Test (Sample n)) (t : ℝ) :
+    Tendsto (fun m => ∫ r, φ (process γ m t r) * w m (driven r) ∂space n P)
+      subnet (𝓝 (correlation P γ w φ t)) := by
+  apply bounded_subnet (C := M * lOne φ)
+  intro m
+  rw [← moment_eq γ (le_refl t)]
+  exact moment_bound a γ t w m _ i
+
+theorem moment_limit (a : Scheme.Start (P.tensor n) M) (γ : ℝ) (i : Integrable φ)
+    (w : ℕ → Test (Sample n)) (l : s ≤ t) :
+    Tendsto (fun m => moment P γ s w m (offset n m s t) φ)
+      subnet (𝓝 (correlation P γ w φ t)) :=
+  (correlation_limit a γ i w t).congr fun m => (moment_eq γ l m).symm
+
+theorem time_difference {u : ℝ} (n : ℕ) (p : 0 ≤ s) (l : s ≤ u) (r : s ≤ t) :
+    Tendsto (fun m => (schedule n).time m (offset n m s u) -
+      (schedule n).time m (offset n m s t)) subnet (𝓝 (u-t)) := by
+  simpa using (offset_limit n p l).sub (offset_limit n p r)
+
+theorem correlation_cont (a : Scheme.Start (P.tensor n) M) (lo : -3 ≤ γ) (hi : γ ≤ 1)
+    (h : Past s w) (p : 0 ≤ s) (i : Integrable φ) :
+    ContinuousOn (correlation P γ w φ) (Ici s) := by
+  intro t ht
+  rw [ContinuousWithinAt,Metric.tendsto_nhds]
+  intro ε he
+  obtain ⟨C,_,hc⟩ := moment_modulus a lo hi h i (half_pos he)
+  have l : Tendsto (fun u => ε / 2 + C * |u - t|) (𝓝[Ici s] t) (𝓝 (ε / 2)) := by
+    simpa using ((tendsto_id.mono_left (nhdsWithin_le_nhds (s := Ici s) (a := t))).sub_const
+      t).abs.const_mul C |>.const_add (ε / 2)
+  filter_upwards [self_mem_nhdsWithin,l.eventually (gt_mem_nhds (half_lt_self he))] with u hu b
+  rw [Real.dist_eq]
+  refine lt_of_le_of_lt ?_ b
+  exact le_of_tendsto_of_tendsto
+    ((moment_limit a γ i w hu).sub (moment_limit a γ i w ht)).abs
+    (((time_difference n p hu ht).abs.const_mul C).const_add (ε/2))
+    ((hc.filter_mono subnet_le).mono fun _ hm => hm _ _)
+
+theorem correlation_taylor (a : Scheme.Start (P.tensor n) M) (lo : -3 ≤ γ) (hi : γ ≤ 1)
+    (h : Past s w) (p : 0 ≤ s) (d : ContDiff ℝ 2 φ) (b : HasCompactSupport φ) (e : 0 < ε) :
+    ∃ C : ℝ, 0 ≤ C ∧ ∀ u t : ℝ, s ≤ u → s ≤ t →
+      |correlation P γ w φ u - correlation P γ w φ t -
+        (u-t) * correlation P γ w (generator γ n φ) t| ≤
+          |u-t| * (2*ε + C * |u-t|) := by
+  have i : Integrable φ := d.continuous.integrable_of_hasCompactSupport b
+  have j := generator_int lo hi d b
+  obtain ⟨C,c,k⟩ := moment_modulus a lo hi h j e
+  refine ⟨C,c,fun u t hu ht => ?_⟩
+  have l := time_difference n p hu ht
+  refine le_of_tendsto_of_tendsto (((moment_limit a γ i w hu).sub
+    (moment_limit a γ i w ht)).sub (l.mul (moment_limit a γ j w ht))).abs
+    (l.abs.mul ((l.abs.const_mul C).const_add (2*ε))) ?_
+  filter_upwards [k.filter_mono subnet_le,
+    (moment_jump a lo hi h d b e).filter_mono subnet_le] with m cm jm
+  exact (schedule n).linearize m (F := fun k => moment P γ s w m k φ)
+    (G := fun k => moment P γ s w m k (generator γ n φ)) c jm cm _ _
+
+theorem correlation_deriv (a : Scheme.Start (P.tensor n) M) (lo : -3 ≤ γ) (hi : γ ≤ 1)
+    (h : Past s w) (p : 0 ≤ s) (d : ContDiff ℝ 2 φ) (b : HasCompactSupport φ) (ht : s < t) :
+    HasDerivAt (correlation P γ w φ) (correlation P γ w (generator γ n φ) t) t := by
+  rw [hasDerivAt_iff_tendsto_slope,Metric.tendsto_nhds]
+  intro ε he
+  obtain ⟨C,_,hc⟩ := correlation_taylor a lo hi h p d b (show 0 < ε/4 by positivity)
+  have l : Tendsto (fun u => C * |u-t|) (𝓝[≠] t) (𝓝 0) := by
+    simpa using (((tendsto_id (x := 𝓝 t)).sub_const t).abs.const_mul C).mono_left
+      (nhdsWithin_le_nhds (s := {t}ᶜ))
+  filter_upwards [self_mem_nhdsWithin,mem_nhdsWithin_of_mem_nhds (lt_mem_nhds ht),
+    l.eventually (gt_mem_nhds (half_pos he))] with u hu y z
+  have q := abs_pos.mpr (sub_ne_zero.mpr (show u ≠ t from hu))
+  rw [Real.dist_eq,slope_def_field,div_sub' (sub_ne_zero.mpr (show u ≠ t from hu)),abs_div]
+  refine (div_lt_iff₀ q).mpr ?_
+  refine (hc u t (le_of_lt y) ht.le).trans_lt ?_
+  rw [mul_comm ε]
+  exact mul_lt_mul_of_pos_left (by linarith) q
+
+/-- Martingale problem at the level of limiting weighted expectations. -/
+theorem correlation_martingale (cap : 0 < M) (bound : ∀ᵐ x, P x ≤ M)
+    (lo : -3 ≤ γ) (hi : γ ≤ 1) (h : Past s w) (p : 0 ≤ s) (l : s ≤ t)
+    (d : ContDiff ℝ 2 φ) (b : HasCompactSupport φ) :
+    correlation P γ w φ t - correlation P γ w φ s =
+      ∫ u in Ioc s t, correlation P γ w (generator γ n φ) u := by
+  obtain ⟨a⟩ := Scheme.Start.exists_of_cap (pow_pos cap _) (pdf_tensor_cap bound n)
+  have i : Integrable φ := d.continuous.integrable_of_hasCompactSupport b
+  have c := (correlation_cont a lo hi h p i).mono (show Icc s t ⊆ Ici s from Icc_subset_Ici_self)
+  have k := (correlation_cont a lo hi h p (generator_int lo hi d b)).mono
+    (show Icc s t ⊆ Ici s from Icc_subset_Ici_self)
+  have y := intervalIntegral.integral_eq_sub_of_hasDerivAt_of_le l c
+    (fun _ hu => correlation_deriv a lo hi h p d b hu.1) (k.intervalIntegrable_of_Icc l)
+  rw [intervalIntegral.integral_of_le l] at y
+  exact y.symm
+
+end KacLandau.SDE.Approx
+end
+end
+
+-- KacLandau.SDEApproxPath
+section
+/-!
+# A limiting process on the Borel space of all trajectories
+
+The topology is pointwise convergence. Tightness in that topology follows
+from pathwise conservation of the initial energy. No continuity in time
+is inferred from compactness in the product topology.
+-/
+
+noncomputable section
+open MeasureTheory ProbabilityTheory Filter Set
+open scoped Topology
+namespace KacLandau.SDE.Approx
+
+def Trajectory (n : ℕ) := ℝ → Config n
+
+instance (n : ℕ) : TopologicalSpace (Trajectory n) :=
+  inferInstanceAs (TopologicalSpace (ℝ → Config n))
+instance (n : ℕ) : T2Space (Trajectory n) :=
+  inferInstanceAs (T2Space (ℝ → Config n))
+instance (n : ℕ) : MeasurableSpace (Trajectory n) := borel _
+instance (n : ℕ) : BorelSpace (Trajectory n) := ⟨rfl⟩
+
+variable {n : ℕ} (P : PDF Velocity) (γ : ℝ)
+
+def eval (t : ℝ) (r : Trajectory n) := r t
+
+theorem eval_cont (t : ℝ) : Continuous (eval (n := n) t) :=
+  continuous_apply t
+
+def trajectory (γ : ℝ) (m : ℕ) (r : Sample n) : Trajectory n :=
+  fun t => process γ m t r
+
+theorem trajectory_meas (m : ℕ) : Measurable (trajectory (n := n) γ m) := by
+  let embed (v : ℕ → Config n) : Trajectory n := fun t => v ((schedule n).count m t)
+  have c : Continuous embed := continuous_pi fun _ => continuous_apply _
+  exact c.measurable.comp (Measurable.of_eval fun k => state_meas γ m k)
+
+def pathLaw (n : ℕ) (P : PDF Velocity) (γ : ℝ) (m : ℕ) :
+    ProbabilityMeasure (Trajectory n) :=
+  ⟨(space n P).map (trajectory γ m),
+    (Measure.isProbabilityMeasure_map_iff (trajectory_meas γ m).aemeasurable).mpr inferInstance⟩
+
+theorem compact_paths (n : ℕ) :
+    IsCompact (closure (range (pathLaw n P γ))) := by
+  apply isCompact_closure_of_isTightMeasureSet
+  rw [isTightMeasureSet_iff_exists_isCompact_measure_compl_le]
+  intro ε he
+  obtain ⟨C,_,hc,b⟩ := MeasurableSet.univ.exists_isCompact_sdiff_lt
+    (measure_ne_top (P.tensor n).prob _) he.ne'
+  obtain ⟨R,hR⟩ := (hc.image energy_cont).bddAbove
+  let K : Set (Trajectory n) := Set.pi univ (fun _ => shell n R)
+  have h : IsCompact K := isCompact_univ_pi fun _ => shell_compact n R
+  refine ⟨K,h,?_⟩
+  rintro _ ⟨_,⟨m,rfl⟩,rfl⟩
+  change (space n P).map (trajectory γ m) Kᶜ ≤ ε
+  rw [Measure.map_apply (trajectory_meas γ m) h.measurableSet.compl]
+  have v : MeasurePreserving Prod.fst (space n P) (P.tensor n).prob := measurePreserving_fst
+  refine le_trans ?_ b.le
+  rw [← v.measure_preimage (MeasurableSet.univ.diff hc.measurableSet).nullMeasurableSet]
+  refine measure_mono fun r hr => ⟨mem_univ _,?_⟩
+  intro e
+  apply hr
+  intro t _
+  change energy (process γ m t r) ≤ R
+  rw [(process_invariants γ m t r).2]
+  exact hR (mem_image_of_mem _ e)
+
+theorem path_limit (n : ℕ) :
+    ∃ Q : ProbabilityMeasure (Trajectory n), Tendsto (pathLaw n P γ) subnet (𝓝 Q) := by
+  obtain ⟨Q,_,l⟩ := (compact_paths P γ n).ultrafilter_le_nhds'
+    ((Ultrafilter.of (atTop : Filter ℕ)).map (pathLaw n P γ))
+    (show ∀ᶠ m in subnet, pathLaw n P γ m ∈ closure (range (pathLaw n P γ)) from
+      .of_forall fun m => subset_closure (mem_range_self m))
+  exact ⟨Q,l⟩
+
+end KacLandau.SDE.Approx
+end
+end
+
+-- KacLandau.SDEApproxDistribution
+section
+/-!
+# Identification of the coordinate process
+
+Compactly supported observables identify all marginals of the path
+law. A continuous history observable pulls back to a measurable past
+test on the driving space at each mesh level.
+-/
+
+noncomputable section
+open MeasureTheory ProbabilityTheory Filter Set
+open scoped Topology
+namespace KacLandau.SDE.Approx
+
+variable {n : ℕ} {P : PDF Velocity} {Q : ProbabilityMeasure (Trajectory n)}
+  {γ M s T : ℝ} {φ : Config n → ℝ}
+
+theorem trajectory_limit (l : Tendsto (pathLaw n P γ) subnet (𝓝 Q))
+    {f : Trajectory n → ℝ} (c : Continuous f) {C : ℝ} (b : ∀ r, ‖f r‖ ≤ C) :
+    Tendsto (fun m => ∫ r, f (trajectory γ m r) ∂space n P)
+      subnet (𝓝 (∫ r, f r ∂(Q : Measure (Trajectory n)))) := by
+  have h := ProbabilityMeasure.tendsto_iff_forall_integral_tendsto.mp l
+    (BoundedContinuousFunction.ofNormedAddCommGroup f c C b)
+  refine h.congr fun m => ?_
+  exact integral_map (trajectory_meas γ m).aemeasurable c.measurable.aestronglyMeasurable
+
+structure PathSolution (γ T M : ℝ) (P : PDF Velocity) (Q : ProbabilityMeasure (Trajectory n))
+    (F : ℝ → PDF (Config n)) : Prop where
+  limit : Tendsto (pathLaw n P γ) subnet (𝓝 Q)
+  law : ∀ t, MeasurePreserving (eval t) (Q : Measure (Trajectory n)) (F t).prob
+  cap : ∀ t x, F t x ≤ M^n
+  exchangeable : ∀ t, Exchangeable (F t).prob
+  equation : IntegratedWeak (landauMaster γ n) T (P.tensor n) F
+
+theorem exists_path_solution (lo : -3 ≤ γ) (hi : γ ≤ 1) (p : 0 < T)
+    (b : 0 < M) (h : ∀ᵐ v, P v ≤ M) (n : ℕ) :
+    ∃ (Q : ProbabilityMeasure (Trajectory n)) (F : ℝ → PDF (Config n)),
+      PathSolution γ T M P Q F := by
+  obtain ⟨Q,l⟩ := path_limit P γ n
+  obtain ⟨F,g,a⟩ := process_limit lo hi p b h n
+  refine ⟨Q,F,l,fun t => ⟨(eval_cont t).measurable,?_⟩,fun t => (a t).1,
+    fun t => (a t).2.1,g⟩
+  let μ := (Q : Measure (Trajectory n))
+  have : IsProbabilityMeasure (μ.map (eval t)) :=
+    (Measure.isProbabilityMeasure_map_iff (eval_cont t).measurable.aemeasurable).mpr inferInstance
+  apply Measure.ext_of_integral_eq_on_compactlySupported
+  intro f
+  have c : Continuous (f : Config n → ℝ) := f.continuous
+  have k := f.hasCompactSupport
+  obtain ⟨C,u⟩ := k.exists_bound_of_continuous c
+  rw [integral_map (eval_cont t).measurable.aemeasurable c.measurable.aestronglyMeasurable]
+  exact tendsto_nhds_unique (trajectory_limit l (c.comp (eval_cont t))
+    (fun r => u (eval t r))) ((a t).2.2.2 f c.measurable (c.integrable_of_hasCompactSupport k))
+
+def raw (γ : ℝ) (m : ℕ) (r : Sample n) : Trajectory n :=
+  fun t => walk γ m r.1 r.2 ((schedule n).count m t)
+
+theorem raw_meas (γ : ℝ) (m : ℕ) : Measurable (raw (n := n) γ m) := by
+  let embed (v : ℕ → Config n) : Trajectory n := fun t => v ((schedule n).count m t)
+  have c : Continuous embed := continuous_pi fun _ => continuous_apply _
+  exact c.measurable.comp (Measurable.of_eval fun k => walk_meas γ m k)
+
+def pastTest (γ : ℝ) (v : Test (Trajectory n)) (m : ℕ) := v.comp (raw_meas γ m)
+
+def Before (s : ℝ) (v : Test (Trajectory n)) : Prop :=
+  ∀ r q, (∀ t, t ≤ s → eval t r = eval t q) → v r = v q
+
+theorem pull_past {v : Test (Trajectory n)} (γ : ℝ) (e : Before s v) :
+    Past s (pastTest γ v) := by
+  intro m x p q h
+  apply e
+  intro t ht
+  exact walk_adapted γ m x p q _ fun u hu => h u (hu.trans
+    (by exact_mod_cast count_mono n m ht))
+
+variable {F : ℝ → PDF (Config n)} {v : Test (Trajectory n)}
+
+theorem PathSolution.continuous_correlation (a : PathSolution γ T M P Q F)
+    (cv : Continuous v.val) (t : ℝ) (c : Continuous φ) (k : HasCompactSupport φ) :
+    correlation P γ (pastTest γ v) φ t =
+      ∫ r, φ (eval t r) * v r ∂(Q : Measure (Trajectory n)) := by
+  obtain ⟨C,u⟩ := k.exists_bound_of_continuous c
+  have b (r : Trajectory n) : ‖φ (eval t r) * v r‖ ≤ C := by
+    rw [norm_mul]
+    exact (mul_le_of_le_one_right (norm_nonneg _) (v.norm_le _)).trans (u _)
+  exact (trajectory_limit a.limit ((c.comp (eval_cont t)).mul cv) b).limUnder_eq
+
+end KacLandau.SDE.Approx
+end
+end
+
+-- KacLandau.SDEApproxProblem
+section
+/-!
+# The integrated martingale identities on path space
+
+The canonical coordinate process is tested against continuous functions
+of its entire past. An L¹ approximation argument allows a singular,
+possibly discontinuous, Itô generator at the current time.
+-/
+
+noncomputable section
+open MeasureTheory ProbabilityTheory Filter Set
+open scoped Topology
+namespace KacLandau.SDE.Approx
+
+variable {n : ℕ} {P : PDF Velocity} {Q : ProbabilityMeasure (Trajectory n)}
+  {F : ℝ → PDF (Config n)} {γ M s t T : ℝ} {φ ψ : Config n → ℝ}
+  {v : Test (Trajectory n)}
+
+theorem correlation_diff (a : Scheme.Start (P.tensor n) M) (γ : ℝ)
+    (w : ℕ → Test (Sample n)) (t : ℝ) (i : Integrable φ) (j : Integrable ψ) :
+    |correlation P γ w φ t - correlation P γ w ψ t| ≤ M * lOne (φ - ψ) :=
+  le_of_tendsto' ((moment_limit a γ i w (le_refl t)).sub
+    (moment_limit a γ j w (le_refl t))).abs fun m => moment_diff a γ t w m _ i j
+
+theorem path_diff {μ : Measure (Trajectory n)} {D : PDF (Config n)}
+    (a : Scheme.Start D M) (l : MeasurePreserving (eval t) μ D.prob)
+    (v : Test (Trajectory n)) (i : Integrable φ) (j : Integrable ψ) :
+    |(∫ r, φ (eval t r) * v r ∂μ) - ∫ r, ψ (eval t r) * v r ∂μ| ≤ M * lOne (φ - ψ) := by
+  have b := l.integrable_comp_of_integrable (a.expect_int i)
+  have c := l.integrable_comp_of_integrable (a.expect_int j)
+  have d := (i.sub j).abs
+  have f := a.expect_int d
+  have e : (∫ r, |(φ - ψ) (eval t r)| ∂μ) ≤ M * lOne (φ - ψ) := by
+    rw [mp_int l f,a.expect]
+    refine mul_le_mul_of_nonneg_left ((le_abs_self _).trans ((pair_le d a.test).trans ?_))
+      a.pos.le
+    simp [lOne]
+  have y := v.mul b
+  have z := v.mul c
+  simp only [Function.comp_apply] at y z
+  rw [← integral_sub y z]
+  refine abs_integral_le_integral_abs.trans (le_trans ?_ e)
+  refine integral_mono (y.sub' z).abs (l.integrable_comp_of_integrable f) (fun r => ?_)
+  change |φ _ * v r - ψ _ * v r| ≤ |φ _ - ψ _|
+  rw [← sub_mul,abs_mul,abs_of_nonneg (v.nonneg _)]
+  exact mul_le_of_le_one_right (abs_nonneg _) (v.le_one _)
+
+theorem PathSolution.correlation_eq (a : PathSolution γ T M P Q F)
+    (b : 0 < M) (h : ∀ᵐ x, P x ≤ M) (cv : Continuous v.val) (t : ℝ)
+    (i : Integrable φ) :
+    correlation P γ (pastTest γ v) φ t =
+      ∫ r, φ (eval t r) * v r ∂(Q : Measure (Trajectory n)) := by
+  obtain ⟨y⟩ := Scheme.Start.exists_of_cap (pow_pos b _) (pdf_tensor_cap h n)
+  have p : 0 < M^n := pow_pos b _
+  obtain ⟨z⟩ := Scheme.Start.exists_of_cap p (ae_of_all _ (a.cap t))
+  apply sub_eq_zero.mp
+  apply abs_eq_zero.mp
+  apply le_antisymm _ (abs_nonneg _)
+  apply le_of_forall_pos_le_add
+  intro ε e
+  obtain ⟨g,k,d,u⟩ := lOne_approx i (show 0 < ε/2/M^n by positivity)
+  have j : Integrable g := d.continuous.integrable_of_hasCompactSupport k
+  have r := (le_div_iff₀' p).mp u
+  refine (abs_sub_le _ (correlation P γ (pastTest γ v) g t) _).trans ?_
+  rw [zero_add,← add_halves ε]
+  refine add_le_add ((correlation_diff y γ _ t i j).trans r) ?_
+  rw [a.continuous_correlation cv t d.continuous k,abs_sub_comm]
+  exact (path_diff z (a.law t) v i j).trans r
+
+/-- Integrated martingale problem against continuous history tests.
+The time integral is taken after integrating over paths. -/
+def MartingaleIdentities (γ : ℝ) (μ : Measure (Trajectory n)) : Prop :=
+  ∀ (s t : ℝ), 0 ≤ s → s ≤ t → ∀ v : Test (Trajectory n),
+    Continuous v.val → Before s v → ∀ φ : Config n → ℝ,
+      ContDiff ℝ 2 φ → HasCompactSupport φ →
+      ContinuousOn (fun u => ∫ r, generator γ n φ (eval u r) * v r ∂μ) (Ici s) ∧
+      (∫ r, (φ (eval t r) - φ (eval s r)) * v r ∂μ) =
+        ∫ u in Ioc s t, ∫ r, generator γ n φ (eval u r) * v r ∂μ
+
+theorem PathSolution.martingale (a : PathSolution γ T M P Q F)
+    (b : 0 < M) (h : ∀ᵐ x, P x ≤ M) (lo : -3 ≤ γ) (hi : γ ≤ 1) :
+    MartingaleIdentities γ (Q : Measure (Trajectory n)) := by
+  intro s t p l w c r f d k
+  have i : Integrable f := d.continuous.integrable_of_hasCompactSupport k
+  have j := generator_int lo hi d k
+  have past := pull_past γ r
+  obtain ⟨y⟩ := Scheme.Start.exists_of_cap (pow_pos b _) (pdf_tensor_cap h n)
+  have z (u) : Integrable (fun r => f (eval u r) * w r) (Q : Measure (Trajectory n)) := by
+    obtain ⟨e⟩ := Scheme.Start.exists_of_cap (pow_pos b _) (ae_of_all _ (a.cap u))
+    exact w.mul ((a.law u).integrable_comp_of_integrable (e.expect_int i))
+  have g := correlation_cont y lo hi past p j
+  have q := correlation_martingale b h lo hi past p l d k
+  rw [show correlation P γ (pastTest γ w) (generator γ n f) =
+      fun u => ∫ r, generator γ n f (eval u r) * w r ∂(Q : Measure (Trajectory n))
+      from funext fun u => a.correlation_eq b h c u j] at g q
+  refine ⟨g,?_⟩
+  simp_rw [sub_mul]
+  rw [integral_sub (z t) (z s),← a.correlation_eq b h c t i,
+    ← a.correlation_eq b h c s i]
+  exact q
+
+/-- A joint process for general iid bounded initial data. The topology
+used to obtain the probability measure is that of pointwise convergence.
+A continuous modification and a stochastic-integral representation are
+separate requirements for an Itô solution. -/
+theorem exists_martingale_law (lo : -3 ≤ γ) (hi : γ ≤ 1) (p : 0 < T)
+    (b : 0 < M) (h : ∀ᵐ v, P v ≤ M) (n : ℕ) :
+    ∃ (Q : ProbabilityMeasure (Trajectory n)) (F : ℝ → PDF (Config n)),
+      PathSolution γ T M P Q F ∧
+      HasLaw (eval 0) (law n P.prob) (Q : Measure (Trajectory n)) ∧
+      MartingaleIdentities γ (Q : Measure (Trajectory n)) := by
+  obtain ⟨Q,F,a⟩ := exists_path_solution lo hi p b h n
+  rw [← PDF.prob_tensor,← a.equation.initial]
+  exact ⟨Q,F,a,(a.law 0).hasLaw,a.martingale b h lo hi⟩
+
+end KacLandau.SDE.Approx
+end
+end
+
+-- KacLandau.SDEApproxInvariant
+section
+/-!
+# Conservation on the limiting path space
+
+For each fixed time the equality of the collision invariants passes to
+the limit by a bounded continuous test. A coordinatewise modification
+enforces both identities simultaneously without assuming sample continuity.
+-/
+
+noncomputable section
+open MeasureTheory ProbabilityTheory Filter Set
+open scoped Topology
+namespace KacLandau.SDE.Approx
+
+variable {n : ℕ} {P : PDF Velocity} {Q : ProbabilityMeasure (Trajectory n)}
+  {F : ℝ → PDF (Config n)} {γ M T : ℝ}
+
+def totals (x : Config n) := (energy x,momentum x)
+
+theorem totals_cont : Continuous (totals (n := n)) := by
+  unfold totals momentum
+  fun_prop
+
+theorem PathSolution.conservation_at (a : PathSolution γ T M P Q F) (t : ℝ) :
+    ∀ᵐ r ∂(Q : Measure (Trajectory n)), totals (eval t r) = totals (eval 0 r) := by
+  let f (r : Trajectory n) := min 1 ‖totals (eval t r) - totals (eval 0 r)‖
+  have c : Continuous f := continuous_const.min (((totals_cont.comp
+    (eval_cont t)).sub (totals_cont.comp (eval_cont 0))).norm)
+  have p (r) : 0 ≤ f r := le_min zero_le_one (norm_nonneg _)
+  have b (r) : ‖f r‖ ≤ 1 := by rw [Real.norm_of_nonneg (p r)]; exact min_le_left _ _
+  have v (m : ℕ) (r : Sample n) (u : ℝ) :
+      totals (eval u (trajectory γ m r)) = totals r.1 :=
+    Prod.ext (process_invariants γ m u r).2 (process_invariants γ m u r).1
+  have l := trajectory_limit a.limit c b
+  have z : (∫ r, f r ∂(Q : Measure (Trajectory n))) = 0 := by
+    refine tendsto_nhds_unique l (tendsto_const_nhds.congr fun m => ?_)
+    simp [f,v]
+  have i : Integrable f (Q : Measure (Trajectory n)) :=
+    (integrable_const 1).mono' c.aestronglyMeasurable (ae_of_all _ b)
+  filter_upwards [(integral_eq_zero_iff_of_nonneg p i).mp z] with r hr
+  by_contra h
+  exact (lt_min one_pos (norm_pos_iff.mpr (sub_ne_zero.mpr h))).ne' hr
+
+def version (t : ℝ) (r : Trajectory n) :=
+  if totals (eval t r) = totals (eval 0 r) then eval t r else eval 0 r
+
+theorem version_meas (t : ℝ) : Measurable (version (n := n) t) := by
+  exact Measurable.ite (isClosed_eq (totals_cont.comp (eval_cont t))
+    (totals_cont.comp (eval_cont 0))).measurableSet (eval_cont t).measurable
+      (eval_cont 0).measurable
+
+theorem version_conserves (r : Trajectory n) (t : ℝ) :
+    energy (version t r) = energy (version 0 r) ∧
+      momentum (version t r) = momentum (version 0 r) := by
+  have e : totals (version t r) = totals (version 0 r) := by
+    simp only [version,↓reduceIte]
+    split_ifs with h
+    · exact h
+    · rfl
+  exact ⟨congrArg Prod.fst e,congrArg Prod.snd e⟩
+
+theorem PathSolution.version_eq (a : PathSolution γ T M P Q F) (t : ℝ) :
+    version t =ᵐ[(Q : Measure (Trajectory n))] eval t := by
+  filter_upwards [a.conservation_at t] with r hr
+  exact ite_eq_left hr
+
+theorem PathSolution.version_law (a : PathSolution γ T M P Q F) (t : ℝ) :
+    HasLaw (version t) (F t).prob (Q : Measure (Trajectory n)) :=
+  (a.law t).hasLaw.congr (a.version_eq t)
+
+/-- The particle drift equations, tested against any continuous past
+observable and localized on energy balls. -/
+theorem PathSolution.particle_drift (a : PathSolution γ T M P Q F)
+    (b : 0 < M) (h : ∀ᵐ x, P x ≤ M) (lo : -3 ≤ γ) (hi : γ ≤ 1)
+    (i : Fin n) (j : Axis) (k : ℕ) {s t : ℝ} (p : 0 ≤ s) (l : s ≤ t)
+    (w : Test (Trajectory n)) (c : Continuous w.val) (r : Before s w) :
+    (∫ q, shellCut k (version 0 q) * (version t q i j - version s q i j) * w q
+      ∂(Q : Measure (Trajectory n))) =
+      ∫ u in Ioc s t, ∫ q, shellCut k (version 0 q) *
+        ((2 / (n:ℝ)) * ∑ y, drift γ (version u q i - version u q y) j) * w q
+        ∂(Q : Measure (Trajectory n)) := by
+  let f : Config n → ℝ := MaxwellMolecules.coord (i,j)
+  have d : ContDiff ℝ 2 f := (MaxwellMolecules.coord (i,j)).contDiff
+  have g := (a.martingale b h lo hi s t p l w c r (shellCut k * f)
+    ((shellCut_smooth k).mul d) (shellCut_support k).mul_right).2
+  refine Eq.trans ?_ (g.trans ?_)
+  · apply integral_congr_ae
+    filter_upwards [a.version_eq t,a.version_eq s] with q u v
+    rw [← u,← v,Pi.mul_apply,Pi.mul_apply,shellCut,shellCut,shellCut,
+      (version_conserves q t).1,(version_conserves q s).1,mul_sub]
+    rfl
+  · refine integral_congr_ae (ae_of_all _ fun u => ?_)
+    apply integral_congr_ae
+    filter_upwards [a.version_eq u] with q v
+    rw [← v,generator_eq_master,shellCut_mul γ k d,Pi.mul_apply,
+      ← generator_eq_master,shellCut,shellCut,(version_conserves q u).1]
+    exact congrArg (fun x => shellBump k (energy (version 0 q)) * x * w q)
+      (coordinate_generator γ (version u q) i j)
+
+end KacLandau.SDE.Approx
+end
+end
+
+-- KacLandau.SDEApproxCovariance
+section
+/-!
+# Localized second characteristics of the limiting process
+
+Each mixed coordinate product has the drift dictated by the independent
+edge noises. This identifies the covariance term without claiming a
+representation theorem for continuous local martingales.
+-/
+
+noncomputable section
+open MeasureTheory ProbabilityTheory Filter Set Finset
+open KacLandau.MaxwellMolecules
+namespace KacLandau.SDE.Approx
+
+variable {n : ℕ} {P : PDF Velocity} {Q : ProbabilityMeasure (Trajectory n)}
+  {F : ℝ → PDF (Config n)} {γ M T : ℝ}
+
+def covariance (γ : ℝ) (i j : Index n) (x : Config n) :=
+  ∑ e ∈ edges n, ∑ r, coord i (noise γ x e r) * coord j (noise γ x e r)
+
+theorem product_generator (γ : ℝ) (i j : Index n) (x : Config n) :
+    generator γ n (fun y => coord i y * coord j y) x =
+      coord i x * coord j (field γ x) + coord j x * coord i (field γ x) +
+        covariance γ i j x := by
+  have e : fderiv ℝ (fun y => coord i y * coord j y) =
+      fun y => coord i y • coord j + coord j y • coord i := by
+    funext y
+    rw [fderiv_fun_mul (coord i).differentiableAt (coord j).differentiableAt]
+    simp
+  have d := (((coord i).hasFDerivAt (x := x)).smul_const (coord j)).add
+    (((coord j).hasFDerivAt (x := x)).smul_const (coord i))
+  erw [generator,e,d.fderiv]
+  simp only [_root_.add_apply,ContinuousLinearMap.smulRight_apply,
+    _root_.smul_apply,smul_eq_mul,covariance,mul_sum]
+  refine congrArg (_ + ·) (sum_congr rfl fun r _ => ?_)
+  refine sum_congr rfl fun u _ => ?_
+  ring
+
+theorem PathSolution.localized (a : PathSolution γ T M P Q F)
+    (b : 0 < M) (h : ∀ᵐ x, P x ≤ M) (lo : -3 ≤ γ) (hi : γ ≤ 1)
+    {f : Config n → ℝ} (d : ContDiff ℝ 2 f)
+    (k : ℕ) {s t : ℝ} (p : 0 ≤ s) (l : s ≤ t)
+    (w : Test (Trajectory n)) (c : Continuous w.val) (r : Before s w) :
+    (∫ q, shellCut k (version 0 q) * (f (version t q) - f (version s q)) * w q
+      ∂(Q : Measure (Trajectory n))) =
+      ∫ u in Ioc s t, ∫ q, shellCut k (version 0 q) * generator γ n f (version u q) * w q
+        ∂(Q : Measure (Trajectory n)) := by
+  have g := (a.martingale b h lo hi s t p l w c r (shellCut k * f)
+    ((shellCut_smooth k).mul d) (shellCut_support k).mul_right).2
+  refine Eq.trans ?_ (g.trans ?_)
+  · apply integral_congr_ae
+    filter_upwards [a.version_eq t,a.version_eq s] with q u v
+    rw [← u,← v,Pi.mul_apply,Pi.mul_apply,shellCut,shellCut,shellCut,
+      (version_conserves q t).1,(version_conserves q s).1,mul_sub]
+  · refine integral_congr_ae (ae_of_all _ fun u => ?_)
+    apply integral_congr_ae
+    filter_upwards [a.version_eq u] with q v
+    rw [← v,generator_eq_master,shellCut_mul γ k d,Pi.mul_apply,
+      ← generator_eq_master,shellCut,shellCut,(version_conserves q u).1]
+
+theorem PathSolution.particle_covariance (a : PathSolution γ T M P Q F)
+    (b : 0 < M) (h : ∀ᵐ x, P x ≤ M) (lo : -3 ≤ γ) (hi : γ ≤ 1)
+    (i j : Index n) (k : ℕ) {s t : ℝ} (p : 0 ≤ s) (l : s ≤ t)
+    (w : Test (Trajectory n)) (c : Continuous w.val) (r : Before s w) :
+    (∫ q, shellCut k (version 0 q) *
+      (coord i (version t q) * coord j (version t q) -
+       coord i (version s q) * coord j (version s q)) * w q
+      ∂(Q : Measure (Trajectory n))) =
+      ∫ u in Ioc s t, ∫ q, shellCut k (version 0 q) *
+        (coord i (version u q) * coord j (field γ (version u q)) +
+         coord j (version u q) * coord i (field γ (version u q)) +
+          covariance γ i j (version u q)) * w q ∂(Q : Measure (Trajectory n)) := by
+  have d : ContDiff ℝ 2 (fun y => coord i y * coord j y) :=
+    (coord i).contDiff.mul (coord j).contDiff
+  simpa only [product_generator] using a.localized b h lo hi d k p l w c r
+
+end KacLandau.SDE.Approx
+end
+end
+
+-- KacLandau.SDEApproxContinuity
+section
+/-!
+# Second moments of increments
+
+The generator is merely integrable in space. Uniform density bounds
+nevertheless give linear growth of the mean squared increments of
+compact C² observables, uniformly over starting times.
+-/
+
+noncomputable section
+open MeasureTheory ProbabilityTheory Filter Set
+open scoped Topology
+namespace KacLandau.SDE.Approx
+
+variable {n : ℕ} {P : PDF Velocity} {Q : ProbabilityMeasure (Trajectory n)}
+  {F : ℝ → PDF (Config n)} {γ M T s t : ℝ}
+
+theorem PathSolution.increment_bound (a : PathSolution γ T M P Q F)
+    (b : 0 < M) (h : ∀ᵐ x, P x ≤ M) (lo : -3 ≤ γ) (hi : γ ≤ 1)
+    (p : 0 ≤ s) (l : s ≤ t)
+    (w : Test (Trajectory n)) (c : Continuous w.val) (r : Before s w)
+    {φ : Config n → ℝ} (d : ContDiff ℝ 2 φ) (k : HasCompactSupport φ) :
+    |∫ q, (φ (eval t q) - φ (eval s q)) * w q ∂(Q : Measure (Trajectory n))| ≤
+      M^n * lOne (generator γ n φ) * (t-s) := by
+  rw [(a.martingale b h lo hi s t p l w c r φ d k).2,← Real.norm_eq_abs]
+  have i := generator_int lo hi d k
+  have bound (u : ℝ) (_ : u ∈ Ioc s t) :
+      ‖∫ q, generator γ n φ (eval u q) * w q ∂(Q : Measure (Trajectory n))‖ ≤
+        M^n * lOne (generator γ n φ) := by
+    obtain ⟨y⟩ := Scheme.Start.exists_of_cap (pow_pos b _) (ae_of_all _ (a.cap u))
+    have v := (a.law u).integrable_comp_of_integrable (y.expect_int i)
+    rw [Real.norm_eq_abs]
+    refine abs_integral_le_integral_abs.trans (le_trans ?_ (b :=
+      ∫ q, |generator γ n φ (eval u q)| ∂(Q : Measure (Trajectory n))) ?_)
+    · refine integral_mono (w.mul v).abs v.abs fun q => ?_
+      change |generator γ n φ _ * w q| ≤ |generator γ n φ _|
+      rw [abs_mul,abs_of_nonneg (w.nonneg _)]
+      exact mul_le_of_le_one_right (abs_nonneg _) (w.le_one _)
+    · rw [mp_int (a.law u) (y.expect_int i.abs),y.expect]
+      refine mul_le_mul_of_nonneg_left ((le_abs_self _).trans
+        ((pair_le i.abs y.test).trans ?_)) y.pos.le
+      simp [lOne]
+  refine (norm_setIntegral_le_of_norm_le_const measure_Ioc_lt_top bound).trans ?_
+  rw [Real.volume_real_Ioc,max_eq_left (sub_nonneg.mpr l)]
+
+def variationRate (γ M : ℝ) (φ : Config n → ℝ) :=
+  M^n * lOne (generator γ n (φ*φ)) + 2 * (M^n * lOne (generator γ n φ))
+
+theorem PathSolution.increment_second (a : PathSolution γ T M P Q F)
+    (b : 0 < M) (h : ∀ᵐ x, P x ≤ M) (lo : -3 ≤ γ) (hi : γ ≤ 1)
+    (p : 0 ≤ s) (l : s ≤ t) (v : Test (Config n))
+    (d : ContDiff ℝ 2 v.val) (k : HasCompactSupport v.val) :
+    (∫ q, (v (eval t q) - v (eval s q))^2 ∂(Q : Measure (Trajectory n))) ≤
+      variationRate γ M v.val * (t-s) := by
+  let w := v.comp (eval_cont s).measurable
+  have cw : Continuous w.val := d.continuous.comp (eval_cont s)
+  have r : Before s w := fun x y e => congrArg v.val (e s le_rfl)
+  have u := a.increment_bound b h lo hi p l w cw r d k
+  have y := a.increment_bound b h lo hi p l (Test.one _)
+    continuous_const (fun _ _ _ => rfl) (d.mul d) k.mul_right
+  let μ := (Q : Measure (Trajectory n))
+  let X (u : ℝ) := v.comp (eval_cont u).measurable
+  have z (u : ℝ) := (X u).integrable μ
+  have j (u : ℝ) (q : Trajectory n) : X u q = v (eval u q) := rfl
+  have i := ((X t).mul (z t)).sub' ((X s).mul (z s))
+  have m := ((X s).mul ((z t).sub' (z s))).const_mul (2:ℝ)
+  simp only [j] at i m
+  simp only [w,Test.comp_apply] at u
+  simp only [Test.one,mul_one] at y
+  have e (q : Trajectory n) : (v (eval t q) - v (eval s q))^2 =
+      (v (eval t q) * v (eval t q) - v (eval s q) * v (eval s q)) -
+        2 * ((v (eval t q) - v (eval s q)) * v (eval s q)) := by ring
+  simp_rw [e]
+  rw [integral_sub i m,integral_const_mul,variationRate,add_mul]
+  linarith! [(abs_le.mp u).1,(abs_le.mp y).2]
+
+theorem PathSolution.mean_square (a : PathSolution γ T M P Q F)
+    (b : 0 < M) (h : ∀ᵐ x, P x ≤ M) (lo : -3 ≤ γ) (hi : γ ≤ 1)
+    (p : 0 ≤ s) (v : Test (Config n)) (d : ContDiff ℝ 2 v.val)
+    (k : HasCompactSupport v.val) :
+    Tendsto (fun t => ∫ q, (v (eval t q) - v (eval s q))^2 ∂(Q : Measure (Trajectory n)))
+      (𝓝[Ici 0] s) (𝓝 0) := by
+  have y : Tendsto (fun t => variationRate γ M v.val * |t-s|) (𝓝[Ici 0] s) (𝓝 0) := by
+    simpa using (((tendsto_id (x := 𝓝 s)).sub_const s).abs.const_mul
+      (variationRate γ M v.val)).mono_left (nhdsWithin_le_nhds (s := Ici 0))
+  refine tendsto_of_tendsto_of_tendsto_of_le_of_le' tendsto_const_nhds y
+    (.of_forall fun _ => integral_nonneg fun _ => sq_nonneg _) ?_
+  filter_upwards [self_mem_nhdsWithin] with t ht
+  rcases le_total s t with l|l
+  · rw [abs_of_nonneg (sub_nonneg.mpr l)]
+    exact a.increment_second b h lo hi p l v d k
+  · rw [abs_sub_comm,abs_of_nonneg (sub_nonneg.mpr l)]
+    have z (q : Trajectory n) : (v (eval t q) - v (eval s q))^2 =
+        (v (eval s q) - v (eval t q))^2 := by ring
+    simp_rw [z]
+    exact a.increment_second b h lo hi ht l v d k
+
+end KacLandau.SDE.Approx
+end
+end
+
+-- KacLandau.SDEApprox
+section
+/-!
+# Wiener-driven approximations to the singular particle system
+
+Every mesh uses the same independent initial data and Wiener clock.
+The limiting coordinate process satisfies the integrated martingale
+identities. Compact C² tests with values in [0,1] are stochastically
+continuous. This construction does not supply a continuous sample-path
+modification or identify a stochastic integral with the Brownian array
+of the original Cartesian SDE.
+-/
+
+noncomputable section
+open MeasureTheory ProbabilityTheory Filter Set
+open scoped Topology
+namespace KacLandau.SDE.Approx
+
+variable {n : ℕ} {P : PDF Velocity} {Q : ProbabilityMeasure (Trajectory n)}
+  {F : ℝ → PDF (Config n)} {γ M T s : ℝ}
+
+theorem PathSolution.test_continuity (a : PathSolution γ T M P Q F)
+    (b : 0 < M) (h : ∀ᵐ x, P x ≤ M) (lo : -3 ≤ γ) (hi : γ ≤ 1)
+    (p : 0 ≤ s) (v : Test (Config n)) (d : ContDiff ℝ 2 v.val)
+    (k : HasCompactSupport v.val) :
+    TendstoInMeasure (Q : Measure (Trajectory n)) (fun t r => v (eval t r))
+      (𝓝[Ici 0] s) (fun r => v (eval s r)) := by
+  rw [tendstoInMeasure_iff_measureReal_norm]
+  intro ε e
+  let μ := (Q : Measure (Trajectory n))
+  have z := (a.mean_square b h lo hi p v d k).div_const (ε^2)
+  rw [zero_div] at z
+  refine tendsto_of_tendsto_of_tendsto_of_le_of_le tendsto_const_nhds z
+    (fun _ => measureReal_nonneg) fun t => ?_
+  let g (q : Trajectory n) := v (eval t q) - v (eval s q)
+  have c : Continuous g := (d.continuous.comp (eval_cont _)).sub
+    (d.continuous.comp (eval_cont _))
+  have j : Integrable (fun q => (g q)^2) μ := by
+    refine (integrable_const (1:ℝ)).mono' (c.pow 2).aestronglyMeasurable
+      (ae_of_all _ fun q => ?_)
+    rw [Real.norm_of_nonneg (sq_nonneg _),sq_le_one_iff_abs_le_one,abs_le]
+    unfold g
+    constructor <;> linarith [v.nonneg (eval t q),v.le_one (eval t q),
+      v.nonneg (eval s q),v.le_one (eval s q)]
+  rw [le_div_iff₀' (by positivity : 0 < ε^2)]
+  refine le_trans ?_ (mul_meas_ge_le_integral_of_nonneg
+    (ae_of_all _ fun _ => sq_nonneg _) j (ε^2))
+  refine mul_le_mul_of_nonneg_left (measureReal_mono fun q hq => ?_) (sq_nonneg _)
+  change ε ≤ ‖g q‖ at hq
+  change ε^2 ≤ (g q)^2
+  rw [← sq_abs (g q)]
+  exact pow_le_pow_left₀ e.le hq 2
+
+theorem update_size (γ : ℝ) (m : ℕ) (x : Config n) (z : ℝ) :
+    ‖update γ m x z - x‖ ≤ (2 * √(energy x)) * radius m := by
+  by_cases h : ∃ r, z ∈ cell γ m r x
+  · obtain ⟨r,h⟩ := h
+    let u : ℝ := if r.2 then radius m else -radius m
+    have y : ‖u‖ = radius m := by
+      unfold u
+      split <;> simp [Real.norm_of_nonneg (radius_pos m).le]
+    have v (i : Fin n) : ‖x i‖ ≤ √(energy x) := Real.le_sqrt_of_sq_le (single_energy x i)
+    have g : ‖rel r.1 x‖ ≤ 2 * √(energy x) :=
+      (norm_sub_le _ _).trans ((add_le_add (v _) (v _)).trans_eq (two_mul _).symm)
+    have d := Convex.norm_image_sub_le_of_norm_hasDerivWithin_le
+      (f := fun s => hit r.1 s x) (f' := fun s => firstV r.1 (hit r.1 s x))
+      (C := 2 * √(energy x)) (fun s _ => (hit_deriv _ _ _).hasDerivWithinAt)
+      (fun s _ => (firstV_norm _ _).trans (by rw [norm_rel_hit]; exact g))
+      convex_univ (mem_univ 0) (mem_univ u)
+    rw [sub_zero,y,show hit r.1 0 x = x from collide_zero _ _ _ _ _] at d
+    rw [update_hit γ m h]
+    exact d
+  · rw [update_idle γ m (not_exists.mp h),sub_self,norm_zero]
+    exact mul_nonneg (by positivity) (radius_pos _).le
+
+/-- The maximum possible jump tends to zero for every initial point,
+uniformly over clock ticks and driving paths. -/
+theorem vanishing_jumps (γ : ℝ) (x : Config n) {ε : ℝ} (e : 0 < ε) :
+    ∀ᶠ m in atTop, ∀ p k, ‖walk γ m x p (k+1) - walk γ m x p k‖ < ε := by
+  have h := radius_lim.const_mul (2 * √(energy x))
+  rw [mul_zero] at h
+  filter_upwards [h.eventually (gt_mem_nhds e)] with m hm
+  intro p k
+  rw [walk_succ]
+  exact (update_size γ m _ _).trans_lt (by rw [(walk_invariants γ m x p k).2]; exact hm)
+
+end KacLandau.SDE.Approx
+end
+end
+
+-- KacLandau.SDEContinuitySquare
+section
+/-! # Square integrability of the compact-test generator down to γ = -2 -/
+
+noncomputable section
+open MeasureTheory Set
+namespace KacLandau.SDE.Approx
+
+variable {n : ℕ} {γ : ℝ} {φ : Config n → ℝ}
+
+theorem angular_square (lo : -2 ≤ γ) (hi : γ ≤ 1) (l : Label n)
+    (d : ContDiff ℝ 2 φ) (k : HasCompactSupport φ) :
+    MemLp (angularTerm γ l φ) 2 := by
+  let δ := min 1 (2*γ+1)
+  have j (a : ℝ) (p : -3 ≤ a) (q : a ≤ 1) :=
+    (domain_of_orbits p q (d.continuous.integrable_of_hasCompactSupport k)
+      (fun r => compact_orbit r φ d k)).angular_integrable d l
+  have i := j γ (by linarith) hi
+  have u := j δ (le_min (by norm_num) (by linarith)) (min_le_left _ _)
+  obtain ⟨C,c,h⟩ := compact_orbit l φ d k
+  rw [memLp_two_iff_integrable_sq i.1]
+  refine ((u.abs.const_mul (2*C)).add (i.abs.const_mul (16*C))).mono'
+    ((continuous_pow 2).comp_aestronglyMeasurable i.1) (ae_of_all _ fun x => ?_)
+  obtain ⟨p,q,t,b⟩ := h x
+  have z := b 0
+  rw [Real.norm_of_nonneg (sq_nonneg _),← sq_abs]
+  simp only [Pi.add_apply,angularTerm,angular,t.eq,abs_mul,
+    abs_of_nonneg (Real.rpow_nonneg (norm_nonneg _) _)]
+  have r := norm_nonneg (rel l x)
+  have s := scale_one x
+  have v : 0 < scale x := scale_pos x
+  rcases le_or_gt ‖rel l x‖ 1 with a|a
+  · refine le_add_of_le_of_nonneg ?_ (by positivity)
+    have y : |q 0| ≤ 2*C*‖rel l x‖ :=
+      z.trans ((mul_le_mul_of_nonneg_right (div_le_self c (one_le_pow₀ s)) (by positivity)).trans
+        (by nlinarith [mul_le_mul_of_nonneg_left (pow_le_of_le_one r a (by decide : (2:ℕ) ≠ 0)) c]))
+    rcases r.eq_or_lt with e|e
+    · rw [← e,mul_zero] at y
+      simp [le_antisymm y (abs_nonneg _)]
+    calc
+      _ = (‖rel l x‖ ^ (2*γ)) * |q 0| * |q 0| := by
+        rw [two_mul,Real.rpow_add e]; ring
+      _ ≤ (‖rel l x‖ ^ (2*γ)) * (2*C*‖rel l x‖) * |q 0| := by gcongr
+      _ = 2*C * (‖rel l x‖ ^ (2*γ+1) * |q 0|) := by rw [Real.rpow_add_one e.ne']; ring
+      _ ≤ _ := by
+        have b := Real.rpow_le_rpow_of_exponent_ge e a (min_le_right (1:ℝ) (2*γ+1))
+        exact mul_le_mul_of_nonneg_left (mul_le_mul_of_nonneg_right b (abs_nonneg _)) (by positivity)
+  · refine le_add_of_nonneg_of_le (by positivity) ?_
+    rw [sq]
+    refine mul_le_mul_of_nonneg_right ?_ (by positivity)
+    have w : ‖rel l x‖ ≤ 2*scale x := relative_scale _ _ _
+    have m : ‖rel l x‖ ^ γ ≤ ‖rel l x‖ :=
+      (Real.rpow_le_rpow_of_exponent_le a.le hi).trans_eq (Real.rpow_one _)
+    have g : scale x ^ 3 ≤ scale x ^ order n :=
+      pow_le_pow_right₀ s (by unfold order; omega)
+    refine (mul_le_mul m z (abs_nonneg _) r).trans ?_
+    rw [← mul_assoc,← mul_div_assoc,div_mul_eq_mul_div,div_le_iff₀ (by positivity)]
+    have y : ‖rel l x‖ + ‖rel l x‖ ^ 2 ≤ 8 * scale x ^ 2 := by
+      nlinarith [pow_le_pow_left₀ r w 2]
+    exact (mul_le_mul (mul_le_mul_of_nonneg_right w c) y (by positivity) (by positivity)).trans
+      (by nlinarith [mul_le_mul_of_nonneg_left g c])
+
+theorem generator_square (lo : -2 ≤ γ) (hi : γ ≤ 1)
+    (d : ContDiff ℝ 2 φ) (k : HasCompactSupport φ) :
+    Integrable (fun x => (generator γ n φ x)^2) := by
+  have e : generator γ n φ = master γ n φ :=
+    (funext (generator_eq_master γ φ)).trans (master_eq γ d).symm
+  have v : MemLp (master γ n φ) 2 := by
+    unfold master
+    simp only [div_eq_mul_inv]
+    exact memLp_finsetSum _ (fun l _ => (angular_square lo hi l d k).mul_const _)
+  rw [e]
+  exact (memLp_two_iff_integrable_sq v.1).mp v
+
+end KacLandau.SDE.Approx
+end
+end
+
+-- KacLandau.SDEContinuityAlgebra
+section
+/-! # Cancellation in the generator of a fourth power -/
+
+noncomputable section
+open MeasureTheory Finset
+namespace KacLandau.SDE.Approx
+
+variable {n : ℕ} {f : Config n → ℝ}
+
+theorem angular_power (l : Label n) (x : Config n) (d : ContDiff ℝ 2 f) (k : ℕ) :
+    angular l (fun y => f y ^ k) x =
+      k * ((k-1:ℕ) * f x ^ (k-1-1) * tangent l f x) * tangent l f x +
+        k * f x ^ (k-1) * angular l f x := by
+  let u := orbit l f x
+  let v := orbit l (tangent l f) x
+  have z := chain_twice l f x d
+  have a : deriv (orbit l (fun y => f y ^ k) x) =
+      fun s => k * u s ^ (k-1) * v s :=
+    funext fun s => ((z.first s).pow k).deriv
+  have b := ((((z.first 0).pow (k-1)).const_mul (k:ℝ)).mul (z.second 0)).deriv
+  rw [angular,a,angular_eq l f x d]
+  simpa only [u,v,Pi.pow_apply,orbit,hit,collide_zero] using! b
+
+theorem quartic_generator (γ : ℝ) (x : Config n) (d : ContDiff ℝ 2 f) (y : ℝ) :
+    generator γ n (fun z => f z^4) x -
+      4 * (generator γ n (fun z => f z^3) x * y^1) +
+      6 * (generator γ n (fun z => f z^2) x * y^2) -
+      4 * (generator γ n (fun z => f z^1) x * y^3) =
+    (f x - y)^2 * (6 * generator γ n (fun z => f z^2) x -
+      (8*f x + 4*y) * generator γ n f x) := by
+  have e (k : ℕ) : generator γ n (fun z => f z ^ k) x =
+      master γ n (fun z => f z^k) x := by
+    rw [generator_eq_master,master_eq γ (d.pow k)]
+  rw [e,e,e,e,generator_eq_master γ f,← master_eq γ d]
+  simp only [master,sum_mul,mul_sum,← sum_sub_distrib,← sum_add_distrib]
+  refine sum_congr rfl fun l _ => ?_
+  simp only [angular_power l x d]
+  norm_num
+  ring
+
+end KacLandau.SDE.Approx
+end
+end
+
+-- KacLandau.SDEContinuityFourth
+section
+/-! # Integrated fourth-moment identity from the path-space equations -/
+
+noncomputable section
+open MeasureTheory Set
+namespace KacLandau.SDE.Approx
+
+variable {n : ℕ} {P : PDF Velocity} {Q : ProbabilityMeasure (Trajectory n)}
+  {F : ℝ → PDF (Config n)} {γ M T s t : ℝ}
+
+def quartic (γ : ℝ) (f : Config n → ℝ) (x : Config n) (y : ℝ) :=
+  (f x - y)^2 * (6 * generator γ n (fun z => f z^2) x -
+    (8*f x + 4*y) * generator γ n f x)
+
+theorem PathSolution.fourth_identity (a : PathSolution γ T M P Q F)
+    (b : 0 < M) (h : ∀ᵐ x, P x ≤ M) (lo : -3 ≤ γ) (hi : γ ≤ 1)
+    (p : 0 ≤ s) (l : s ≤ t) (v : Test (Config n))
+    (d : ContDiff ℝ 2 v.val) (k : HasCompactSupport v.val) :
+    (∫ q, ‖v (eval t q) - v (eval s q)‖^4 ∂(Q : Measure (Trajectory n))) =
+      ∫ u in Ioc s t, ∫ q, quartic γ v.val (eval u q) (v (eval s q))
+        ∂(Q : Measure (Trajectory n)) := by
+  let μ := (Q : Measure (Trajectory n))
+  let X (t : ℝ) (q : Trajectory n) := v (eval t q)
+  let w (m : ℕ) : Test (Trajectory n) :=
+    ⟨fun q => X s q ^ m,((d.continuous.comp (eval_cont s)).pow m).measurable,
+      fun _ => ⟨pow_nonneg (v.nonneg _) _,pow_le_one₀ (v.nonneg _) (v.le_one _)⟩⟩
+  let Y (m j : ℕ) (q : Trajectory n) := (X t q^m - X s q^m) * X s q^j
+  let Z (m j : ℕ) (u : ℝ) (q : Trajectory n) :=
+    generator γ n (fun z => v z^m) (eval u q) * X s q^j
+  let A (m j : ℕ) (u : ℝ) := ∫ q, Z m j u q ∂μ
+  have iy (m j : ℕ) : Integrable (Y m j) μ := by
+    have i (u : ℝ) : Integrable (fun q => X u q^m) μ :=
+      (integrable_const (1:ℝ)).mono' ((d.continuous.comp (eval_cont u)).pow m).aestronglyMeasurable
+        (ae_of_all _ fun q => by
+          rw [Real.norm_of_nonneg (pow_nonneg (v.nonneg _) _)]
+          exact pow_le_one₀ (v.nonneg _) (v.le_one _))
+    exact (w j).mul ((i t).sub (i s))
+  have c (m : ℕ) : HasCompactSupport (fun x => v x ^ (m+1)) := by
+    simp_rw [pow_succ]
+    exact k.mul_left
+  have iz (m j : ℕ) (u : ℝ) : Integrable (Z (m+1) j u) μ := by
+    obtain ⟨e⟩ := Scheme.Start.exists_of_cap (pow_pos b _) (ae_of_all _ (a.cap u))
+    exact (w j).mul ((a.law u).integrable_comp_of_integrable
+      (e.expect_int (generator_int (by linarith) hi (d.pow _) (c m))))
+  have pair (m j : ℕ) : IntegrableOn (A (m+1) j) (Ioc s t) ∧
+      (∫ q, Y (m+1) j q ∂μ) = ∫ u in Ioc s t, A (m+1) j u := by
+    have z := a.martingale b h lo hi s t p l (w j)
+      ((d.continuous.comp (eval_cont s)).pow j)
+      (fun x y e => congrArg (fun r => v r ^ j) (e s le_rfl))
+      _ (d.pow _) (c m)
+    exact ⟨((z.1.mono (show Icc s t ⊆ Ici s from Icc_subset_Ici_self)).integrableOn_Icc).mono_set
+      Ioc_subset_Icc_self,z.2⟩
+  have iy1 := iy 4 0
+  have iy2 := (iy 3 1).const_mul (4:ℝ)
+  have iy3 := (iy 2 2).const_mul (6:ℝ)
+  have iy4 := (iy 1 3).const_mul (4:ℝ)
+  have ia1 := (pair 3 0).1
+  have ia2 := (pair 2 1).1.const_mul (4:ℝ)
+  have ia3 := (pair 1 2).1.const_mul (6:ℝ)
+  have ia4 := (pair 0 3).1.const_mul (4:ℝ)
+  have e (q : Trajectory n) : ‖v (eval t q) - v (eval s q)‖^4 =
+      Y 4 0 q - 4 * Y 3 1 q + 6 * Y 2 2 q - 4 * Y 1 3 q := by
+    simp only [Y,X,Real.norm_eq_abs]
+    rcases le_total (v (eval t q)) (v (eval s q)) with z|z
+    · rw [abs_of_nonpos (sub_nonpos.mpr z)]; ring
+    · rw [abs_of_nonneg (sub_nonneg.mpr z)]; ring
+  simp_rw [e]
+  erw [integral_sub ((iy1.sub' iy2).add iy3) iy4,integral_add (iy1.sub' iy2) iy3,
+    integral_sub iy1 iy2,integral_const_mul,integral_const_mul,integral_const_mul,
+    (pair 3 0).2,(pair 2 1).2,(pair 1 2).2,(pair 0 3).2]
+  erw [← integral_const_mul,← integral_const_mul,← integral_const_mul,
+    ← integral_sub ia1 ia2,← integral_add (ia1.sub ia2) ia3,
+    ← integral_sub ((ia1.sub ia2).add ia3) ia4]
+  refine integral_congr_ae (ae_of_all _ fun u => ?_)
+  have i1 := iz 3 0 u
+  have i2 := (iz 2 1 u).const_mul (4:ℝ)
+  have i3 := (iz 1 2 u).const_mul (6:ℝ)
+  have i4 := (iz 0 3 u).const_mul (4:ℝ)
+  simp only [Pi.sub_apply,Pi.add_apply,A]
+  erw [← integral_const_mul,← integral_const_mul,← integral_const_mul,
+    ← integral_sub i1 i2,← integral_add (i1.sub i2) i3,← integral_sub ((i1.sub i2).add i3) i4]
+  exact integral_congr_ae (ae_of_all _ fun q => by
+    simpa only [Pi.sub_apply,Pi.add_apply,Z,X,pow_zero,mul_one,quartic] using
+      quartic_generator γ (eval u q) d (v (eval s q)))
+
+end KacLandau.SDE.Approx
+end
+end
+
+-- KacLandau.SDEContinuitySingular
+section
+/-!
+# Near and far estimates including the Coulomb endpoint
+
+Split the relative distance at δ². Inside this ball the inverse square
+is bounded by δ times the integrable power -5/2. Outside the ball it is
+bounded by δ⁻⁴. The spatial decay is retained in the first estimate.
+-/
+
+noncomputable section
+open MeasureTheory Set Finset
+namespace KacLandau.SDE.Approx
+
+variable {n : ℕ} {γ : ℝ} {φ : Config n → ℝ}
+
+def sharp (i j : Fin n) (x : Config n) :=
+  (∏ k, decay (x k)) * localPow (-5/2) (x i - x j)
+
+theorem sharp_int (i j : Fin n) : Integrable (sharp i j) := by
+  have k : Integrable (fun x : Config n => localPow (-5/2) (x i - x j))
+      (law n basePDF.prob) := by
+    by_cases e : i = j
+    · simp [e,localPow,Real.zero_rpow (by norm_num : (-5/2:ℝ) ≠ 0)]
+    have c (x) : basePDF x ≤ 1/normZ :=
+      div_le_div_of_nonneg_right (decay_le x) normZ_pos.le
+    exact (mp_pair basePDF.prob e).integrable_comp_of_integrable
+      (basePDF.relative_int c (localPow_int (by norm_num)))
+  have h := (basePDF.tensor_int.mp k).const_mul (normZ^n)
+  refine h.congr (ae_of_all _ fun x => ?_)
+  simp only [sharp,basePDF,prod_div_distrib,prod_const,card_univ,Fintype.card_fin]
+  rw [← mul_assoc,mul_div_cancel₀ _ (pow_ne_zero _ normZ_pos.ne')]
+
+theorem sharp_nn (i j : Fin n) (x : Config n) : 0 ≤ sharp i j x :=
+  mul_nonneg (prod_nonneg fun _ _ => (decay_pos _).le) (localPow_nn _ _)
+
+theorem sharp_near {r δ : ℝ} (p : 0 < r) (e : 0 < δ) (l : r ≤ δ^2) :
+    r ^ (-2:ℝ) ≤ δ * r ^ (-5/2:ℝ) := by
+  calc
+    _ = √r * r ^ (-5/2:ℝ) := by
+      rw [Real.sqrt_eq_rpow,← Real.rpow_add p]
+      norm_num
+    _ ≤ _ := mul_le_mul_of_nonneg_right (Real.sqrt_le_iff.mpr ⟨e.le,l⟩) (by positivity)
+
+theorem sharp_far {r δ : ℝ} (p : 0 < r) (e : 0 < δ) (l : δ^2 ≤ r) :
+    r ^ (-2:ℝ) ≤ 1/δ^4 := by
+  rw [Real.rpow_neg p.le,Real.rpow_two,← one_div]
+  exact one_div_le_one_div_of_le (by positivity : 0 < δ^4)
+    (by simpa [← pow_mul] using pow_le_pow_left₀ (sq_nonneg δ) l 2)
+
+theorem angular_split (lo : -3 ≤ γ) (hi : γ ≤ 1) (l : Label n)
+    (d : ContDiff ℝ 2 φ) (k : HasCompactSupport φ) :
+    ∃ C : ℝ, 0 ≤ C ∧ ∀ (x : Config n) {δ : ℝ}, 0 < δ → δ ≤ 1 →
+      |angularTerm γ l φ x| ≤ C/δ^4 + δ*(C*sharp l.1 l.2.1 x) := by
+  obtain ⟨C,c,h⟩ := compact_orbit l φ d k
+  refine ⟨16*C,by positivity,fun x δ e a => ?_⟩
+  obtain ⟨p,q,t,b⟩ := h x
+  have z := b 0
+  rw [angularTerm,angular,t.eq,abs_mul,abs_of_nonneg (Real.rpow_nonneg (norm_nonneg _) _)]
+  have r := norm_nonneg (rel l x)
+  have s := scale_one x
+  have v : 0 < scale x := scale_pos x
+  have n0 := sharp_nn l.1 l.2.1 x
+  rcases lt_or_ge ‖rel l x‖ 1 with g|g
+  · rcases r.eq_or_lt with u|u
+    · rw [← u] at z
+      simp only [zero_pow (by decide : 2 ≠ 0),add_zero,mul_zero] at z
+      rw [le_antisymm z (abs_nonneg _),mul_zero]
+      positivity
+    have y : ‖rel l x‖ ^ γ * |q 0| ≤
+        (2*C/scale x ^ order n) * ‖rel l x‖ ^ (-2:ℝ) := by
+      calc
+        _ ≤ ‖rel l x‖ ^ γ * (C/scale x ^ order n * (2*‖rel l x‖)) := by
+          refine mul_le_mul_of_nonneg_left (z.trans ?_) (by positivity)
+          exact mul_le_mul_of_nonneg_left (by nlinarith) (by positivity)
+        _ = 2*C/scale x ^ order n * ‖rel l x‖ ^ (γ+1) := by rw [Real.rpow_add_one u.ne']; ring
+        _ ≤ _ := mul_le_mul_of_nonneg_left
+          (Real.rpow_le_rpow_of_exponent_ge u g.le (by linarith)) (by positivity)
+    refine y.trans ?_
+    rcases le_total ‖rel l x‖ (δ^2) with j|j
+    · refine le_add_of_nonneg_of_le (by positivity) ?_
+      have h1 : (2*C / scale x ^ order n) ≤ 16*C * ∏ i, decay (x i) := by
+        rw [div_eq_mul_one_div]
+        exact mul_le_mul (by linarith) ((one_div_le_one_div_of_le (by positivity)
+          (pow_le_pow_right₀ s (show 2*n ≤ order n by unfold order; omega))).trans
+          (prod_decay_bound x)) (by positivity) (by positivity)
+      refine (mul_le_mul h1 (sharp_near u e j) (by positivity)
+        (mul_nonneg (by positivity) (prod_nonneg fun _ _ => (decay_pos _).le))).trans_eq ?_
+      unfold rel at g
+      rw [sharp,localPow,indicator_of_mem (mem_ball_zero_iff.mpr g)]
+      unfold rel
+      ring
+    · refine le_add_of_le_of_nonneg ?_ (by positivity)
+      have h1 : 2*C / scale x ^ order n ≤ 16*C :=
+        (div_le_self (by positivity) (one_le_pow₀ s)).trans (by linarith)
+      exact (mul_le_mul h1 (sharp_far u e j) (by positivity) (by positivity)).trans_eq (by ring)
+  · refine le_add_of_le_of_nonneg ?_ (by positivity)
+    refine le_trans ?_ (le_div_self (by positivity : 0 ≤ 16*C) (by positivity : 0 < δ^4) (pow_le_one₀ e.le a))
+    have w : ‖rel l x‖ ≤ 2*scale x := relative_scale _ _ _
+    have m : ‖rel l x‖ ^ γ ≤ ‖rel l x‖ :=
+      (Real.rpow_le_rpow_of_exponent_le g hi).trans_eq (Real.rpow_one _)
+    have o : scale x ^ 3 ≤ scale x ^ order n :=
+      pow_le_pow_right₀ s (by unfold order; omega)
+    refine (mul_le_mul m z (abs_nonneg _) r).trans ?_
+    rw [← mul_assoc,← mul_div_assoc,div_mul_eq_mul_div,div_le_iff₀ (by positivity)]
+    have y : ‖rel l x‖ + ‖rel l x‖ ^ 2 ≤ 8 * scale x ^ 2 := by
+      nlinarith [pow_le_pow_left₀ r w 2]
+    exact (mul_le_mul (mul_le_mul_of_nonneg_right w c) y (by positivity) (by positivity)).trans
+      (by nlinarith [mul_le_mul_of_nonneg_left o c])
+
+end KacLandau.SDE.Approx
+end
+end
+
+-- KacLandau.SDEContinuitySplit
+section
+/-! # Uniform truncation estimates for centered fourth powers -/
+
+noncomputable section
+open MeasureTheory Set Finset
+namespace KacLandau.SDE.Approx
+
+variable {n : ℕ} {γ : ℝ} {φ : Config n → ℝ}
+
+theorem generator_split (lo : -3 ≤ γ) (hi : γ ≤ 1)
+    (d : ContDiff ℝ 2 φ) (k : HasCompactSupport φ) :
+    ∃ (C : ℝ) (B : Config n → ℝ), 0 ≤ C ∧ (∀ x, 0 ≤ B x) ∧ Integrable B ∧
+      ∀ (x : Config n) {δ : ℝ}, 0 < δ → δ ≤ 1 →
+        |generator γ n φ x| ≤ C/δ^4 + δ*B x := by
+  choose C c u using fun l => angular_split lo hi l d k
+  let B (l : Label n) (x : Config n) := C l * sharp l.1 l.2.1 x
+  have i (l) : Integrable (B l) := (sharp_int _ _).const_mul _
+  refine ⟨∑ l, C l,fun x => ∑ l, B l x,sum_nonneg fun l _ => c l,
+    fun x => sum_nonneg fun l _ => mul_nonneg (c l) (sharp_nn _ _ _),
+    integrable_finsetSum _ (fun l _ => i l),fun x δ e a => ?_⟩
+  rw [generator_eq_master,← master_eq γ d,master,sum_div,mul_sum,← sum_add_distrib]
+  refine (abs_sum_le_sum_abs _ _).trans (sum_le_sum fun l _ => ?_)
+  rw [abs_div,abs_of_nonneg (Nat.cast_nonneg (α := ℝ) n)]
+  have p : 1 ≤ (n:ℝ) := by exact_mod_cast l.1.pos
+  exact (div_le_self (abs_nonneg _) p).trans (u l x e a)
+
+theorem quartic_split (lo : -3 ≤ γ) (hi : γ ≤ 1) (v : Test (Config n))
+    (d : ContDiff ℝ 2 v.val) (k : HasCompactSupport v.val) :
+    ∃ (C : ℝ) (B : Config n → ℝ), 0 ≤ C ∧ Integrable B ∧
+      ∀ (x : Config n) (y : Config n) {δ : ℝ}, 0 < δ → δ ≤ 1 →
+        |quartic γ v.val x (v y)| ≤ δ * B x + ((v x - v y)^2 * C) / δ^4 := by
+  obtain ⟨C,B,c,b,i,u⟩ := generator_split lo hi d k
+  have k2 : HasCompactSupport (fun x => v x^2) := by simp_rw [sq]; exact k.mul_right
+  obtain ⟨D,A,g,z,j,w⟩ := generator_split lo hi (d.pow 2) k2
+  refine ⟨6*D+12*C,fun x => 6*A x + 12*B x,by positivity,
+    (j.const_mul _).add (i.const_mul _),fun x y δ e a => ?_⟩
+  have r : |8*v x + 4*v y| ≤ 12 := by
+    rw [abs_le]
+    constructor <;> linarith [v.nonneg x,v.nonneg y,v.le_one x,v.le_one y]
+  have q : (v x - v y)^2 ≤ 1 := by
+    rw [sq_le_one_iff_abs_le_one,abs_le]
+    constructor <;> linarith [v.nonneg x,v.nonneg y,v.le_one x,v.le_one y]
+  rw [quartic,abs_mul,abs_of_nonneg (sq_nonneg _)]
+  refine (mul_le_mul_of_nonneg_left ((abs_sub _ _).trans (c := 6*(D/δ^4+δ*A x)+12*(C/δ^4+δ*B x)) ?_) (sq_nonneg _)).trans ?_
+  · rw [abs_mul,abs_mul,abs_of_nonneg (by norm_num : 0 ≤ (6:ℝ))]
+    exact add_le_add (mul_le_mul_of_nonneg_left (w x e a) (by norm_num))
+      (mul_le_mul r (u x e a) (abs_nonneg _) (by norm_num))
+  · have t : 0 ≤ δ*(6*A x + 12*B x) :=
+      mul_nonneg e.le (add_nonneg (mul_nonneg (by norm_num) (z x))
+        (mul_nonneg (by norm_num) (b x)))
+    refine le_trans (le_of_eq ?_) (add_le_add (mul_le_of_le_one_left t q) le_rfl)
+    ring
+
+end KacLandau.SDE.Approx
+end
+end
+
+-- KacLandau.SDEContinuityEstimate
+section
+/-! # A fourth-moment estimate of order 3/2 -/
+
+noncomputable section
+open MeasureTheory Set
+namespace KacLandau.SDE.Approx
+
+variable {n : ℕ} {P : PDF Velocity} {Q : ProbabilityMeasure (Trajectory n)}
+  {F : ℝ → PDF (Config n)} {γ M T s t : ℝ}
+
+def major (γ : ℝ) (f : Config n → ℝ) (x : Config n) :=
+  36 * (generator γ n (fun z => f z^2) x)^2 + 144 * (generator γ n f x)^2
+
+private theorem young {x y u v δ : ℝ} (a : x ∈ Icc (0:ℝ) 1) (b : y ∈ Icc (0:ℝ) 1)
+    (p : 0 < δ) :
+    |(x-y)^2 * (6*u-(8*x+4*y)*v)| ≤ δ*(36*u^2 + 144*v^2) + (x-y)^2 / δ := by
+  have h : (8*x + 4*y)^2 ≤ 12^2 := pow_le_pow_left₀ (by linarith [a.1,b.1])
+    (by linarith [a.2,b.2]) _
+  have g : (6*u-(8*x+4*y)*v)^2 ≤ 2*(36*u^2 + 144*v^2) := by
+    nlinarith [sq_nonneg (6*u+(8*x+4*y)*v),mul_le_mul_of_nonneg_right h (sq_nonneg v)]
+  have j : (x-y)^2 ≤ 1 := by
+    rw [sq_le_one_iff_abs_le_one,abs_le]
+    constructor <;> linarith [a.1,a.2,b.1,b.2]
+  rw [abs_mul,abs_of_nonneg (sq_nonneg _),← sub_le_iff_le_add',le_div_iff₀ p]
+  have y' := sq_nonneg ((x-y)^2 - δ * |6*u-(8*x+4*y)*v|)
+  rw [sub_sq,mul_pow,sq_abs] at y'
+  nlinarith only [y',mul_le_mul_of_nonneg_left g (sq_nonneg δ),
+    mul_le_mul_of_nonneg_right j (sq_nonneg (x-y)),sq_nonneg (x-y)]
+
+def fourthRate (γ M : ℝ) (f : Config n → ℝ) :=
+  M^n * lOne (major γ f) + variationRate γ M f
+
+theorem fourth_nn (γ : ℝ) (b : 0 < M) (f : Config n → ℝ) :
+    0 ≤ fourthRate γ M f := by
+  unfold fourthRate variationRate
+  exact add_nonneg (mul_nonneg (by positivity) (lOne_nn _))
+    (add_nonneg (mul_nonneg (by positivity) (lOne_nn _))
+      (mul_nonneg (by norm_num) (mul_nonneg (by positivity) (lOne_nn _))))
+
+theorem PathSolution.fourth_bound (a : PathSolution γ T M P Q F)
+    (b : 0 < M) (h : ∀ᵐ x, P x ≤ M) (lo : -2 ≤ γ) (hi : γ ≤ 1)
+    (p : 0 ≤ s) (l : s ≤ t) (v : Test (Config n))
+    (d : ContDiff ℝ 2 v.val) (k : HasCompactSupport v.val)
+    {δ : ℝ} (e : 0 < δ) (r : t-s ≤ δ^2) :
+    (∫ q, ‖v (eval t q) - v (eval s q)‖^4 ∂(Q : Measure (Trajectory n))) ≤
+      (t-s)*δ*fourthRate γ M v.val := by
+  rw [a.fourth_identity b h (by linarith) hi p l v d k]
+  have j : Integrable (major γ v.val) := by
+    have s2 : HasCompactSupport (fun z => v z ^ 2) := by
+      simp_rw [sq]
+      exact k.mul_right
+    exact ((generator_square lo hi (d.pow 2) s2).const_mul _).add
+      ((generator_square lo hi d k).const_mul _)
+  let μ := (Q : Measure (Trajectory n))
+  have bound (u : ℝ) (hu : u ∈ Ioc s t) :
+      ‖∫ q, quartic γ v.val (eval u q) (v (eval s q)) ∂μ‖ ≤ δ*fourthRate γ M v.val := by
+    obtain ⟨y⟩ := Scheme.Start.exists_of_cap (pow_pos b _) (ae_of_all _ (a.cap u))
+    have i := (a.law u).integrable_comp_of_integrable (y.expect_int j)
+    have g : Integrable (fun q => (v (eval u q) - v (eval s q))^2) μ := by
+      refine (integrable_const (1:ℝ)).mono'
+        (((d.continuous.comp (eval_cont u)).sub
+          (d.continuous.comp (eval_cont s))).pow 2).aestronglyMeasurable
+        (ae_of_all _ fun q => ?_)
+      rw [Real.norm_of_nonneg (sq_nonneg _),sq_le_one_iff_abs_le_one,abs_le]
+      constructor <;> linarith [v.nonneg (eval u q),v.le_one (eval u q),
+        v.nonneg (eval s q),v.le_one (eval s q)]
+    rw [Real.norm_eq_abs]
+    refine abs_integral_le_integral_abs.trans
+      ((integral_mono_of_nonneg (ae_of_all _ fun _ => abs_nonneg _)
+        ((i.const_mul δ).add (g.div_const δ))
+        (ae_of_all _ fun q => young (v.bound _) (v.bound _) e)).trans ?_)
+    erw [integral_add (i.const_mul δ) (g.div_const δ),integral_const_mul,integral_div,
+      mp_int (a.law u) (y.expect_int j),y.expect,fourthRate,mul_add]
+    refine add_le_add (mul_le_mul_of_nonneg_left
+      (mul_le_mul_of_nonneg_left ((le_abs_self _).trans (pair_le j y.test)) y.pos.le) e.le) ?_
+    refine (div_le_div_of_nonneg_right
+      (a.increment_second b h (by linarith) hi p hu.1.le v d k) e.le).trans ?_
+    rw [div_le_iff₀ e]
+    have z : 0 ≤ variationRate γ M v.val :=
+      add_nonneg (mul_nonneg (by positivity) (lOne_nn _))
+        (mul_nonneg (by norm_num) (mul_nonneg (by positivity) (lOne_nn _)))
+    exact (mul_le_mul_of_nonneg_left (sub_le_sub_right hu.2 s) z).trans
+      (by nlinarith [mul_le_mul_of_nonneg_left r z])
+  refine (le_abs_self _).trans ?_
+  rw [← Real.norm_eq_abs]
+  refine (norm_setIntegral_le_of_norm_le_const measure_Ioc_lt_top bound).trans ?_
+  rw [Real.volume_real_Ioc,max_eq_left (sub_nonneg.mpr l)]
+  exact le_of_eq (by ring)
+
+end KacLandau.SDE.Approx
+end
+end
+
+-- KacLandau.SDEContinuityCoulomb
+section
+/-!
+# Uniform fourth moments up to and including the Coulomb endpoint
+
+Use the near/far decomposition with δ = (t-s)^(1/5) to obtain exponent
+6/5 in time. The stronger 3/2 exponent for γ ≥ -2 is available separately.
+-/
+
+noncomputable section
+open MeasureTheory Set
+namespace KacLandau.SDE.Approx
+
+variable {n : ℕ} {P : PDF Velocity} {Q : ProbabilityMeasure (Trajectory n)}
+  {F : ℝ → PDF (Config n)} {γ M T : ℝ}
+
+theorem PathSolution.uniform_fourth (a : PathSolution γ T M P Q F)
+    (b : 0 < M) (h : ∀ᵐ x, P x ≤ M) (lo : -3 ≤ γ) (hi : γ ≤ 1)
+    (v : Test (Config n)) (d : ContDiff ℝ 2 v.val) (k : HasCompactSupport v.val) :
+    ∃ R : ℝ, 0 ≤ R ∧ ∀ {s t : ℝ}, 0 ≤ s → s ≤ t →
+      ∀ {δ : ℝ}, 0 < δ → δ ≤ 1 → t-s ≤ δ^5 →
+      (∫ q, ‖v (eval t q) - v (eval s q)‖^4 ∂(Q : Measure (Trajectory n))) ≤ (t-s)*δ*R := by
+  obtain ⟨C,B,c,j,z0⟩ := quartic_split lo hi v d k
+  let R := M^n * lOne B + variationRate γ M v.val * C
+  have z : 0 ≤ variationRate γ M v.val :=
+    add_nonneg (mul_nonneg (by positivity) (lOne_nn _))
+      (mul_nonneg (by norm_num) (mul_nonneg (by positivity) (lOne_nn _)))
+  refine ⟨R,add_nonneg (mul_nonneg (by positivity) (lOne_nn _)) (mul_nonneg z c),?_⟩
+  intro s t p l δ e small r
+  rw [a.fourth_identity b h lo hi p l v d k]
+  let μ := (Q : Measure (Trajectory n))
+  have bound (u : ℝ) (hu : u ∈ Ioc s t) :
+      ‖∫ q, quartic γ v.val (eval u q) (v (eval s q)) ∂μ‖ ≤ δ*R := by
+    obtain ⟨y⟩ := Scheme.Start.exists_of_cap (pow_pos b _) (ae_of_all _ (a.cap u))
+    have i := (a.law u).integrable_comp_of_integrable (y.expect_int j)
+    have g : Integrable (fun q => (v (eval u q) - v (eval s q))^2) μ := by
+      refine (integrable_const (1:ℝ)).mono'
+        (((d.continuous.comp (eval_cont u)).sub
+          (d.continuous.comp (eval_cont s))).pow 2).aestronglyMeasurable
+        (ae_of_all _ fun q => ?_)
+      rw [Real.norm_of_nonneg (sq_nonneg _),sq_le_one_iff_abs_le_one,abs_le]
+      constructor <;> linarith [v.nonneg (eval u q),v.le_one (eval u q),
+        v.nonneg (eval s q),v.le_one (eval s q)]
+    rw [Real.norm_eq_abs]
+    refine abs_integral_le_integral_abs.trans
+      ((integral_mono_of_nonneg (ae_of_all _ fun _ => abs_nonneg _)
+        ((i.const_mul δ).add ((g.mul_const C).div_const (δ^4)))
+        (ae_of_all _ fun q => z0 _ _ e small)).trans ?_)
+    erw [integral_add (i.const_mul δ) ((g.mul_const C).div_const (δ^4)),integral_const_mul,integral_div,integral_mul_const,
+      mp_int (a.law u) (y.expect_int j),y.expect]
+    unfold R
+    rw [mul_add]
+    refine add_le_add (mul_le_mul_of_nonneg_left
+      (mul_le_mul_of_nonneg_left ((le_abs_self _).trans (pair_le j y.test)) y.pos.le) e.le) ?_
+    rw [div_le_iff₀ (by positivity)]
+    have j0 := a.increment_second b h lo hi p hu.1.le v d k
+    have z1 := j0.trans (mul_le_mul_of_nonneg_left ((sub_le_sub_right hu.2 s).trans r) z)
+    exact (mul_le_mul_of_nonneg_right z1 c).trans_eq (by ring)
+  refine (le_abs_self _).trans ?_
+  rw [← Real.norm_eq_abs]
+  refine (norm_setIntegral_le_of_norm_le_const measure_Ioc_lt_top bound).trans ?_
+  rw [Real.volume_real_Ioc,max_eq_left (sub_nonneg.mpr l)]
+  exact le_of_eq (by ring)
+
+end KacLandau.SDE.Approx
+end
+end
+
+-- KacLandau.SDEContinuityGrid
+section
+/-! # A scalar continuity criterion on the finer grids needed for a 6/5 time exponent -/
+
+noncomputable section
+open Set Filter MeasureTheory ProbabilityTheory Finset
+open scoped NNReal ENNReal Topology
+namespace KacLandau.SDE.GridLimit
+
+abbrev Path := ℝ≥0 → ℝ
+
+theorem eventually_small {Ω : Type*} [MeasurableSpace Ω] {law : Measure Ω} [IsProbabilityMeasure law] {f : ℕ → Ω → ℝ} {C : ℝ}
+    (p : ∀ n x, 0 ≤ f n x) (i : ∀ n, Integrable (f n) law)
+    (b : ∀ n, (∫ x, f n x ∂law) ≤ C * (1/32:ℝ)^n) :
+    ∀ᵐ x ∂law, ∀ᶠ n in atTop, f n x < ((1/2:ℝ)^n)^4 := by
+  let S (n : ℕ) := {x | ((1/2:ℝ)^n)^4 ≤ f n x}
+  have a (n) : law.real (S n) ≤ C * (1/2:ℝ)^n := by
+    apply le_of_mul_le_mul_left _ (show 0 < ((1/2:ℝ)^n)^4 by positivity)
+    refine (mul_meas_ge_le_integral_of_nonneg (ae_of_all _ (p n)) (i n) _).trans
+      ((b n).trans_eq ?_)
+    rw [← pow_mul,mul_comm n 4,pow_mul,mul_left_comm,← mul_pow]
+    norm_num
+  have j := Summable.of_nonneg_of_le (fun n => measureReal_nonneg (μ := law) (s := S n)) a
+    ((summable_geometric_of_lt_one (by norm_num : 0 ≤ (1/2:ℝ)) (by norm_num)).mul_left C)
+  have k : (∑' n, law (S n)) ≠ ∞ := by
+    have y := ENNReal.ofReal_tsum_of_nonneg (fun n => measureReal_nonneg (μ := law) (s := S n)) j
+    simp only [measureReal_def,ENNReal.ofReal_toReal (measure_ne_top _ _)] at y
+    rw [← y]
+    exact ENNReal.ofReal_ne_top
+  exact (ae_eventually_notMem k).mono fun _ hx => hx.mono fun _ h => not_le.mp h
+
+def tick (n i : ℕ) : ℝ≥0 := i / 33554432^n
+def idx (n : ℕ) (t : ℝ≥0) := ⌊(t:ℝ) * 33554432^n⌋₊
+def sample (x : Path) (n : ℕ) (t : ℝ≥0) := x (tick n (idx n t))
+def version (t : ℝ≥0) (x : Path) := limUnder atTop (fun n => sample x n t)
+
+theorem tick_dist (n i : ℕ) :
+    dist ((tick n (i+1)):ℝ) ((tick n i):ℝ) = (1/33554432:ℝ)^n := by
+  rw [Real.dist_eq]
+  simp only [tick,NNReal.coe_div,NNReal.coe_pow,NNReal.coe_ofNat,NNReal.coe_natCast,
+    NNReal.coe_add,NNReal.coe_one,Nat.cast_add,Nat.cast_one,← sub_div,add_sub_cancel_left,one_div,inv_pow]
+  rw [abs_of_nonneg (by positivity)]
+
+variable {x : Path} {N T n i j : ℕ}
+
+def Control (x : Path) (T N : ℕ) :=
+  ∀ n ≥ N, ∀ i < T*33554432^n, dist (x (tick n (i+1))) (x (tick n i)) ≤ (1/2:ℝ)^n
+
+theorem chain (h : Control x T N) (hn : N ≤ n)
+    (e : i ≤ j) (b : j ≤ T*33554432^n) :
+    dist (x (tick n i)) (x (tick n j)) ≤ (j-i : ℕ) * (1/2:ℝ)^n := by
+  refine (dist_le_Ico_sum_dist (fun k => x (tick n k)) e).trans ?_
+  have r := Finset.sum_le_sum (s := Finset.Ico i j) (fun k hk =>
+    (dist_comm _ _).le.trans (h n hn k ((Finset.mem_Ico.mp hk).2.trans_le b)))
+  simpa using r
+
+theorem idx_le {t : ℝ≥0} (ht : (t:ℝ) ≤ T) (n : ℕ) : idx n t ≤ T*33554432^n := by
+  have r := (Nat.floor_le (by positivity : 0 ≤ (t:ℝ) * 33554432^n)).trans
+    (mul_le_mul_of_nonneg_right ht (by positivity))
+  apply (Nat.cast_le (α := ℝ)).mp
+  simp only [Nat.cast_mul,Nat.cast_pow,Nat.cast_ofNat,idx]
+  exact r
+
+theorem mesh (t : ℝ≥0) (n : ℕ) :
+    idx n t * 33554432 ≤ idx (n+1) t ∧ idx (n+1) t ≤ idx n t * 33554432 + 33554432 := by
+  have a := Nat.floor_le (by positivity : 0 ≤ (t:ℝ) * 33554432^n)
+  have b := Nat.lt_floor_add_one ((t:ℝ)*33554432^n)
+  have c := Nat.floor_le (by positivity : 0 ≤ (t:ℝ)*33554432^(n+1))
+  have d := Nat.lt_floor_add_one ((t:ℝ)*33554432^(n+1))
+  rw [pow_succ] at c d
+  have p : (↑(idx n t):ℝ) * 33554432 < ↑(idx (n+1) t) + (1:ℝ) := by
+    unfold idx; rw [pow_succ]; linarith
+  have q : (↑(idx (n+1) t):ℝ) < ↑(idx n t) * 33554432 + (33554432:ℝ) := by
+    unfold idx; rw [pow_succ]; linarith
+  exact ⟨Nat.lt_succ_iff.mp (by exact_mod_cast p),le_of_lt (by exact_mod_cast q)⟩
+
+theorem step {t : ℝ≥0} (h : Control x T N) (ht : (t:ℝ) ≤ T) (hn : N ≤ n) :
+    dist (sample x n t) (sample x (n+1) t) ≤ 33554432 * (1/2:ℝ)^(n+1) := by
+  have y := chain h (Nat.le_succ_of_le hn) (mesh t n).1 (idx_le ht _)
+  have k : tick (n+1) (idx n t * 33554432) = tick n (idx n t) := by
+    unfold tick; push_cast; rw [pow_succ]; field_simp
+  rw [k] at y
+  exact y.trans (mul_le_mul_of_nonneg_right
+    (by exact_mod_cast (show idx (n+1) t - idx n t * 33554432 ≤ 33554432 by have := (mesh t n).2; omega))
+    (by positivity))
+
+theorem bound {t : ℝ≥0} (h : Control x T N) (ht : (t:ℝ) ≤ T) (hn : N ≤ n) :
+    dist (sample x n t) (version t x) ≤ 33554432 * (1/2:ℝ)^n := by
+  have e (i j : ℕ) (hi : N ≤ i) (hij : i ≤ j) :
+      dist (sample x i t) (sample x j t) ≤ 33554432 * (1/2:ℝ)^i - 33554432 * (1/2:ℝ)^j := by
+    induction j, hij using Nat.le_induction with
+    | base => simp
+    | succ j hj ih =>
+      refine (dist_triangle _ (sample x j t) _).trans ?_
+      have v := step h ht (hi.trans hj)
+      rw [pow_succ] at v ⊢
+      linarith
+  have z : Tendsto (fun k : ℕ => 33554432 * (1/2:ℝ)^k) atTop (𝓝 0) := by
+    simpa using (tendsto_pow_atTop_nhds_zero_of_lt_one (by norm_num : (0:ℝ) ≤ 1/2)
+      (by norm_num)).const_mul 33554432
+  have c : CauchySeq (fun j => sample x j t) := by
+    rw [Metric.cauchySeq_iff']
+    intro ε he
+    obtain ⟨i,hi,ri⟩ := ((eventually_ge_atTop N).and (z.eventually (gt_mem_nhds he))).exists
+    refine ⟨i,fun j hj => ?_⟩
+    rw [dist_comm]
+    exact lt_of_le_of_lt ((e i j hi hj).trans (sub_le_self _ (by positivity))) ri
+  have l := tendsto_nhds_limUnder (cauchySeq_tendsto_of_complete c)
+  refine le_of_tendsto (tendsto_const_nhds.dist l) ?_
+  filter_upwards [eventually_ge_atTop n] with j hj
+  exact (e n j hn hj).trans (sub_le_self _ (by positivity))
+
+private theorem nearby {s t : ℝ≥0} {n : ℕ} (a : s ≤ t) (b : dist s t < (1/33554432:ℝ)^n) :
+    idx n s ≤ idx n t ∧ idx n t - idx n s ≤ 1 := by
+  have y : (s:ℝ) ≤ t := a
+  refine ⟨Nat.floor_mono (mul_le_mul_of_nonneg_right y (by positivity)),?_⟩
+  rw [dist_comm,NNReal.dist_eq,abs_of_nonneg (sub_nonneg.mpr y),one_div,inv_pow,
+    ← one_div,lt_div_iff₀ (by positivity)] at b
+  have z : (idx n t:ℝ) < (idx n s:ℝ) + 2 := by
+    unfold idx
+    linarith [Nat.floor_le (by positivity : 0 ≤ (t:ℝ)*33554432^n),Nat.lt_floor_add_one ((s:ℝ)*33554432^n)]
+  have : idx n t < idx n s + 2 := by exact_mod_cast z
+  omega
+
+
+variable {Ω : Type*} [MeasurableSpace Ω] {law : Measure Ω} [IsProbabilityMeasure law]
+  {X : Ω → Path} {fourth : ℝ}
+  (increment : ∀ (s t : ℝ≥0) (n : ℕ), dist (s:ℝ) (t:ℝ) ≤ (1/33554432:ℝ)^n →
+    Integrable (fun x => ‖X x s - X x t‖^4) law ∧
+    (∫ x, ‖X x s - X x t‖^4 ∂law) ≤ dist (s:ℝ) (t:ℝ) * (1/32:ℝ)^n * fourth)
+  (nn : 0 ≤ fourth)
+include increment
+
+theorem good (T : ℕ) : ∀ᵐ x ∂law, ∀ᶠ n in atTop, ∀ i < T*33554432^n,
+    dist (X x (tick n (i+1))) (X x (tick n i)) ≤ (1/2:ℝ)^n := by
+  let S (n i : ℕ) (x : Ω) := ‖X x (tick n (i+1)) - X x (tick n i)‖^4
+  let F (n) (x) := ∑ i ∈ range (T*33554432^n), S n i x
+  have k (n i) : Integrable (S n i) law := (increment _ _ _ (tick_dist n i).le).1
+  have e (n i) : (∫ x, S n i x ∂law) ≤ dist ((tick n (i+1)):ℝ) ((tick n i):ℝ) * (1/32:ℝ)^n * fourth := by
+    unfold S
+    exact (increment _ _ _ (tick_dist n i).le).2
+  have z (n i x) : 0 ≤ S n i x := by unfold S; positivity
+  have f (n : ℕ) : (∫ x, F n x ∂law) ≤ (T*fourth) * (1/32:ℝ)^n := by
+    unfold F
+    rw [integral_finsetSum _ (fun i _ => k n i)]
+    refine (sum_le_sum (fun i _ => e n i)).trans ?_
+    simp only [tick_dist,sum_const,card_range,nsmul_eq_mul,Nat.cast_mul,Nat.cast_pow,Nat.cast_ofNat]
+    exact le_of_eq (by rw [one_div,inv_pow]; field_simp)
+  filter_upwards [eventually_small (fun n x => sum_nonneg fun i _ => z n i x)
+    (fun n => integrable_finsetSum _ fun i _ => k n i) f] with x hx
+  filter_upwards [hx] with n hn
+  intro i hi
+  have y := (single_le_sum (f := fun i => S n i x) (fun j _ => z n j x) (mem_range.mpr hi)).trans hn.le
+  rw [dist_eq_norm_sub]
+  exact le_of_pow_le_pow_left₀ (by decide : 4 ≠ 0) (by positivity) y
+
+include nn in
+theorem sampled (t : ℝ≥0) : (fun x => X x t) =ᵐ[law] (fun x => version t (X x)) := by
+  have e (n : ℕ) : dist ((tick n (idx n t)):ℝ) (t:ℝ) ≤ (1/33554432:ℝ)^n := by
+      rw [Real.dist_eq,abs_sub_comm]
+      simp only [tick,NNReal.coe_div,NNReal.coe_pow,NNReal.coe_ofNat,NNReal.coe_natCast,
+        idx,one_div,inv_pow]
+      rw [abs_of_nonneg (sub_nonneg.mpr ((div_le_iff₀ (by positivity)).mpr
+        (Nat.floor_le (by positivity))))]
+      field_simp
+      linarith [Nat.lt_floor_add_one ((t:ℝ) * 33554432^n)]
+  have f (n : ℕ) : (∫ x, ‖X x (tick n (idx n t)) - X x t‖^4 ∂law) ≤ fourth * (1/32:ℝ)^n := by
+    refine (increment _ _ _ (e n)).2.trans ?_
+    rw [mul_comm fourth]
+    exact mul_le_mul_of_nonneg_right (mul_le_of_le_one_left (by positivity)
+      ((e n).trans (pow_le_one₀ (by norm_num) (by norm_num)))) nn
+  filter_upwards [eventually_small (fun _ _ => by positivity)
+    (fun n => (increment _ _ _ (e n)).1) f] with x hx
+  have a : Tendsto (fun n => sample (X x) n t) atTop (𝓝 (X x t)) := by
+    rw [tendsto_iff_dist_tendsto_zero]
+    refine squeeze_zero' (Eventually.of_forall fun _ => dist_nonneg) ?_
+      (tendsto_pow_atTop_nhds_zero_of_lt_one (by norm_num : (0:ℝ) ≤ 1/2) (by norm_num))
+    filter_upwards [hx] with n hn
+    rw [dist_eq_norm_sub]
+    exact le_of_pow_le_pow_left₀ (by decide : 4 ≠ 0) (by positivity) hn.le
+  exact a.limUnder_eq.symm
+
+theorem continuous_version : ∀ᵐ x ∂law, Continuous (fun t => version t (X x)) := by
+  filter_upwards [ae_all_iff.mpr (good increment)] with x hx
+  apply continuous_iff_continuousAt.mpr
+  intro t
+  obtain ⟨T,hT⟩ := exists_nat_gt ((t:ℝ)+1)
+  obtain ⟨N,hN⟩ := eventually_atTop.1 (hx T)
+  rw [Metric.continuousAt_iff]
+  intro ε hε
+  have z : Tendsto (fun n : ℕ => 67108865 * (1/2:ℝ)^n) atTop (𝓝 0) := by
+    simpa using (tendsto_pow_atTop_nhds_zero_of_lt_one (by norm_num : (0:ℝ) ≤ 1/2)
+      (by norm_num)).const_mul 67108865
+  obtain ⟨n,hn,en⟩ := ((eventually_ge_atTop N).and (z.eventually (gt_mem_nhds hε))).exists
+  refine ⟨(1/33554432:ℝ)^n,by positivity,?_⟩
+  intro s hs
+  have st : (s:ℝ) ≤ T := by
+    have u := hs.trans_le (pow_le_one₀ (by norm_num) (by norm_num))
+    rw [NNReal.dist_eq] at u
+    linarith [(abs_lt.mp u).2]
+  have tt : (t:ℝ) ≤ T := by linarith
+  have e (a b : ℝ≥0) (ab : a ≤ b) (hb : (b:ℝ) ≤ T) (r : dist a b < (1/33554432:ℝ)^n) :
+      dist (sample (X x) n a) (sample (X x) n b) ≤ (1/2:ℝ)^n := by
+    obtain ⟨i,j⟩ := nearby ab r
+    exact (chain (x := X x) (T := T) hN hn i (idx_le hb n)).trans
+      (mul_le_of_le_one_left (by positivity) (by exact_mod_cast j))
+  have v : dist (sample (X x) n s) (sample (X x) n t) ≤ (1/2:ℝ)^n := by
+    rcases le_total s t with a|a
+    · exact e s t a tt hs
+    rw [dist_comm]
+    exact e t s a st ((dist_comm t s).trans_lt hs)
+  refine lt_of_le_of_lt (dist_triangle4 _ (sample (X x) n s) (sample (X x) n t) _) ?_
+  rw [dist_comm (version s (X x))]
+  linarith [bound (x := X x) hN st hn,bound (x := X x) hN tt hn]
+
+end KacLandau.SDE.GridLimit
+end
+end
+
+-- KacLandau.SDEContinuityTest
+section
+/-! # Continuous modifications for compact C² tests -/
+
+noncomputable section
+open MeasureTheory Set Filter
+open scoped NNReal
+namespace KacLandau.SDE.Approx
+
+variable {n : ℕ} {P : PDF Velocity} {Q : ProbabilityMeasure (Trajectory n)}
+  {F : ℝ → PDF (Config n)} {γ M T : ℝ}
+
+def smoothed (v : Test (Config n)) (t : ℝ≥0) (q : Trajectory n) :=
+  GridLimit.version t (fun u => v (eval u q))
+
+theorem smoothed_meas (v : Test (Config n)) (t : ℝ≥0) : Measurable (smoothed v t) :=
+  (StronglyMeasurable.limUnder (l := atTop)
+    (f := fun m q => GridLimit.sample (fun u => v (eval u q)) m t)
+    (fun _ => (v.meas.comp (eval_cont _).measurable).stronglyMeasurable)).measurable
+
+theorem PathSolution.smoothed_test (a : PathSolution γ T M P Q F)
+    (b : 0 < M) (h : ∀ᵐ x, P x ≤ M) (lo : -3 ≤ γ) (hi : γ ≤ 1)
+    (v : Test (Config n)) (d : ContDiff ℝ 2 v.val) (k : HasCompactSupport v.val) :
+    (∀ᵐ q ∂(Q : Measure (Trajectory n)), Continuous (fun t => smoothed v t q)) ∧
+    ∀ t : ℝ≥0, ∀ᵐ q ∂(Q : Measure (Trajectory n)), v (eval t q) = smoothed v t q := by
+  let μ := (Q : Measure (Trajectory n))
+  let X (q : Trajectory n) (t : ℝ≥0) := v (eval t q)
+  obtain ⟨C,cn,cf⟩ := a.uniform_fourth b h lo hi v d k
+  have y (s t : ℝ≥0) (m : ℕ) (g : dist (s:ℝ) (t:ℝ) ≤ (1/33554432:ℝ)^m) :
+      Integrable (fun x => ‖X x s - X x t‖^4) μ ∧
+      (∫ x, ‖X x s - X x t‖^4 ∂μ) ≤ dist (s:ℝ) (t:ℝ) * (1/32:ℝ)^m * C := by
+    constructor
+    · have c : Continuous (fun x => ‖X x s - X x t‖^4) :=
+        ((d.continuous.comp (eval_cont _)).sub (d.continuous.comp (eval_cont _))).norm.pow 4
+      refine (integrable_const (1:ℝ)).mono' c.aestronglyMeasurable (ae_of_all _ fun x => ?_)
+      rw [Real.norm_of_nonneg (by positivity)]
+      refine pow_le_one₀ (norm_nonneg _) ?_
+      rw [Real.norm_eq_abs,abs_le]
+      unfold X
+      constructor <;> linarith [v.nonneg (eval s x),v.le_one (eval s x),
+        v.nonneg (eval t x),v.le_one (eval t x)]
+    have z : (1/33554432:ℝ)^m = ((1/32:ℝ)^m)^5 := by rw [← pow_mul,mul_comm m,pow_mul]; norm_num
+    rw [Real.dist_eq,z] at g
+    rw [Real.dist_eq]
+    rcases le_total (t:ℝ) (s:ℝ) with l|l
+    · rw [abs_of_nonneg (sub_nonneg.mpr l)] at g ⊢
+      exact cf t.coe_nonneg l (by positivity) (pow_le_one₀ (by norm_num) (by norm_num)) g
+    · rw [abs_sub_comm,abs_of_nonneg (sub_nonneg.mpr l)] at g ⊢
+      simp_rw [norm_sub_rev (X _ s)]
+      exact cf s.coe_nonneg l (by positivity) (pow_le_one₀ (by norm_num) (by norm_num)) g
+  exact ⟨GridLimit.continuous_version y,GridLimit.sampled y cn⟩
+
+end KacLandau.SDE.Approx
+end
+end
+
+-- KacLandau.SDEContinuityVersion
+section
+/-!
+# A continuous modification of the full particle system
+
+Apply the fourth-moment argument to a countable family of localized
+coordinate functions. The initial energy selects a common cutoff for
+all particles and coordinates. Agreement at each time follows from
+conservation of energy at that time.
+-/
+
+noncomputable section
+open MeasureTheory Set Filter KacLandau.MaxwellMolecules
+open scoped NNReal
+namespace KacLandau.SDE.Approx
+
+variable {n : ℕ} {P : PDF Velocity} {Q : ProbabilityMeasure (Trajectory n)}
+  {F : ℝ → PDF (Config n)} {γ M T : ℝ}
+
+def width (k : ℕ) := (k:ℝ) + 3
+
+def observable (k : ℕ) (i : Index n) (x : Config n) :=
+  shellCut k x * ((coord i x + width k)/(2 * width k))
+
+theorem observable_smooth (k : ℕ) (i : Index n) :
+    ContDiff ℝ 2 (observable k i) :=
+  (shellCut_smooth k).mul (((coord i).contDiff.add contDiff_const).div_const _)
+
+theorem observable_support (k : ℕ) (i : Index n) : HasCompactSupport (observable k i) :=
+  (shellCut_support k).mul_right
+
+def probe (k : ℕ) (i : Index n) : Test (Config n) where
+  val := observable k i
+  meas := (observable_smooth _ _).continuous.measurable
+  bound x := by
+    by_cases e : energy x ≤ (k:ℝ) + 2
+    · have p : 0 < width k := by unfold width; positivity
+      have a : |coord i x| ≤ width k := by
+        refine (axis_bound _ _).trans ((norm_le_size _).trans ?_)
+        have h := size_le_scale i.1 x
+        unfold scale at h
+        change size (x i.1) ≤ (k:ℝ) + 3
+        linarith
+      have r : (coord i x + width k)/(2 * width k) ≤ 1 := by
+        rw [div_le_one (by positivity)]
+        linarith [(abs_le.mp a).2]
+      exact ⟨mul_nonneg (shellCut_nn _ _)
+        (div_nonneg (by linarith [(abs_le.mp a).1]) (by positivity)),
+        (mul_le_of_le_one_right (shellCut_nn _ _) r).trans (shellCut_le _ _)⟩
+    have z : shellCut k x = 0 := by
+      apply (shellBump k).zero_of_le_dist
+      rw [Real.dist_eq,sub_zero,abs_of_nonneg (energy_nn _)]
+      exact (not_le.mp e).le
+    simp [observable,z]
+
+def level (q : Trajectory n) := ⌈energy (eval 0 q)⌉₊
+
+theorem level_meas : Measurable (level (n := n)) :=
+  (show Monotone (fun x : ℝ => ⌈x⌉₊) from fun _ _ h => Nat.ceil_mono h).measurable.comp
+    (energy_cont.comp (eval_cont 0)).measurable
+
+def recover (k : ℕ) (t : ℝ≥0) (q : Trajectory n) : Config n :=
+  fun i => WithLp.toLp 2 (fun j =>
+    smoothed (probe k (i,j)) t q * (2 * width k) - width k)
+
+def velocity (t : ℝ≥0) (q : Trajectory n) : Config n := recover (level q) t q
+
+theorem recover_meas (k : ℕ) (t : ℝ≥0) : Measurable (recover (n := n) k t) := by
+  have e (i : Fin n) : Measurable (fun q : Trajectory n => fun j : Axis =>
+      smoothed (probe k (i,j)) t q * (2 * width k) - width k) :=
+    Measurable.of_eval fun j => ((smoothed_meas (probe k (i,j)) t).mul_const
+      (2 * width k)).sub_const (width k)
+  exact Measurable.of_eval fun i => (WithLp.measurable_toLp 2 _).comp (e i)
+
+private theorem selection {A B : Type*} [MeasurableSpace A] [MeasurableSpace B]
+    (f : ℕ → A → B) (g : A → ℕ) (i : ∀ k, Measurable (f k)) (j : Measurable g) :
+    Measurable (fun q => f (g q) q) := by
+  have m : Measurable (fun r : ℕ × A => f r.1 r.2) :=
+    measurable_from_prod_countable_right fun k => i k
+  exact m.comp (j.prodMk measurable_id)
+
+theorem velocity_meas (t : ℝ≥0) : Measurable (velocity (n := n) t) :=
+  selection (fun k => recover k t) level (fun k => recover_meas k t) level_meas
+
+theorem PathSolution.velocity_cont (a : PathSolution γ T M P Q F)
+    (b : 0 < M) (h : ∀ᵐ x, P x ≤ M) (lo : -3 ≤ γ) (hi : γ ≤ 1) :
+    ∀ᵐ q ∂(Q : Measure (Trajectory n)), Continuous (fun t => velocity t q) := by
+  have u (k : ℕ) (i : Index n) := (a.smoothed_test b h lo hi (probe k i)
+    (observable_smooth _ _) (observable_support _ _)).1
+  filter_upwards [ae_all_iff.mpr fun k => ae_all_iff.mpr (u k)] with q hq
+  apply continuous_pi
+  intro i
+  exact (PiLp.continuous_toLp 2 _).comp (continuous_pi fun j =>
+    ((hq (level q) (i,j)).mul continuous_const).sub continuous_const)
+
+theorem PathSolution.velocity_eq (a : PathSolution γ T M P Q F)
+    (b : 0 < M) (h : ∀ᵐ x, P x ≤ M) (lo : -3 ≤ γ) (hi : γ ≤ 1) (t : ℝ≥0) :
+    velocity t =ᵐ[(Q : Measure (Trajectory n))] eval t := by
+  have u (k : ℕ) (i : Index n) := (a.smoothed_test b h lo hi (probe k i)
+    (observable_smooth _ _) (observable_support _ _)).2 t
+  filter_upwards [ae_all_iff.mpr fun k => ae_all_iff.mpr (u k),a.conservation_at t] with q hq h0
+  have e : energy (eval t q) = energy (eval 0 q) := congrArg Prod.fst h0
+  have k : shellCut (level q) (eval t q) = 1 := by
+    apply (shellBump _).one_of_mem_closedBall
+    rw [Metric.mem_closedBall,Real.dist_eq,sub_zero,abs_of_nonneg (energy_nn _),e]
+    exact (Nat.le_ceil _).trans (le_add_of_nonneg_right zero_le_one)
+  funext i
+  apply PiLp.ext
+  intro j
+  change smoothed (probe (level q) (i,j)) t q * (2 * width (level q)) -
+    width (level q) = eval t q i j
+  rw [← hq]
+  change observable _ _ _ * _ - _ = _
+  rw [observable,k,one_mul,div_mul_cancel₀ _ (by unfold width; positivity),add_sub_cancel_right]
+  rfl
+
+end KacLandau.SDE.Approx
+end
+end
+
+-- KacLandau.SDEContinuityJoint
+section
+/-! # Joint measurability of the modified particle paths -/
+
+noncomputable section
+open MeasureTheory Set Filter
+open scoped NNReal
+namespace KacLandau.SDE.Approx
+
+variable {n : ℕ} {γ : ℝ} {φ : Config n → ℝ}
+
+private theorem index_meas {A B : Type*} [MeasurableSpace A] [MeasurableSpace B]
+    (f : ℕ → A → B) (g : A → ℕ) (i : ∀ k, Measurable (f k)) (j : Measurable g) :
+    Measurable (fun q => f (g q) q) := by
+  have m : Measurable (fun r : ℕ × A => f r.1 r.2) :=
+    measurable_from_prod_countable_right fun k => i k
+  exact m.comp (j.prodMk measurable_id)
+
+theorem smoothed_joint (v : Test (Config n)) :
+    Measurable (fun r : ℝ × Trajectory n => smoothed v r.1.toNNReal r.2) := by
+  let f (m k : ℕ) (r : ℝ × Trajectory n) := v (eval (GridLimit.tick m k) r.2)
+  let g (m : ℕ) (r : ℝ × Trajectory n) := GridLimit.idx m r.1.toNNReal
+  have i (m k) : Measurable (f m k) :=
+    v.meas.comp ((eval_cont _).measurable.comp measurable_snd)
+  have j (m) : Measurable (g m) := by
+    have a : Monotone (fun x : ℝ => ⌊x⌋₊) := fun _ _ e => Nat.floor_mono e
+    exact a.measurable.comp
+      (((NNReal.continuous_coe.comp continuous_real_toNNReal).measurable.comp
+        measurable_fst).mul_const _)
+  exact (StronglyMeasurable.limUnder (l := atTop)
+    (f := fun m r => f m (g m r) r)
+    (fun m => (index_meas (f m) (g m) (i m) (j m)).stronglyMeasurable)).measurable
+
+theorem recover_joint (k : ℕ) :
+    Measurable (fun r : ℝ × Trajectory n => recover k r.1.toNNReal r.2) := by
+  have e (i : Fin n) : Measurable (fun q : ℝ × Trajectory n => fun j : Axis =>
+      smoothed (probe k (i,j)) q.1.toNNReal q.2 * (2 * width k) - width k) :=
+    Measurable.of_eval fun j => ((smoothed_joint (probe k (i,j))).mul_const
+      (2 * width k)).sub_const (width k)
+  exact Measurable.of_eval fun i => (WithLp.measurable_toLp 2 _).comp (e i)
+
+theorem velocity_joint :
+    Measurable (fun r : ℝ × Trajectory n => velocity r.1.toNNReal r.2) :=
+  index_meas (fun k (r : ℝ × Trajectory n) => recover k r.1.toNNReal r.2)
+    (fun r => level r.2) recover_joint (level_meas.comp measurable_snd)
+
+theorem generator_meas (d : ContDiff ℝ 2 φ) : Measurable (generator γ n φ) := by
+  have e : generator γ n φ = master γ n φ :=
+    (funext (generator_eq_master γ φ)).trans (master_eq γ d).symm
+  rw [e]
+  refine Finset.measurable_fun_sum _ fun l _ => ?_
+  have c : Continuous (angular l φ) := by
+    rw [show angular l φ = curvature l φ from funext fun x => angular_eq l φ x d]
+    exact curvature_cont l φ d
+  exact (((rel_cont l).norm.measurable.pow_const γ).mul c.measurable).div_const _
+
+end KacLandau.SDE.Approx
+end
+end
+
+-- KacLandau.SDEContinuity
+section
+/-!
+# Continuous particle paths for the integrated martingale identities
+
+For -3 ≤ γ ≤ 1 there is a continuous modification of the canonical
+particle process. The correlations of all finite histories are unchanged.
+The construction uses neither uniqueness of the forward equation nor an
+assumed Itô expansion.
+-/
+
+noncomputable section
+open MeasureTheory Set Filter ProbabilityTheory
+open scoped NNReal
+namespace KacLandau.SDE.Approx
+
+variable {n : ℕ} {P : PDF Velocity} {Q : ProbabilityMeasure (Trajectory n)}
+  {F : ℝ → PDF (Config n)} {γ M T : ℝ}
+
+def V (t : ℝ) := velocity (n := n) t.toNNReal
+
+theorem PathSolution.coordinate_eq (a : PathSolution γ T M P Q F)
+    (b : 0 < M) (h : ∀ᵐ x, P x ≤ M) (lo : -3 ≤ γ) (hi : γ ≤ 1)
+    {t : ℝ} (p : 0 ≤ t) : V t =ᵐ[(Q : Measure (Trajectory n))] eval t := by
+  simpa only [V,Real.coe_toNNReal t p] using a.velocity_eq b h lo hi t.toNNReal
+
+theorem PathSolution.continuous_paths (a : PathSolution γ T M P Q F)
+    (b : 0 < M) (h : ∀ᵐ x, P x ≤ M) (lo : -3 ≤ γ) (hi : γ ≤ 1) :
+    ∀ᵐ q ∂(Q : Measure (Trajectory n)), Continuous (fun t => V t q) ∧
+      ∀ t ∈ Ici (0:ℝ), totals (V t q) = totals (V 0 q) := by
+  obtain ⟨S,c,i,j⟩ := TopologicalSpace.exists_countable_dense_subset (Ici (0:ℝ))
+  have y : ∀ᵐ q ∂(Q : Measure (Trajectory n)), ∀ t ∈ S,
+      totals (V t q) = totals (V 0 q) := by
+    refine (ae_ball_iff c).mpr fun t ht => ?_
+    filter_upwards [a.coordinate_eq b h lo hi (i ht),a.coordinate_eq b h lo hi le_rfl,
+      a.conservation_at t] with q u v w
+    rw [u,v,w]
+  filter_upwards [a.velocity_cont b h lo hi,y] with q z e
+  have r : Continuous (fun t => V t q) := z.comp continuous_real_toNNReal
+  have eq : EqOn (fun t => totals (V t q)) (fun _ => totals (V 0 q)) S := fun _ ht => e _ ht
+  exact ⟨r,fun _ ht => eq.of_subset_closure (totals_cont.comp r).continuousOn
+    continuousOn_const i j ht⟩
+
+def HistoryIdentities (γ : ℝ) (μ : Measure (Trajectory n)) : Prop :=
+  ∀ (s t : ℝ), 0 ≤ s → s ≤ t → ∀ (k : ℕ) (u : Fin k → ℝ),
+    (∀ i, u i ∈ Icc 0 s) → ∀ w : Test (Fin k → Config n), Continuous w.val →
+    ∀ φ : Config n → ℝ, ContDiff ℝ 2 φ → HasCompactSupport φ →
+      (∫ q, (φ (V t q) - φ (V s q)) * w (fun i => V (u i) q) ∂μ) =
+        ∫ r in Ioc s t, ∫ q, generator γ n φ (V r q) * w (fun i => V (u i) q) ∂μ
+
+theorem PathSolution.histories (a : PathSolution γ T M P Q F)
+    (b : 0 < M) (h : ∀ᵐ x, P x ≤ M) (lo : -3 ≤ γ) (hi : γ ≤ 1) :
+    HistoryIdentities γ (Q : Measure (Trajectory n)) := by
+  intro s t p l k u g w c φ d j
+  have z : Continuous (fun q : Trajectory n => fun i => eval (u i) q) :=
+    continuous_pi fun i => eval_cont _
+  let v := w.comp z.measurable
+  have r : Before s v := fun x y e => congrArg w.val (funext fun i => e _ (g i).2)
+  have m := (a.martingale b h lo hi s t p l v (c.comp z) r φ d j).2
+  have e : ∀ᵐ q ∂(Q : Measure (Trajectory n)), w (fun i => V (u i) q) = v q := by
+    filter_upwards [ae_all_iff.mpr fun i => a.coordinate_eq b h lo hi (g i).1] with q eq
+    exact congrArg w.val (funext eq)
+  refine Eq.trans ?_ (m.trans ?_)
+  · apply integral_congr_ae
+    filter_upwards [e,a.coordinate_eq b h lo hi p,a.coordinate_eq b h lo hi (p.trans l)]
+      with q eq es et
+    rw [eq,es,et]
+  · apply integral_congr_ae
+    filter_upwards [ae_restrict_mem measurableSet_Ioc] with r hr
+    apply integral_congr_ae
+    filter_upwards [e,a.coordinate_eq b h lo hi (p.trans hr.1.le)] with q eq er
+    rw [eq,er]
+
+theorem exists_continuous_process (lo : -3 ≤ γ) (hi : γ ≤ 1) (p : 0 < T)
+    (b : 0 < M) (h : ∀ᵐ x, P x ≤ M) (n : ℕ) :
+    ∃ (Q : ProbabilityMeasure (Trajectory n)) (F : ℝ → PDF (Config n)),
+      PathSolution γ T M P Q F ∧
+      HasLaw (V 0) (law n P.prob) (Q : Measure (Trajectory n)) ∧
+      (∀ t ∈ Ici (0:ℝ), HasLaw (V t) (F t).prob (Q : Measure (Trajectory n))) ∧
+      (∀ᵐ q ∂(Q : Measure (Trajectory n)), Continuous (fun t => V t q) ∧
+        ∀ t ∈ Ici (0:ℝ), totals (V t q) = totals (V 0 q)) ∧
+      HistoryIdentities γ (Q : Measure (Trajectory n)) := by
+  obtain ⟨Q,F,a,e,_⟩ := exists_martingale_law lo hi p b h n
+  exact ⟨Q,F,a,e.congr (a.coordinate_eq b h lo hi le_rfl),
+    fun t ht => (a.law t).hasLaw.congr (a.coordinate_eq b h lo hi ht),
+    a.continuous_paths b h lo hi,a.histories b h lo hi⟩
+
+
+theorem PathSolution.generator_integrable (a : PathSolution γ T M P Q F)
+    (b : 0 < M) (h : ∀ᵐ x, P x ≤ M) (lo : -3 ≤ γ) (hi : γ ≤ 1)
+    {s : ℝ} (p : 0 ≤ s) (t : ℝ)
+    {φ : Config n → ℝ} (d : ContDiff ℝ 2 φ) (j : HasCompactSupport φ) :
+    Integrable (fun r : ℝ × Trajectory n => generator γ n φ (V r.1 r.2))
+      ((volume.restrict (Ioc s t)).prod (Q : Measure (Trajectory n))) := by
+  let μ := (Q : Measure (Trajectory n))
+  have m := (generator_meas (γ := γ) d).comp velocity_joint
+  have i := generator_int lo hi d j
+  have y (u : ℝ) (hu : u ∈ Ioc s t) :
+      MeasurePreserving (V u) μ (F u).prob := by
+    have l := (a.law u).hasLaw.congr (a.coordinate_eq b h lo hi (p.trans hu.1.le))
+    exact ⟨velocity_meas _,l.map_eq⟩
+  refine (integrable_prod_iff m.aestronglyMeasurable).mpr ⟨?_,?_⟩
+  · filter_upwards [ae_restrict_mem measurableSet_Ioc] with u hu
+    obtain ⟨g⟩ := Scheme.Start.exists_of_cap (pow_pos b _) (ae_of_all _ (a.cap u))
+    exact (y u hu).integrable_comp_of_integrable (g.expect_int i)
+  · refine (integrable_const (M^n * lOne (generator γ n φ))).mono'
+      m.norm.aestronglyMeasurable.integral_prod_right' ?_
+    filter_upwards [ae_restrict_mem measurableSet_Ioc] with u hu
+    obtain ⟨g⟩ := Scheme.Start.exists_of_cap (pow_pos b _) (ae_of_all _ (a.cap u))
+    change ‖∫ q, ‖generator γ n φ (V u q)‖ ∂μ‖ ≤ _
+    simp_rw [Real.norm_eq_abs]
+    rw [mp_int (y u hu) (g.expect_int i.abs),g.expect,abs_mul,abs_of_pos g.pos]
+    refine mul_le_mul_of_nonneg_left ((pair_le i.abs g.test).trans ?_) g.pos.le
+    simp [lOne]
+
+/-- The compensator is integrated along the continuous paths before taking
+the expectation against any continuous [0,1]-valued finite history. -/
+theorem PathSolution.compensated_identity (a : PathSolution γ T M P Q F)
+    (b : 0 < M) (h : ∀ᵐ x, P x ≤ M) (lo : -3 ≤ γ) (hi : γ ≤ 1)
+    {s t : ℝ} (p : 0 ≤ s) (l : s ≤ t) (k : ℕ) (u : Fin k → ℝ)
+    (g : ∀ i, u i ∈ Icc 0 s) (w : Test (Fin k → Config n)) (c : Continuous w.val)
+    (φ : Config n → ℝ) (d : ContDiff ℝ 2 φ) (j : HasCompactSupport φ) :
+    (∫ q, (φ (V t q) - φ (V s q) - ∫ r in Ioc s t, generator γ n φ (V r q)) *
+        w (fun i => V (u i) q) ∂(Q : Measure (Trajectory n))) = 0 := by
+  let μ := (Q : Measure (Trajectory n))
+  let Z := w.comp (show Measurable (fun q : Trajectory n => fun i => V (u i) q) from
+    Measurable.of_eval fun _ => velocity_meas _)
+  have it (r : ℝ) : Integrable (fun q => φ (V r q)) μ := by
+    obtain ⟨C,e⟩ := j.exists_bound_of_continuous d.continuous
+    exact (integrable_const C).mono' (d.continuous.measurable.comp
+      (velocity_meas _)).aestronglyMeasurable (ae_of_all _ fun _ => e _)
+  have ig := a.generator_integrable b h lo hi p t d j
+  have iz := (Z.comp (measurable_snd (α := ℝ))).mul ig
+  have e := a.histories b h lo hi s t p l k u g w c φ d j
+  simp_rw [sub_mul (_ - _) _ _]
+  erw [integral_sub (Z.mul ((it t).sub' (it s))) (Z.mul ig.integral_prod_right)]
+  rw [sub_eq_zero]
+  simp_rw [← integral_mul_const]
+  exact e.trans (integral_integral_swap
+    (f := fun r q => generator γ n φ (V r q) * Z q) iz)
+
+end KacLandau.SDE.Approx
+end
+end
+
+-- KacLandau.SDEMartingaleHistory
+section
+/-! # Testing against the full natural filtration -/
+
+noncomputable section
+open MeasureTheory Set Filter
+open scoped Topology NNReal
+namespace KacLandau.SDE.Approx
+
+variable {Ω : Type*} [MeasurableSpace Ω] {μ : Measure Ω} {f : Ω → ℝ}
+
+theorem extend_preimages {E : Type*} [MeasurableSpace E] (X : Ω → E) (m : Measurable X)
+    (i : Integrable f μ) (z : ∫ r, f r ∂μ = 0)
+    {S : Set (Set E)} (e : ‹MeasurableSpace E› = MeasurableSpace.generateFrom S)
+    (p : IsPiSystem S) (b : ∀ A ∈ S, ∫ r in X ⁻¹' A, f r ∂μ = 0) :
+    ∀ A, MeasurableSet A → ∫ r in X ⁻¹' A, f r ∂μ = 0 := by
+  refine MeasurableSpace.induction_on_inter
+    (C := fun A _ => ∫ r in X ⁻¹' A, f r ∂μ = 0) e p (by simp) (fun A ha => b A ha) ?_ ?_
+  · intro A ha h
+    rw [preimage_compl,setIntegral_compl (m ha) i,z,h,sub_zero]
+  · intro A d h g
+    rw [preimage_iUnion,integral_iUnion (fun j => m (h j))
+      (fun j k a => (d a).preimage X) i.integrableOn]
+    simp [g]
+
+theorem finite_preimages {E : Type*} [MetricSpace E] [MeasurableSpace E] [BorelSpace E]
+    (X : Ω → E) (m : Measurable X) (i : Integrable f μ) (z : ∫ r, f r ∂μ = 0)
+    (h : ∀ w : Test E, Continuous w.val → (∫ r, f r * w (X r) ∂μ) = 0) :
+    ∀ A, MeasurableSet A → ∫ r in X ⁻¹' A, f r ∂μ = 0 := by
+  refine extend_preimages X m i z ((BorelSpace.measurable_eq (α := E)).trans borel_eq_generateFrom_isClosed)
+    isPiSystem_isClosed ?_
+  intro A a
+  change IsClosed A at a
+  rcases A.eq_empty_or_nonempty with e|u
+  · simp [e]
+  let g (j : ℕ) (x : E) := max 0 (1 - (j:ℝ) * Metric.infDist x A)
+  have c (j) : Continuous (g j) := continuous_const.max
+    (continuous_const.sub (continuous_const.mul (Metric.continuous_infDist_pt _)))
+  let w (j) : Test E := ⟨g j,(c j).measurable,fun x => ⟨le_max_left _ _,
+    max_le zero_le_one (sub_le_self _ (mul_nonneg (by positivity) Metric.infDist_nonneg))⟩⟩
+  rw [← integral_indicator (m a.measurableSet)]
+  refine tendsto_nhds_unique (f := fun j => ∫ r, f r * w j (X r) ∂μ) (l := atTop) ?_
+    (tendsto_const_nhds.congr fun j => (h (w j) (c j)).symm)
+  refine tendsto_integral_of_dominated_convergence (fun r => ‖f r‖)
+    (fun j => ((w j |>.comp m).mul i).1) i.norm ?_ ?_
+  · exact fun j => ae_of_all _ fun r => by
+      rw [norm_mul]
+      exact mul_le_of_le_one_right (norm_nonneg _) ((w j).norm_le _)
+  refine ae_of_all _ fun r => tendsto_const_nhds.congr' ?_
+  by_cases y : X r ∈ A
+  · exact .of_forall fun j => by simp [w,g,Metric.infDist_zero_of_mem y,y]
+  have v := (a.notMem_iff_infDist_pos u).mp y
+  filter_upwards [tendsto_natCast_atTop_atTop.eventually
+    (eventually_ge_atTop (1 / Metric.infDist (X r) A))] with j hj
+  have t := sub_nonpos.mpr ((div_le_iff₀ v).mp hj)
+  simp [w,g,y,max_eq_left t]
+
+variable {n : ℕ}
+
+theorem natural_history {X : ℝ≥0 → Ω → Config n} (m : ∀ t, StronglyMeasurable (X t))
+    (s : ℝ≥0) (i : Integrable f μ)
+    (h : ∀ k : ℕ, ∀ u : Fin k → Iic s, ∀ w : Test (Fin k → Config n), Continuous w.val →
+      (∫ r, f r * w (fun j => X (u j) r) ∂μ) = 0) :
+    ∀ A, MeasurableSet[Filtration.natural X m s] A → ∫ r in A, f r ∂μ = 0 := by
+  let U (r : Ω) (t : Iic s) := X t r
+  have z := h 0 Fin.elim0 (Test.one _) continuous_const
+  simp only [Test.one,mul_one] at z
+  have y : Measurable U := Measurable.of_eval fun t => (m t).measurable
+  intro A hA
+  rw [Filtration.natural_eq_comap] at hA
+  obtain ⟨B,b,rfl⟩ := hA
+  refine extend_preimages U y i z generateFrom_measurableCylinders.symm
+    isPiSystem_measurableCylinders ?_ B b
+  intro D d
+  obtain ⟨I,S,j,rfl⟩ := (mem_measurableCylinders _).mp d
+  let e := Fintype.equivFin I
+  let u : Fin (Fintype.card I) → Iic s := fun k => (e.symm k).val
+  let L (x : Fin (Fintype.card I) → Config n) := fun k : I => x (e k)
+  have l : Measurable L := Measurable.of_eval fun _ => measurable_pi_apply _
+  have r : U ⁻¹' cylinder I S = (fun q k => X (u k) q) ⁻¹' (L ⁻¹' S) := by
+    ext q
+    change I.restrict (U q) ∈ S ↔ L (fun k => X (u k) q) ∈ S
+    simp [L,u,U]
+    rfl
+  rw [r]
+  exact finite_preimages _ (Measurable.of_eval fun k => (m (u k)).measurable) i z (h _ u)
+    _ (l j)
+
+end KacLandau.SDE.Approx
+end
+end
+
+-- KacLandau.SDEMartingale
+section
+/-!
+# The martingale problem in the natural filtration
+
+The compensated compact tests are martingales in Mathlib's sense.
+A single measurable exceptional set is discarded to make every sample
+path continuous. The natural filtration uses only the resulting process.
+-/
+
+noncomputable section
+open MeasureTheory Set Filter
+open scoped NNReal Topology
+namespace KacLandau.SDE.Approx
+
+variable {n : ℕ} {P : PDF Velocity} {Q : ProbabilityMeasure (Trajectory n)}
+  {F : ℝ → PDF (Config n)} {γ M T : ℝ} {φ : Config n → ℝ}
+
+def potential {Ω : Type*} (γ : ℝ) (X : ℝ≥0 → Ω → Config n) (φ : Config n → ℝ)
+    (t : ℝ≥0) (q : Ω) := ∫ u in Ioc (0:ℝ) t, generator γ n φ (X u.toNNReal q)
+
+def observableMartingale {Ω : Type*} (γ : ℝ) (X : ℝ≥0 → Ω → Config n) (φ : Config n → ℝ)
+    (t : ℝ≥0) (q : Ω) := φ (X t q) - potential γ X φ t q
+
+private theorem stopped_meas {Ω : Type*} [MeasurableSpace Ω] {X : ℝ≥0 → Ω → Config n}
+    (m : ∀ t, StronglyMeasurable (X t)) (c : ∀ q, Continuous (fun t => X t q))
+    (t : ℝ≥0) (d : ContDiff ℝ 2 φ) :
+    StronglyMeasurable[Filtration.natural X m t] (potential γ X φ t) := by
+  let ℱ := Filtration.natural X m
+  let Y (u : ℝ) (q : Ω) := X (min u.toNNReal t) q
+  have y (u) : Measurable[ℱ t] (Y u) :=
+    ((Filtration.stronglyAdapted_natural m (min u.toNNReal t)).mono
+      (ℱ.mono (min_le_right _ _))).measurable
+  have g (q) : Continuous (fun u => Y u q) :=
+    (c q).comp (continuous_real_toNNReal.min continuous_const)
+  have z := measurable_uncurry_of_continuous_of_measurable (u := Y) g y
+  let _ : MeasurableSpace Ω := ℱ t
+  have k := ((generator_meas (γ := γ) d).comp z).stronglyMeasurable.integral_prod_left'
+    (μ := volume.restrict (Ioc (0:ℝ) t))
+  convert k using 1
+  funext q
+  apply integral_congr_ae
+  filter_upwards [ae_restrict_mem measurableSet_Ioc] with u hu
+  have l : u.toNNReal ≤ t := by exact_mod_cast Real.toNNReal_le_iff_le_coe.mpr hu.2
+  change generator γ n φ (X u.toNNReal q) = generator γ n φ (Y u q)
+  simp only [Y,min_eq_left l]
+
+theorem adapted_observable {Ω : Type*} [MeasurableSpace Ω] {X : ℝ≥0 → Ω → Config n}
+    (m : ∀ t, StronglyMeasurable (X t)) (c : ∀ q, Continuous (fun t => X t q))
+    (d : ContDiff ℝ 2 φ) :
+    StronglyAdapted (Filtration.natural X m) (observableMartingale γ X φ) :=
+  fun t => (d.continuous.comp_stronglyMeasurable
+    (Filtration.stronglyAdapted_natural m t)).sub (stopped_meas m c t d)
+
+theorem PathSolution.martingale_of_modification (a : PathSolution γ T M P Q F)
+    (b : 0 < M) (h : ∀ᵐ x, P x ≤ M) (lo : -3 ≤ γ) (hi : γ ≤ 1)
+    {X : ℝ≥0 → Trajectory n → Config n} (m : ∀ t, StronglyMeasurable (X t))
+    (c : ∀ q, Continuous (fun t => X t q))
+    (e : ∀ᵐ q ∂(Q : Measure (Trajectory n)), ∀ t, X t q = velocity t q)
+    (d : ContDiff ℝ 2 φ) (j : HasCompactSupport φ) :
+    Martingale (observableMartingale γ X φ) (Filtration.natural X m)
+      (Q : Measure (Trajectory n)) := by
+  let μ := (Q : Measure (Trajectory n))
+  let L := observableMartingale γ X φ
+  have int (t : ℝ≥0) : Integrable (L t) μ := by
+    obtain ⟨C,k⟩ := j.exists_bound_of_continuous d.continuous
+    have i : Integrable (φ ∘ X t) μ := (integrable_const C).mono'
+      (d.continuous.comp_stronglyMeasurable (m t)).aestronglyMeasurable
+      (ae_of_all _ fun q => k (X t q))
+    refine i.sub (show Integrable (potential γ X φ t) μ from ?_)
+    refine (a.generator_integrable b h lo hi le_rfl t d j).integral_prod_right.congr ?_
+    filter_upwards [e] with q eq
+    simp [potential,eq,V]
+  have ad : StronglyAdapted (Filtration.natural X m) L := adapted_observable m c d
+  refine ⟨ad,fun s t l => EventuallyEq.symm (ae_eq_condExp_of_forall_setIntegral_eq
+    ((Filtration.natural X m).le s) (int t) (fun _ _ _ => (int s).integrableOn)
+    ?_ (ad s).aestronglyMeasurable)⟩
+  have r : ∀ A, MeasurableSet[Filtration.natural X m s] A →
+      (∫ q in A, (L t - L s) q ∂μ) = 0 := by
+    refine natural_history m s ((int t).sub (int s)) ?_
+    intro k u w cw
+    let v (i : Fin k) : ℝ := (u i).val
+    have g (i) : v i ∈ Icc (0:ℝ) s := ⟨(u i).val.coe_nonneg,(u i).property⟩
+    refine Eq.trans ?_ (a.compensated_identity b h lo hi s.coe_nonneg
+      (show (s:ℝ) ≤ t from l) k v g w cw φ d j)
+    apply integral_congr_ae
+    filter_upwards [e,(a.generator_integrable b h lo hi le_rfl t d j).prod_left_ae]
+      with q eq iq
+    let f := fun r : ℝ => generator γ n φ (V r q)
+    have p : IntegrableOn f (Ioc (0:ℝ) t) := iq
+    have o : (s:ℝ) ≤ t := l
+    have dj : Disjoint (Ioc (0:ℝ) s) (Ioc (s:ℝ) t) :=
+      disjoint_left.mpr fun _ hx hy => hy.1.not_ge hx.2
+    have sum := setIntegral_union dj measurableSet_Ioc
+      (p.mono_set (Ioc_subset_Ioc_right o)) (p.mono_set (Ioc_subset_Ioc_left s.coe_nonneg))
+    rw [Ioc_union_Ioc_eq_Ioc s.coe_nonneg o] at sum
+    unfold f V at sum
+    simp only [L,Pi.sub_apply,observableMartingale,potential,eq,V,v,Real.toNNReal_coe,sum]
+    ring
+  intro A hA _
+  have u := r A hA
+  rw [integral_sub' (int t).integrableOn (int s).integrableOn] at u
+  exact (sub_eq_zero.mp u).symm
+
+/-- A solution of the martingale problem in the natural filtration, for
+the full potential range. There is one process and one probability law
+for all compact C² observables. -/
+theorem exists_martingale_process (lo : -3 ≤ γ) (hi : γ ≤ 1) (p : 0 < T)
+    (b : 0 < M) (h : ∀ᵐ x, P x ≤ M) (n : ℕ) :
+    ∃ (Q : ProbabilityMeasure (Trajectory n)) (F : ℝ → PDF (Config n))
+      (X : ℝ≥0 → Trajectory n → Config n) (m : ∀ t, StronglyMeasurable (X t)),
+      PathSolution γ T M P Q F ∧
+      ProbabilityTheory.HasLaw (X 0) (law n P.prob) (Q : Measure (Trajectory n)) ∧
+      (∀ t : ℝ≥0, ProbabilityTheory.HasLaw (X t) (F t).prob (Q : Measure (Trajectory n))) ∧
+      (∀ q, Continuous (fun t => X t q) ∧ ∀ t, totals (X t q) = totals (X 0 q)) ∧
+      ∀ f : Config n → ℝ, ContDiff ℝ 2 f → HasCompactSupport f →
+        Martingale (observableMartingale γ X f) (Filtration.natural X m)
+          (Q : Measure (Trajectory n)) := by
+  obtain ⟨Q,F,a,y,l,r,_⟩ := exists_continuous_process lo hi p b h n
+  let μ := (Q : Measure (Trajectory n))
+  let good (q : Trajectory n) := Continuous (fun t => V t q) ∧
+    ∀ t ∈ Ici (0:ℝ), totals (V t q) = totals (V 0 q)
+  let A := (toMeasurable μ {q | ¬good q})ᶜ
+  have ma : MeasurableSet A := (measurableSet_toMeasurable _ _).compl
+  have pa : ∀ᵐ q ∂μ, q ∈ A := by
+    rw [ae_iff]
+    change μ Aᶜ = 0
+    rw [show Aᶜ = toMeasurable μ {q | ¬good q} from compl_compl _,measure_toMeasurable]
+    exact ae_iff.mp r
+  let X (t : ℝ≥0) := A.indicator (velocity t)
+  have m (t) : StronglyMeasurable (X t) := ((velocity_meas t).indicator ma).stronglyMeasurable
+  have e : ∀ᵐ q ∂μ, ∀ t, X t q = velocity t q :=
+    pa.mono fun _ hq _ => indicator_of_mem hq _
+  have u (t : ℝ≥0) : X t =ᵐ[μ] V t := by
+    filter_upwards [e] with q eq
+    simp only [eq,V,Real.toNNReal_coe]
+  have c (q) : Continuous (fun t => X t q) ∧ ∀ t, totals (X t q) = totals (X 0 q) := by
+    by_cases hq : q ∈ A
+    · have g : good q := by
+        by_contra z
+        exact hq (subset_toMeasurable μ {q | ¬good q} z)
+      have eq (t : ℝ≥0) : X t q = V t q := by
+        simp only [X,indicator_of_mem hq,V,Real.toNNReal_coe]
+      simp_rw [eq]
+      exact ⟨g.1.comp NNReal.continuous_coe,fun t => g.2 _ t.coe_nonneg⟩
+    · simp [X,indicator_of_notMem hq]
+      exact continuous_const
+  exact ⟨Q,F,X,m,a,y.congr (u 0),fun t => (l t t.coe_nonneg).congr (u t),c,
+    fun _ d k => a.martingale_of_modification b h lo hi m (fun q => (c q).1) e d k⟩
+
+end KacLandau.SDE.Approx
+end
+end
+
+-- KacLandau.EntropyBalanceChain
+section
+/-!
+# Appendix A. Chain rule for the regularized entropy equation
+
+The angular part is differentiated on the collision orbits. Taking the
+second derivative on straight lines gives the artificial heat contribution.
+-/
+
+noncomputable section
+open Set Filter MeasureTheory Finset Real
+open scoped Topology
+namespace KacLandau.Barrier.Entropy
+
+variable {n : ℕ} {γ ε : ℝ} {χ : ℝ → ℝ} {f : Config n → ℝ}
+
+def density (f : Config n → ℝ) (x : Config n) := f x * log (f x)
+
+def thermal (f : Config n → ℝ) (x : Config n) :=
+  (∑ i : Fin n, ∑ a : Axis, (fderiv ℝ f x (Pi.single i (basis a)))^2) / f x
+
+def loss (γ ε : ℝ) (χ : ℝ → ℝ) (f : Config n → ℝ) (x : Config n) :=
+  (∑ l : Label n, square l (rate γ ε χ l) f x) + ε * thermal f x
+
+theorem square_nn (c : Cut χ) (γ ε : ℝ) (l : Label n) {x : Config n} (hx : 0 ≤ f x) :
+    0 ≤ square l (rate γ ε χ l) f x :=
+  div_nonneg (mul_nonneg (div_nonneg
+    (mul_nonneg (c.unit _).1 (Real.rpow_nonneg (norm_nonneg _) _)) (Nat.cast_nonneg _))
+    (sq_nonneg _)) hx
+
+theorem thermal_nn {x : Config n} (hx : 0 ≤ f x) : 0 ≤ thermal f x :=
+  div_nonneg (sum_nonneg fun _ _ => sum_nonneg fun _ _ => sq_nonneg _) hx
+
+theorem loss_nn (c : Cut χ) (γ : ℝ) (he : 0 < ε) {x : Config n} (hx : 0 ≤ f x) :
+    0 ≤ loss γ ε χ f x :=
+  add_nonneg (sum_nonneg fun l _ => square_nn c γ ε l hx) (mul_nonneg he.le (thermal_nn hx))
+
+theorem entropy_deriv {g : ℝ → ℝ} {t p : ℝ} (d : HasDerivAt g p t) (h : 0 < g t) :
+    HasDerivAt (fun s => g s * log (g s)) ((1 + log (g t)) * p) t := by
+  rw [show (1 + log (g t)) * p = p * log (g t) + g t * (p / g t) by field_simp; ring]
+  exact d.mul (d.log h.ne')
+
+theorem entropy_second {g p : ℝ → ℝ} {q : ℝ} (d : ∀ t, HasDerivAt g (p t) t)
+    (e : HasDerivAt p q 0) (h : ∀ t, 0 < g t) :
+    deriv (deriv (fun s => g s * log (g s))) 0 =
+      (1 + log (g 0)) * q + (p 0)^2 / g 0 := by
+  rw [show deriv (fun s => g s * log (g s)) =
+    (fun s => (1 + log (g s)) * p s) from funext fun s => (entropy_deriv (d s) (h s)).deriv]
+  refine ((((d 0).log (h 0).ne').const_add 1).mul e).deriv.trans ?_
+  ring
+
+theorem density_smooth (d : ContDiff ℝ 2 f) (h : ∀ x, 0 < f x) :
+    ContDiff ℝ 2 (density f) :=
+  d.mul (d.log (fun x => (h x).ne'))
+
+theorem angular_density (d : ContDiff ℝ 2 f) (h : ∀ x, 0 < f x)
+    (l : Label n) (x : Config n) :
+    angular l (density f) x =
+      (1 + log (f x)) * angular l f x + (tangent l f x)^2 / f x := by
+  have a := chain_twice l f x d
+  rw [angular_eq l f x d]
+  simpa only [angular,density,orbit,hit,collide_zero] using!
+    entropy_second a.first (a.second 0) (fun s => h _)
+
+theorem line_second (d : ContDiff ℝ 2 f) (x u : Config n) :
+    deriv (deriv (fun s : ℝ => f (x + s • u))) 0 = fderiv ℝ (fderiv ℝ f) x u u ∧
+    deriv (fun s : ℝ => f (x + s • u)) 0 = fderiv ℝ f x u ∧
+    ∀ s : ℝ, DifferentiableAt ℝ (fun t : ℝ => f (x + t • u)) s := by
+  let p (s : ℝ) := fderiv ℝ f (x + s • u) u
+  have k (s : ℝ) : HasDerivAt (fun t : ℝ => x + t • u) u s := by
+    simpa using ((hasDerivAt_id' s).smul_const u).const_add x
+  have g (s : ℝ) : HasDerivAt (fun t : ℝ => f (x + t • u)) (p s) s :=
+    (d.differentiable (by decide) _).hasFDerivAt.comp_hasDerivAt s (k s)
+  have a := d.fderiv_right (m := 1) (by norm_num)
+  have z := ((a.differentiable (by decide) _).hasFDerivAt.comp_hasDerivAt 0 (k 0)).clm_apply
+    (hasDerivAt_const (0 : ℝ) u)
+  rw [show deriv (fun s : ℝ => f (x + s • u)) = p from funext fun s => (g s).deriv]
+  exact ⟨by simpa [p,Function.comp_def] using z.deriv, by simp [p],
+    fun s => (g s).differentiableAt⟩
+
+theorem line_density (d : ContDiff ℝ 2 f) (h : ∀ x, 0 < f x) (x u : Config n) :
+    fderiv ℝ (fderiv ℝ (density f)) x u u =
+      (1 + log (f x)) * fderiv ℝ (fderiv ℝ f) x u u + (fderiv ℝ f x u)^2 / f x := by
+  obtain ⟨a,b,c⟩ := line_second d x u
+  have v : ContDiff ℝ 2 (fun t : ℝ => f (x + t • u)) := d.comp (by fun_prop)
+  have w : ContDiff ℝ (1 + 1) (fun t : ℝ => f (x + t • u)) := v.of_le (by norm_num)
+  have e := (ContDiff.deriv' (n := 1) w).differentiable (by decide) 0
+  rw [← (line_second (density_smooth d h) x u).1]
+  simpa only [a,b,zero_smul,add_zero,density] using
+    entropy_second (fun s => (c s).hasDerivAt) e.hasDerivAt (fun s => h _)
+
+theorem regularized_density (γ ε : ℝ) (χ : ℝ → ℝ) (d : ContDiff ℝ 2 f)
+    (h : ∀ x, 0 < f x) (x : Config n) :
+    regularized γ ε χ n (density f) x =
+      (1 + log (f x)) * regularized γ ε χ n f x + loss γ ε χ f x := by
+  have e : laplacian (density f) x = (1 + log (f x)) * laplacian f x + thermal f x := by
+    simp only [laplacian,thermal,line_density d h,sum_add_distrib,mul_sum,sum_div]
+  rw [regularized_angular _ _ _ (density_smooth d h),regularized_angular _ _ _ d,
+    e,loss,mul_add (1 + _),add_add_add_comm ((1 + _) * _),mul_sum,← sum_add_distrib]
+  congr 1
+  · exact sum_congr rfl fun l _ => by rw [angular_density d h,square,rate]; ring
+  ring
+
+end KacLandau.Barrier.Entropy
+end
+end
+
+-- KacLandau.EntropyBalanceMeasure
+section
+/-!
+# Measurability and integration on compact cylinders
+
+State the regularity of the classical positive probability laws explicitly.
+For measurability of spatial derivatives it suffices to have joint continuity
+of the densities, by extending time with constant values at both endpoints.
+-/
+
+noncomputable section
+open Set Filter MeasureTheory Real
+open scoped Topology
+namespace KacLandau.Barrier.Entropy
+
+structure Flow {n : ℕ} (γ ε : ℝ) (χ : ℝ → ℝ) (T : ℝ) (F : ℝ → PDF (Config n)) : Prop where
+  cut : Cut χ
+  heat_pos : 0 < ε
+  pde : ClassicalSolution γ ε χ T (fun s => (F s).val)
+  rhs : ContinuousOn (fun z : ℝ × Config n =>
+    regularized γ ε χ n (F z.1).val z.2) (Icc 0 T ×ˢ univ)
+  pos : ∀ s ∈ Icc 0 T, ∀ x, 0 < F s x
+  moment : Integrable energy (F 0).prob
+
+variable {n : ℕ} {γ ε T t : ℝ} {χ : ℝ → ℝ} {F : ℝ → PDF (Config n)}
+
+def cylinder (n : ℕ) (t : ℝ) : Measure (ℝ × Config n) :=
+  (volume.restrict (Ioc 0 t)).prod volume
+
+theorem cylinder_eq (n : ℕ) (t : ℝ) :
+    cylinder n t = (volume.prod volume).restrict (Ioc 0 t ×ˢ univ) := by
+  rw [← Measure.prod_restrict,Measure.restrict_univ,cylinder]
+
+theorem cylinder_mem (ht : t ∈ Icc 0 T) :
+    ∀ᵐ z ∂cylinder n t, z.1 ∈ Icc 0 T := by
+  rw [cylinder_eq]
+  filter_upwards [ae_restrict_mem (measurableSet_Ioc.prod MeasurableSet.univ)] with z hz
+  exact ⟨hz.1.1.le,hz.1.2.trans ht.2⟩
+
+theorem on_cylinder {u : ℝ × Config n → ℝ} (ht : t ∈ Icc 0 T)
+    (h : ContinuousOn u (Icc 0 T ×ˢ univ)) : AEStronglyMeasurable u (cylinder n t) := by
+  rw [cylinder_eq]
+  exact (h.mono (Set.prod_mono (Ioc_subset_Icc_self.trans (Icc_subset_Icc_right ht.2))
+    (Subset.refl _))).aestronglyMeasurable (measurableSet_Ioc.prod MeasurableSet.univ)
+
+theorem compact_int {u : ℝ × Config n → ℝ} {φ : Config n → ℝ} (ht : t ∈ Icc 0 T)
+    (h : ContinuousOn u (Icc 0 T ×ˢ univ)) (c : Continuous φ) (k : HasCompactSupport φ) :
+    Integrable (fun z => φ z.2 * u z) (cylinder n t) := by
+  let v (z : ℝ × Config n) := φ z.2 * u z
+  have hc : ContinuousOn v (Icc 0 T ×ˢ univ) :=
+    (c.comp continuous_snd).continuousOn.mul h
+  have i : IntegrableOn v (Ioc 0 t ×ˢ tsupport φ) (volume.prod volume) :=
+    (ContinuousOn.integrableOn_compact (isCompact_Icc.prod k.isCompact)
+      (hc.mono (Set.prod_mono (Subset.refl _) (subset_univ _)))).mono_set
+        (Set.prod_mono (Ioc_subset_Icc_self.trans (Icc_subset_Icc_right ht.2)) (Subset.refl _))
+  rw [cylinder_eq]
+  have j : IntegrableOn v (Ioc 0 t ×ˢ tsupport φ)
+      ((volume.prod volume).restrict (Ioc 0 t ×ˢ univ)) :=
+    i.mono_measure Measure.restrict_le_self
+  apply (j.integrable_indicator (measurableSet_Ioc.prod (isClosed_tsupport φ).measurableSet)).congr
+  filter_upwards [ae_restrict_mem (measurableSet_Ioc.prod MeasurableSet.univ)] with z hz
+  by_cases hx : z.2 ∈ tsupport φ
+  · exact indicator_of_mem (show z ∈ Ioc 0 t ×ˢ tsupport φ from ⟨hz.1,hx⟩) v
+  rw [indicator_of_notMem (fun e => hx e.2),image_eq_zero_of_notMem_tsupport hx,zero_mul]
+
+namespace Flow
+
+variable (a : Flow γ ε χ T F)
+include a
+
+theorem density_cont : ContinuousOn (fun z : ℝ × Config n => density (F z.1).val z.2)
+    (Icc 0 T ×ˢ univ) :=
+  a.pde.cont.mul (a.pde.cont.log (fun _ hz => (a.pos _ hz.1 _).ne'))
+
+theorem derivative_meas (ht : t ∈ Icc 0 T) (v : Config n → Config n) (c : Continuous v) :
+    AEStronglyMeasurable (fun z => fderiv ℝ (F z.1).val z.2 (v z.2)) (cylinder n t) := by
+  let g (s : ℝ) := (F (max 0 (min s T))).val
+  have e : Continuous (Function.uncurry g) :=
+    a.pde.cont.comp_continuous (f := fun z : ℝ × Config n => (max 0 (min z.1 T),z.2))
+      (by fun_prop) (fun z => ⟨⟨le_max_left _ _,max_le (ht.1.trans ht.2) (min_le_right _ _)⟩,
+        mem_univ _⟩)
+  have k : Continuous (fun p : (Config n →L[ℝ] ℝ) × Config n => p.1 p.2) :=
+    continuous_fst.clm_apply continuous_snd
+  have m := k.measurable.comp ((measurable_fderiv_with_param ℝ e).prodMk
+    ((c.comp continuous_snd).measurable))
+  apply m.aestronglyMeasurable.congr
+  filter_upwards [cylinder_mem ht] with z hz
+  simp only [Function.comp_def,g,min_eq_left hz.2,max_eq_right hz.1]
+
+theorem square_meas (ht : t ∈ Icc 0 T) (l : Label n) :
+    AEStronglyMeasurable (fun z => square l (rate γ ε χ l) (F z.1).val z.2) (cylinder n t) := by
+  have d := a.derivative_meas ht (firstV l) (firstV_cont l)
+  exact ((((rate_cont γ a.heat_pos a.cut.cont a.cut.near l).comp
+    continuous_snd).aestronglyMeasurable.mul (d.pow 2)).aemeasurable.div
+      (on_cylinder ht a.pde.cont).aemeasurable).aestronglyMeasurable
+
+theorem thermal_meas (ht : t ∈ Icc 0 T) :
+    AEStronglyMeasurable (fun z => thermal (F z.1).val z.2) (cylinder n t) := by
+  unfold thermal
+  refine (AEMeasurable.div ?_ (on_cylinder ht a.pde.cont).aemeasurable).aestronglyMeasurable
+  apply AEStronglyMeasurable.aemeasurable
+  exact Finset.aestronglyMeasurable_fun_sum _ fun i _ =>
+    Finset.aestronglyMeasurable_fun_sum _ fun b _ =>
+      (a.derivative_meas ht (fun _ => Pi.single i (basis b)) continuous_const).pow 2
+
+theorem loss_meas (ht : t ∈ Icc 0 T) :
+    AEStronglyMeasurable (fun z => loss γ ε χ (F z.1).val z.2) (cylinder n t) :=
+  (Finset.aestronglyMeasurable_fun_sum _ fun l _ => a.square_meas ht l).add
+    (aestronglyMeasurable_const.mul (a.thermal_meas ht))
+
+end Flow
+end KacLandau.Barrier.Entropy
+end
+end
+
+-- KacLandau.EntropyBalanceLocal
+section
+/-!
+# The localized entropy identity
+
+Only the entropy density and its time derivative are integrated directly
+on compact cylinders. For the dissipation we first use spatial symmetry
+on each time slice and then positivity and Tonelli's theorem. This avoids
+a time-uniform bound on spatial derivatives.
+-/
+
+noncomputable section
+open Set Filter MeasureTheory Real
+open scoped Topology
+namespace KacLandau.Barrier.Entropy
+
+variable {n : ℕ} {γ ε T t : ℝ} {χ : ℝ → ℝ} {F : ℝ → PDF (Config n)}
+
+def entropyRate (γ ε : ℝ) (χ : ℝ → ℝ) (f : Config n → ℝ) (x : Config n) :=
+  (1 + log (f x)) * regularized γ ε χ n f x
+
+theorem loss_cont {f : Config n → ℝ} (d : ContDiff ℝ 2 f) (p : ∀ x, 0 < f x)
+    (γ : ℝ) (he : 0 < ε) (c : Cut χ) : Continuous (loss γ ε χ f) := by
+  have w := d.continuous_fderiv (by decide)
+  refine Continuous.add (continuous_finsetSum _ fun l _ => ?_) (Continuous.const_mul ?_ _)
+  · exact (((rate_cont γ he c.cont c.near l).mul
+      ((w.clm_apply (firstV_cont l)).pow 2)).div d.continuous (fun x => (p x).ne'))
+  exact (continuous_finsetSum _ fun i _ => continuous_finsetSum _ fun b _ =>
+    (w.clm_apply (continuous_const (y := Pi.single i (basis b)))).pow 2).div
+    d.continuous (fun x => (p x).ne')
+
+theorem cutoff_generator (γ ε : ℝ) (χ : ℝ → ℝ) (m : ℕ) :
+    regularized γ ε χ n (cutoff m) = fun x => ε * laplacian (cutoff m) x := by
+  funext x
+  rw [regularized_cutoff]
+  exact congrArg (ε * ·) (laplacian_rescale (shellCut_smooth 0) _ _).symm
+
+theorem slice {u : ℝ × Config n → ℝ} (h : ContinuousOn u (Icc 0 T ×ˢ univ))
+    (ht : t ∈ Icc 0 T) : Continuous (fun x => u (t,x)) :=
+  h.comp_continuous (f := fun x => (t,x)) (by fun_prop) (fun x => ⟨ht,mem_univ _⟩)
+
+namespace Flow
+
+variable (a : Flow γ ε χ T F)
+include a
+
+theorem rate_continuous : ContinuousOn (fun z : ℝ × Config n =>
+    entropyRate γ ε χ (F z.1).val z.2) (Icc 0 T ×ˢ univ) :=
+  ((a.pde.cont.log (fun _ hz => (a.pos _ hz.1 _).ne')).const_add 1).mul a.rhs
+
+theorem spatial (ht : t ∈ Ioc 0 T) (m : ℕ) :
+    Integrable (fun x => cutoff m x * loss γ ε χ (F t).val x) ∧
+    (∫ x, cutoff m x * loss γ ε χ (F t).val x) =
+      (∫ x, regularized γ ε χ n (cutoff m) x * density (F t).val x) -
+      ∫ x, cutoff m x * entropyRate γ ε χ (F t).val x := by
+  have ht' := Ioc_subset_Icc_self ht
+  have d := a.pde.smooth t ht
+  have p := a.pos t ht'
+  have i := ((cutoff_smooth m).continuous.mul
+    (loss_cont d p γ a.heat_pos a.cut)).integrable_of_hasCompactSupport
+      (cutoff_compact m).mul_right (μ := volume)
+  have j := ((cutoff_smooth m).continuous.mul (slice a.rate_continuous ht')).integrable_of_hasCompactSupport
+    (cutoff_compact m).mul_right (μ := volume)
+  refine ⟨i,eq_sub_iff_add_eq.mpr ?_⟩
+  rw [← regularized_symmetry (rate_cont γ a.heat_pos a.cut.cont a.cut.near)
+    (cutoff_smooth m) (density_smooth d p) (cutoff_compact m),add_comm]
+  refine (integral_add j i).symm.trans ?_
+  exact integral_congr_ae (ae_of_all _ fun x => by
+    simp only [Pi.mul_apply,regularized_density γ ε χ d p,mul_add,entropyRate])
+
+theorem time_rate (ht : t ∈ Icc 0 T) (m : ℕ) :
+    Integrable (fun z => cutoff m z.2 * entropyRate γ ε χ (F z.1).val z.2) (cylinder n t) ∧
+    (∫ s in Ioc 0 t, ∫ x, cutoff m x * entropyRate γ ε χ (F s).val x) =
+      (∫ x, cutoff m x * density (F t).val x) - ∫ x, cutoff m x * density (F 0).val x := by
+  let D (s : ℝ) (x : Config n) := cutoff m x * entropyRate γ ε χ (F s).val x
+  have i : Integrable (Function.uncurry D) ((volume.restrict (Ioc 0 t)).prod volume) :=
+    compact_int ht a.rate_continuous (cutoff_smooth m).continuous (cutoff_compact m)
+  have k (s) (hs : s ∈ Icc 0 T) : Integrable (fun x => cutoff m x * density (F s).val x) :=
+    ((cutoff_smooth m).continuous.mul (slice a.density_cont hs)).integrable_of_hasCompactSupport
+      (cutoff_compact m).mul_right
+  refine ⟨i,?_⟩
+  rw [integral_integral_swap i,← integral_sub (k t ht) (k 0 (left_mem_Icc.mpr (ht.1.trans ht.2)))]
+  refine integral_congr_ae (ae_of_all _ fun x => ?_)
+  have w : MapsTo (fun s : ℝ => (s,x)) (Icc 0 t) (Icc 0 T ×ˢ univ) :=
+    fun _ hs => ⟨Icc_subset_Icc_right ht.2 hs,mem_univ _⟩
+  have d : ContinuousOn (fun s => D s x) (Icc 0 t) :=
+    (a.rate_continuous.comp' (by fun_prop) w).const_mul _
+  have v : ContinuousOn (fun s => cutoff m x * density (F s).val x) (Icc 0 t) :=
+    (a.density_cont.comp' (by fun_prop) w).const_mul _
+  dsimp only
+  rw [← intervalIntegral.integral_of_le ht.1]
+  refine intervalIntegral.integral_eq_sub_of_hasDerivAt_of_le ht.1 v
+    (fun s hs => ?_) (d.intervalIntegrable_of_Icc ht.1)
+  exact (entropy_deriv (a.pde.equation s ⟨hs.1,hs.2.le.trans ht.2⟩ x)
+    (a.pos s ⟨hs.1.le,hs.2.le.trans ht.2⟩ x)).const_mul _
+
+theorem localized (ht : t ∈ Icc 0 T) (m : ℕ) :
+    Integrable (fun z => cutoff m z.2 * loss γ ε χ (F z.1).val z.2) (cylinder n t) ∧
+    (∫ z, cutoff m z.2 * loss γ ε χ (F z.1).val z.2 ∂cylinder n t) =
+      (∫ s in Ioc 0 t, ∫ x, regularized γ ε χ n (cutoff m) x * density (F s).val x) -
+      ((∫ x, cutoff m x * density (F t).val x) - ∫ x, cutoff m x * density (F 0).val x) := by
+  obtain ⟨i,q⟩ := a.time_rate ht m
+  have j : Integrable (fun z => regularized γ ε χ n (cutoff m) z.2 * density (F z.1).val z.2)
+      (cylinder n t) := by
+    rw [cutoff_generator]
+    exact compact_int ht a.density_cont ((laplacian_cont (cutoff_smooth m)).const_mul ε)
+      (laplacian_compact (cutoff_compact m)).mul_left
+  unfold cylinder at i j ⊢
+  let L (z : ℝ × Config n) := cutoff m z.2 * loss γ ε χ (F z.1).val z.2
+  have mL : AEStronglyMeasurable L ((volume.restrict (Ioc 0 t)).prod volume) :=
+    ((cutoff_smooth m).continuous.comp continuous_snd).aestronglyMeasurable.mul (a.loss_meas ht)
+  have k : Integrable L ((volume.restrict (Ioc 0 t)).prod volume) := by
+    refine (integrable_prod_iff mL).mpr ⟨?_,?_⟩
+    · filter_upwards [ae_restrict_mem measurableSet_Ioc] with s hs
+      exact (a.spatial ⟨hs.1,hs.2.trans ht.2⟩ m).1
+    apply (j.integral_prod_left.sub i.integral_prod_left).congr
+    filter_upwards [ae_restrict_mem measurableSet_Ioc] with s hs
+    refine (a.spatial ⟨hs.1,hs.2.trans ht.2⟩ m).2.symm.trans ?_
+    exact integral_congr_ae (ae_of_all _ fun x =>
+      (Real.norm_of_nonneg (mul_nonneg (show 0 ≤ cutoff m x from shellCut_nn _ _)
+        (loss_nn a.cut γ a.heat_pos ((F s).nonneg x)))).symm)
+  refine ⟨k,?_⟩
+  rw [integral_prod _ k,← q,← integral_sub j.integral_prod_left i.integral_prod_left]
+  refine integral_congr_ae ?_
+  filter_upwards [ae_restrict_mem measurableSet_Ioc] with s hs
+  exact (a.spatial ⟨hs.1,hs.2.trans ht.2⟩ m).2
+
+end Flow
+end KacLandau.Barrier.Entropy
+end
+end
+
+-- KacLandau.EntropyBalanceLimit
+section
+/-!
+# Removal of the compact entropy tests
+
+The absolute entropy is bounded using the Gaussian reference density and
+the exact energy law. The angular part of each test vanishes and the heat
+remainder tends to zero. Fatou then supplies integrability of the full
+dissipation, enabling dominated convergence for the equality.
+-/
+
+noncomputable section
+open Set Filter MeasureTheory Real
+open scoped Topology
+namespace KacLandau.Barrier.Entropy
+
+variable {n : ℕ} {γ ε T t : ℝ} {χ : ℝ → ℝ} {F : ℝ → PDF (Config n)}
+
+theorem density_bound (Q : PDF (Config n)) {M : ℝ} (hm : 1 ≤ M) (b : ∀ x, Q x ≤ M)
+    (j : Integrable (fun x => energy x * Q x)) :
+    Integrable (density Q.val) ∧
+    (∫ x, ‖density Q.val x‖) ≤ log M + (∫ x, energy x * Q x) + ∫ x : Config n, exp (-energy x) := by
+  have v := ((Q.int.mul_const (log M)).add j).add (energy_gaussian n)
+  have p (x : Config n) : ‖density Q.val x‖ ≤
+      Q x * log M + energy x * Q x + exp (-energy x) := by
+    have z := Q.nonneg x
+    have e := energy_nn x
+    have h := log_weight_le (Q x) (exp (-energy x)) z (exp_pos _)
+    rw [log_exp] at h
+    rw [Real.norm_eq_abs,density,abs_le]
+    refine ⟨by linarith [mul_nonneg z (log_nonneg hm)],?_⟩
+    rcases z.eq_or_lt with l|l
+    · simp [← l,(exp_pos _).le]
+    linarith [mul_nonneg e z,exp_pos (-energy x),mul_le_mul_of_nonneg_left (log_le_log l (b x)) z]
+  have i : Integrable (density Q.val) :=
+    v.mono' (Q.meas.mul Q.meas.log).aestronglyMeasurable (ae_of_all _ p)
+  refine ⟨i,(integral_mono i.norm v p).trans_eq ?_⟩
+  rw [integral_add' ((Q.int.mul_const (log M)).add j) (energy_gaussian n),
+    integral_add' (Q.int.mul_const (log M)) j,integral_mul_const,Q.mass,one_mul]
+
+theorem cutoff_limit (x : Config n) (u : ℝ) :
+    Tendsto (fun m => cutoff m x * u) atTop (𝓝 u) := by
+  have q := (shellCut_smooth 0 (n := n)).continuous.continuousAt.tendsto.comp
+    (radius_lim.smul_const x)
+  have z : shellCut 0 (0 : Config n) = 1 :=
+    (shellBump 0).one_of_mem_closedBall (by simp [energy,KacLandau.total,kinetic,shellBump])
+  simpa only [cutoff,Function.comp_def,zero_smul,z,one_mul] using q.mul_const u
+
+namespace Flow
+variable (a : Flow γ ε χ T F)
+include a
+
+theorem uniform_density :
+    ∃ K : ℝ, ∀ s ∈ Icc 0 T, Integrable (density (F s).val) ∧
+      (∫ x, ‖density (F s).val x‖) ≤ K := by
+  obtain ⟨B,r⟩ := a.pde.bounded
+  have he := a.heat_pos
+  have j : Integrable (fun x => energy x * F 0 x) := by
+    simpa only [mul_comm (energy _)] using (F 0).expect_int.mp a.moment
+  refine ⟨log (max 1 B) + ((∫ x, energy x * F 0 x) + 6 * n * ε * T) +
+      ∫ x : Config n, exp (-energy x),fun s hs => ?_⟩
+  obtain ⟨i,z⟩ := a.pde.energy_identity
+    (a.pde.weak (rate_cont γ a.heat_pos a.cut.cont a.cut.near) a.rhs)
+    (fun s _ x => (F s).nonneg x) (F 0).int j hs
+  obtain ⟨k,q⟩ := density_bound (F s) (le_max_left 1 B)
+    (fun x => ((le_abs_self _).trans (r s hs x)).trans (le_max_right _ _)) i
+  refine ⟨k,q.trans ?_⟩
+  rw [z,(F 0).mass,mul_one]
+  gcongr
+  exact hs.2
+
+theorem boundary_limit (ht : t ∈ Icc 0 T) :
+    Tendsto (fun m => ∫ s in Ioc 0 t, ∫ x,
+      regularized γ ε χ n (cutoff m) x * density (F s).val x) atTop (𝓝 0) := by
+  obtain ⟨K,b⟩ := a.uniform_density
+  obtain ⟨C,c⟩ := (laplacian_compact (shellCut_support (n := n) 0)).exists_bound_of_continuous
+    (laplacian_cont (shellCut_smooth 0))
+  have u : 0 ≤ C := (norm_nonneg _).trans (c 0)
+  let B (m : ℕ) := ‖ε‖ * (radius m ^ 2 * C)
+  have r : Tendsto (fun m => B m * K * volume.real (Ioc 0 t)) atTop (𝓝 0) := by
+    simpa [B] using ((((radius_lim.pow 2).mul_const C).const_mul ‖ε‖).mul_const K).mul_const
+      (volume.real (Ioc 0 t))
+  refine squeeze_zero_norm (fun m => ?_) r
+  apply norm_setIntegral_le_of_norm_le_const measure_Ioc_lt_top
+  intro s hs
+  obtain ⟨i,l⟩ := b s ⟨hs.1.le,hs.2.trans ht.2⟩
+  refine le_trans ?_ (mul_le_mul_of_nonneg_left l (show 0 ≤ B m by unfold B; positivity))
+  rw [← integral_const_mul]
+  apply norm_integral_le_of_norm_le (i.norm.const_mul _)
+  refine ae_of_all _ fun x => ?_
+  rw [norm_mul,regularized_cutoff,norm_mul,norm_mul,Real.norm_of_nonneg (sq_nonneg _)]
+  exact mul_le_mul_of_nonneg_right (mul_le_mul_of_nonneg_left
+    (mul_le_mul_of_nonneg_left (c _) (sq_nonneg _)) (norm_nonneg _)) (norm_nonneg _)
+
+theorem integrated (ht : t ∈ Icc 0 T) :
+    Integrable (fun z => loss γ ε χ (F z.1).val z.2) (cylinder n t) ∧
+    (∫ z, loss γ ε χ (F z.1).val z.2 ∂cylinder n t) = (F 0).entropy - (F t).entropy := by
+  obtain ⟨_,b⟩ := a.uniform_density
+  let L (z : ℝ × Config n) := loss γ ε χ (F z.1).val z.2
+  let D (m : ℕ) (z : ℝ × Config n) := cutoff m z.2 * L z
+  have k : Tendsto (fun m => ∫ z, D m z ∂cylinder n t) atTop
+      (𝓝 ((F 0).entropy - (F t).entropy)) := by
+    have v := (a.boundary_limit ht).sub ((mass_cutoff (b t ht).1).sub
+      (mass_cutoff (b 0 (left_mem_Icc.mpr (ht.1.trans ht.2))).1))
+    rw [zero_sub,neg_sub] at v
+    exact v.congr (fun m => (a.localized ht m).2.symm)
+  obtain ⟨C,c⟩ := k.bddAbove_range
+  have p : ∀ᵐ z ∂cylinder n t, Tendsto (fun m => D m z) atTop (𝓝 (L z)) :=
+    ae_of_all _ fun z => cutoff_limit _ _
+  have j (m) : Integrable (D m) (cylinder n t) := (a.localized ht m).1
+  have i : Integrable L (cylinder n t) :=
+    (integral_limit_bound p j (fun m => ae_of_all _ fun z => mul_nonneg
+      (show 0 ≤ cutoff m z.2 from shellCut_nn _ _)
+      (loss_nn a.cut γ a.heat_pos ((F z.1).nonneg z.2))) (C := C)
+      (fun m => c (mem_range_self m))).1
+  refine ⟨i,tendsto_nhds_unique (tendsto_integral_of_dominated_convergence _
+    (fun m => (j m).1) i.norm (fun m => ae_of_all _ fun z => ?_) p) k⟩
+  change ‖cutoff m z.2 * L z‖ ≤ ‖L z‖; rw [norm_mul,Real.norm_of_nonneg (show 0 ≤ cutoff m z.2 from shellCut_nn _ _)]
+  exact mul_le_of_le_one_left (norm_nonneg _) (shellCut_le _ _)
+
+end Flow
+end KacLandau.Barrier.Entropy
+end
+end
+
+-- KacLandau.EntropyBalance
+section
+/-!
+# Appendix A. Entropy balance for positive classical solutions
+
+Both Fisher integrals are finite in space and time as consequences of the
+equation, finite initial energy and positivity. No integrability of spatial
+derivatives at infinity is assumed.
+-/
+
+noncomputable section
+open Set Filter MeasureTheory Finset
+open scoped Topology
+namespace KacLandau.Barrier.Entropy
+
+variable {n : ℕ} {γ ε T t : ℝ} {χ : ℝ → ℝ} {F : ℝ → PDF (Config n)}
+
+namespace Flow
+
+variable (a : Flow γ ε χ T F)
+include a
+
+theorem angular_finite (ht : t ∈ Icc 0 T) (l : Label n) :
+    Integrable (fun z => square l (rate γ ε χ l) (F z.1).val z.2) (cylinder n t) := by
+  refine (a.integrated ht).1.mono_nonneg (a.square_meas ht l)
+    (ae_of_all _ fun z => square_nn a.cut γ ε l ((F z.1).nonneg _)) (ae_of_all _ fun z => ?_)
+  have p := (F z.1).nonneg z.2
+  exact (single_le_sum (fun k _ => square_nn a.cut γ ε k p) (mem_univ l)).trans
+    (le_add_of_nonneg_right (mul_nonneg a.heat_pos.le (thermal_nn p)))
+
+theorem thermal_finite (ht : t ∈ Icc 0 T) :
+    Integrable (fun z => thermal (F z.1).val z.2) (cylinder n t) := by
+  refine ((a.integrated ht).1.div_const ε).mono_nonneg (a.thermal_meas ht)
+    (ae_of_all _ fun z => thermal_nn ((F z.1).nonneg _)) (ae_of_all _ fun z => ?_)
+  rw [le_div_iff₀ a.heat_pos,mul_comm]
+  exact le_add_of_nonneg_left (sum_nonneg fun l _ => square_nn a.cut γ ε l ((F z.1).nonneg _))
+
+theorem regular_ae (ht : t ∈ Icc 0 T) :
+    ∀ᵐ s ∂volume.restrict (Ioc 0 t), Regular γ ε χ (F s) := by
+  have k : ∀ᵐ s ∂volume.restrict (Ioc 0 t), ∀ l,
+      Integrable (square l (rate γ ε χ l) (F s).val) := by
+    refine ae_all_iff.mpr fun l => ?_
+    have i := a.angular_finite ht l
+    unfold cylinder at i
+    exact i.prod_right_ae
+  filter_upwards [k,ae_restrict_mem measurableSet_Ioc] with s hs hst
+  exact ⟨(a.pde.smooth s ⟨hst.1,hst.2.trans ht.2⟩).of_le (by decide),
+    a.pos _ ⟨hst.1.le,hst.2.trans ht.2⟩,hs⟩
+
+theorem finite (ht : t ∈ Icc 0 T) :
+    IntegrableOn (fun s => production γ ε χ (F s)) (Ioc 0 t) := by
+  refine integrable_finsetSum _ fun l _ => ?_
+  have i := a.angular_finite ht l
+  unfold cylinder at i
+  exact i.integral_prod_left
+
+theorem heat_finite (ht : t ∈ Icc 0 T) : IntegrableOn (fun s => heat (F s)) (Ioc 0 t) := by
+  have j := a.thermal_finite ht
+  unfold cylinder at j
+  exact j.integral_prod_left
+
+theorem balance (ht : t ∈ Icc 0 T) :
+    (F 0).entropy = (F t).entropy + (∫ s in Ioc 0 t, production γ ε χ (F s)) +
+      ε * (∫ s in Ioc 0 t, heat (F s)) := by
+  let A (l : Label n) (z : ℝ × Config n) := square l (rate γ ε χ l) (F z.1).val z.2
+  let B (z : ℝ × Config n) := thermal (F z.1).val z.2
+  have i (l) : Integrable (A l) ((volume.restrict (Ioc 0 t)).prod volume) :=
+    a.angular_finite ht l
+  have j : Integrable B ((volume.restrict (Ioc 0 t)).prod volume) := a.thermal_finite ht
+  have e : (∫ z, (∑ l, A l z) + ε * B z ∂(volume.restrict (Ioc 0 t)).prod volume) =
+      (F 0).entropy - (F t).entropy := (a.integrated ht).2
+  rw [integral_add (integrable_finsetSum _ (fun l _ => i l)) (j.const_mul ε),
+    integral_finsetSum _ (fun l _ => i l),integral_const_mul,integral_prod _ j] at e
+  simp_rw [fun l => integral_prod (A l) (i l)] at e
+  rw [← integral_finsetSum _ (fun l _ => (i l).integral_prod_left)] at e
+  change (∫ s in Ioc 0 t, production γ ε χ (F s)) + ε * (∫ s in Ioc 0 t, heat (F s)) =
+    (F 0).entropy - (F t).entropy at e
+  linarith
+
+end Flow
+
+theorem balance_of_flows {P : ℕ → ℝ → PDF (Config n)}
+    (a : ∀ m, Flow γ (radius m) χ T (P m)) (ht : t ∈ Icc 0 T) :
+    Balance γ χ P t := fun m => ⟨(a m).heat_finite ht,(a m).balance ht⟩
+
+end KacLandau.Barrier.Entropy
+end
+end
+
+-- KacLandau.EntropyBalanceField
+section
+/-!
+# Smooth recovery fields for the angular entropy production
+
+A compact spatial cutoff and a smooth exclusion around the collision
+diagonal localize each angular logarithmic derivative. Both restrictions
+disappear in the limit, while the square completion remains nonnegative.
+-/
+
+noncomputable section
+open Set Filter MeasureTheory Finset
+open scoped Topology
+namespace KacLandau.Barrier.Entropy
+
+variable {n k : ℕ} {γ : ℝ} {χ : ℝ → ℝ} {g : PDF (Config n)}
+
+structure SmoothPositive (g : PDF (Config n)) : Prop where
+  smooth : ContDiff ℝ 2 g.val
+  pos : ∀ x, 0 < g x
+
+structure SmoothLaw (γ : ℝ) (g : PDF (Config n)) : Prop extends SmoothPositive g where
+  finite : ∀ l, Integrable (square l (fullRate γ l) g.val)
+
+def fisher (γ : ℝ) (g : PDF (Config n)) :=
+  ∑ l, ∫ x, square l (fullRate γ l) g.val x
+
+theorem full_nn (γ : ℝ) (l : Label n) (x : Config n) :
+    0 ≤ fullRate γ l x := div_nonneg (Real.rpow_nonneg (norm_nonneg _) _) (Nat.cast_nonneg _)
+
+theorem fisher_nn (γ : ℝ) (g : PDF (Config n)) : 0 ≤ fisher γ g :=
+  sum_nonneg fun _ _ => integral_nonneg fun x =>
+    div_nonneg (mul_nonneg (full_nn _ _ _) (sq_nonneg _)) (g.nonneg x)
+
+def avoid (k : ℕ) : ContDiffBump (0 : Velocity) :=
+  ⟨radius k,2*radius k,radius_pos k,by linarith [radius_pos k]⟩
+
+def mask (k : ℕ) (l : Label n) (x : Config n) :=
+  cutoff k x * (1 - avoid k (rel l x))
+
+theorem mask_unit (k : ℕ) (l : Label n) (x : Config n) :
+    mask k l x ∈ Icc (0:ℝ) 1 := by
+  have p : 0 ≤ cutoff k x := shellCut_nn _ _
+  refine ⟨mul_nonneg p (sub_nonneg.mpr (avoid k).le_one),?_⟩
+  exact (mul_le_of_le_one_right p (sub_le_self _ (avoid k).nonneg)).trans (shellCut_le _ _)
+
+theorem mask_lim (l : Label n) {x : Config n} (p : 0 < ‖rel l x‖) :
+    Tendsto (fun k => mask k l x) atTop (𝓝 1) := by
+  apply (cutoff_limit x 1).congr'
+  filter_upwards [radius_lim.eventually (gt_mem_nhds (half_pos p))] with m hm
+  have q : avoid m (rel l x) = 0 := by
+    apply (avoid m).zero_of_le_dist
+    rw [dist_zero_right]
+    change 2 * radius m ≤ _
+    linarith
+  rw [mask,q,sub_zero]
+
+theorem mask_smooth (k : ℕ) (l : Label n) : ContDiff ℝ 1 (mask k l) := by
+  have a : ContDiff ℝ 1 (rel l) := by unfold rel; fun_prop
+  exact ((cutoff_smooth k).of_le (by decide)).mul
+    (contDiff_const.sub ((avoid k).contDiff.comp a))
+
+theorem firstV_smooth (l : Label n) : ContDiff ℝ 1 (firstV l) := by
+  have a : ContDiff ℝ 1 (rel l) := by unfold rel; fun_prop
+  exact (kick _ _).contDiff.comp (((spinCLM l.2.2.1 l.2.2.2).contDiff.comp a).const_smul (1/2:ℝ))
+
+def recovery (a : SmoothPositive g) (k : ℕ) : Field n k where
+  val l x := mask k l x * (tangent l g.val x / g x)
+  smooth l := (mask_smooth k l).mul (((a.smooth.fderiv_right (m := 1) (by norm_num)).clm_apply
+    (firstV_smooth l)).div (a.smooth.of_le (by decide)) (fun x => (a.pos x).ne'))
+  compact _ := (cutoff_compact k).mul_right.mul_right
+  away l := by
+    have q : IsClosed {x | radius k ≤ ‖rel l x‖} :=
+      isClosed_le continuous_const (rel_cont l).norm
+    refine fun x hx => closure_minimal (s := Function.support
+      (fun y => mask k l y * (tangent l g.val y / g y))) ?_ q hx
+    intro y hy
+    change radius k ≤ ‖rel l y‖
+    by_contra! b
+    have z : avoid k (rel l y) = 1 :=
+      (avoid k).one_of_mem_closedBall (by rw [Metric.mem_closedBall,dist_zero_right]; exact b.le)
+    exact hy (by simp [mask,z])
+
+theorem SmoothLaw.truncated (a : SmoothLaw γ g) (c : Cut χ) (m : ℕ) :
+    Regular γ (radius m) χ g ∧ production γ (radius m) χ g ≤ fisher γ g := by
+  have k (l : Label n) (x : Config n) :
+      square l (rate γ (radius m) χ l) g.val x ≤ square l (fullRate γ l) g.val x := by
+    apply div_le_div_of_nonneg_right _ (g.nonneg x)
+    apply mul_le_mul_of_nonneg_right _ (sq_nonneg _)
+    exact div_le_div_of_nonneg_right (mul_le_of_le_one_left
+      (Real.rpow_nonneg (norm_nonneg _) _) (c.unit _).2) (Nat.cast_nonneg _)
+  have d := a.smooth.of_le (show (1 : WithTop ℕ∞) ≤ 2 by decide)
+  have i (l : Label n) : Integrable (square l (rate γ (radius m) χ l) g.val) :=
+    (a.finite l).mono_nonneg ((((rate_cont γ (radius_pos m) c.cont c.near l).mul
+      ((tangent_cont l d).pow 2)).div a.smooth.continuous
+      (fun x => (a.pos x).ne')).aestronglyMeasurable)
+      (ae_of_all _ fun x => square_nn c γ _ l (g.nonneg x)) (ae_of_all _ (k l))
+  exact ⟨⟨d,a.pos,i⟩,sum_le_sum fun l _ => integral_mono (i l) (a.finite l) (k l)⟩
+
+theorem Field.le_fisher (u : Field n k) (a : SmoothLaw γ g) (c : Cut χ) :
+    (∫ x, u.cost γ x ∂g.prob) ≤ fisher γ g := by
+  obtain ⟨m,hm⟩ := (radius_lim.eventually (gt_mem_nhds (half_pos (radius_pos k)))).exists
+  obtain ⟨r,q⟩ := a.truncated c m
+  exact (u.le c hm r).trans q
+
+end KacLandau.Barrier.Entropy
+end
+end
+
+-- KacLandau.EntropyBalanceDual
+section
+/-! # Sharpness of the variational entropy production for smooth densities -/
+
+noncomputable section
+open Set Filter MeasureTheory Finset
+open scoped Topology
+namespace KacLandau.Barrier.Entropy
+
+variable {n k : ℕ} {γ : ℝ} {χ : ℝ → ℝ} {g : PDF (Config n)}
+
+def payoff (γ : ℝ) (l : Label n) (f g : Config n → ℝ) (x : Config n) :=
+  fullRate γ l x * (2 * f x * tangent l g x - (f x)^2 * g x)
+
+theorem Field.payoff_eq (u : Field n k) (γ : ℝ) (a : SmoothPositive g) (c : Cut χ) :
+    (∫ x, u.cost γ x ∂g.prob) = ∑ l, ∫ x, payoff γ l (u.val l) g.val x := by
+  obtain ⟨m,hm⟩ := (radius_lim.eventually (gt_mem_nhds (half_pos (radius_pos k)))).exists
+  have i (l : Label n) : Integrable (fun x => potential l (fullRate γ l) (u.val l) x * g x) := by
+    rw [u.agree γ c.toTruncation hm l]
+    exact ((potential_cont l (rate_cont γ (radius_pos m) c.cont c.near l)
+      (u.smooth l)).mul a.smooth.continuous).integrable_of_hasCompactSupport
+        (potential_compact l (u.compact l)).mul_right
+  rw [g.expect]
+  simp only [cost,mul_comm (g.val _),sum_mul]
+  rw [integral_finsetSum _ (fun l _ => i l)]
+  refine sum_congr rfl fun l _ => ?_
+  let w := rate γ (radius m) χ l
+  let f := u.val l
+  have d : ContDiff ℝ 1 f := u.smooth l
+  have e := a.smooth.of_le (show (1 : WithTop ℕ∞) ≤ 2 by decide)
+  have h : Continuous w := rate_cont γ (radius_pos m) c.cont c.near l
+  have b : HasCompactSupport f := u.compact l
+  have p : Integrable (fun x => w x * tangent l f x * g x) :=
+    ((h.mul (tangent_cont l d)).mul e.continuous).integrable_of_hasCompactSupport
+      (tangent_compact l b).mul_left.mul_right
+  have q : Integrable (fun x => w x * f x * tangent l g.val x) :=
+    ((h.mul d.continuous).mul (tangent_cont l e)).integrable_of_hasCompactSupport
+      b.mul_left.mul_right
+  have k2 : HasCompactSupport (fun x => f x ^ 2) := b.comp_left (g := fun x : ℝ => x^2) (by simp)
+  have j : Integrable (fun x => w x * f x ^ 2 * g x) :=
+    ((h.mul (d.continuous.pow 2)).mul e.continuous).integrable_of_hasCompactSupport
+      k2.mul_left.mul_right
+  have r (x) : potential l w f x * g x =
+      -2 * (w x * tangent l f x * g x) - w x * f x ^ 2 * g x := by unfold potential; ring
+  rw [u.agree γ c.toTruncation hm l]
+  change (∫ x, potential l w f x * g x) = _
+  simp_rw [r]
+  rw [integral_sub (p.const_mul _) j,integral_const_mul,
+    angular_ibp l h (fun s x => by simp [w,rate]) d b e,neg_mul_neg,
+    ← integral_const_mul,← integral_sub (q.const_mul _) j]
+  refine integral_congr_ae (ae_of_all _ fun x => ?_)
+  by_cases hx : x ∈ tsupport (u.val l)
+  · have z := (le_div_iff₀ (radius_pos m)).mpr
+      (show 2 * radius m ≤ ‖rel l x‖ by linarith [u.away l x hx])
+    simp only [payoff,w,rate,c.far _ z,fullRate,f]
+    ring
+  simp [payoff,f,image_eq_zero_of_notMem_tsupport hx]
+
+theorem recovery_payoff (γ : ℝ) (a : SmoothPositive g) (l : Label n) (k : ℕ) (x : Config n) :
+    payoff γ l ((recovery a k).val l) g.val x =
+      (2 * mask k l x - (mask k l x)^2) * square l (fullRate γ l) g.val x := by
+  have h := a.pos x
+  simp only [payoff,recovery,square]
+  field_simp
+
+theorem mask_factor (k : ℕ) (l : Label n) (x : Config n) :
+    2 * mask k l x - (mask k l x)^2 ∈ Icc (0:ℝ) 1 := by
+  obtain ⟨p,q⟩ := mask_unit k l x
+  exact ⟨by nlinarith,by nlinarith [sq_nonneg (1-mask k l x)]⟩
+
+theorem recovery_limit (a : SmoothLaw γ g) (c : Cut χ) :
+    Tendsto (fun k => ∫ x, (recovery a.toSmoothPositive k).cost γ x ∂g.prob) atTop (𝓝 (fisher γ g)) := by
+  simp_rw [fun k => (recovery a.toSmoothPositive k).payoff_eq γ a.toSmoothPositive c]
+  refine tendsto_finsetSum _ fun l _ => ?_
+  simp_rw [recovery_payoff]
+  let D := square l (fullRate γ l) g.val
+  refine tendsto_integral_of_dominated_convergence (fun x => ‖D x‖) (fun k => ?_)
+    (a.finite l).norm (fun k => ae_of_all _ fun x => ?_) (ae_of_all _ fun x => ?_)
+  · have q := (mask_smooth k l).continuous
+    exact (((q.const_mul 2).sub (q.pow 2)).aestronglyMeasurable).mul (a.finite l).1
+  · rw [norm_mul,Real.norm_of_nonneg (mask_factor k l x).1]
+    exact mul_le_of_le_one_left (norm_nonneg _) (mask_factor k l x).2
+  by_cases p : 0 < ‖rel l x‖
+  · have v := mask_lim l p
+    simpa only [show (2:ℝ)*1-1^2 = 1 by norm_num,one_mul,D] using
+      ((v.const_mul 2).sub (v.pow 2)).mul_const (D x)
+  have z := norm_le_zero_iff.mp ((firstV_norm l x).trans (le_of_not_gt p))
+  simp [square,tangent,z]
+
+end KacLandau.Barrier.Entropy
+end
+end
+
+-- KacLandau.EntropyBalanceSelection
+section
+/-!
+# Countable selection of the dual fields in time
+
+View each continuous field value as a function of time. The union of the
+strict subgraphs has a countable subcover. Finite maxima of this countable
+family are realized by the admissible measurable partitions in time.
+-/
+
+noncomputable section
+open Set Filter MeasureTheory
+open scoped Topology
+namespace KacLandau.Barrier.Entropy
+
+variable {n k : ℕ} {γ t : ℝ} {χ : ℝ → ℝ} {G : ℝ → PDF (Config n)}
+
+theorem countable_values {ι : Type} (i₀ : ι) (f : ι → ℝ → ℝ)
+    (c : ∀ i, ContinuousOn (f i) (Icc 0 t)) :
+    ∃ v : ℕ → ι, ∀ s ∈ Icc 0 t, ∀ r : ℝ, ∀ i, r < f i s → ∃ j, r < f (v j) s := by
+  let U (i : ι) := {z : (Icc 0 t) × ℝ | z.2 < f i z.1}
+  have u (i) : IsOpen (U i) :=
+    isOpen_lt continuous_snd ((c i).domRestrict.comp continuous_fst)
+  obtain ⟨S,b,e⟩ := TopologicalSpace.isOpen_iUnion_countable U u
+  obtain ⟨v,hv⟩ := (b.insert i₀).exists_eq_range (insert_nonempty _ _)
+  refine ⟨v,fun s hs r i h => ?_⟩
+  have z : (⟨s,hs⟩,r) ∈ ⋃ j, U j := mem_iUnion.mpr ⟨i,h⟩
+  rw [← e] at z
+  obtain ⟨a,ha,qa⟩ := mem_iUnion₂.mp z
+  obtain ⟨j,rfl⟩ := show a ∈ range v from hv ▸ mem_insert_of_mem i₀ ha
+  exact ⟨j,qa⟩
+
+theorem Step.fisher_bound {u : ℝ → Config n → ℝ} (h : Step γ k u) (c : Cut χ)
+    {s : ℝ} (a : SmoothLaw γ (G s)) : value G u s ≤ fisher γ (G s) := by
+  obtain ⟨m,hm⟩ := (radius_lim.eventually (gt_mem_nhds (half_pos (radius_pos k)))).exists
+  obtain ⟨r,q⟩ := a.truncated c m
+  exact (h.le c hm r s).trans q
+
+def fixedValue (γ : ℝ) (G : ℝ → PDF (Config n)) (v : Σ k, Field n k) (s : ℝ) :=
+  ∫ x, v.2.cost γ x ∂(G s).prob
+
+theorem finite_selection (γ : ℝ) (c : Cut χ) (p : PairContinuous t G)
+    (v : ℕ → Σ k, Field n k) (m : ℕ) :
+    ∃ k u, Step γ k u ∧ ContinuousOn (value G u) (Icc 0 t) ∧
+      ∀ s ∈ Icc 0 t, 0 ≤ value G u s ∧ ∀ j < m, fixedValue γ G (v j) s ≤ value G u s := by
+  classical
+  induction m with
+  | zero =>
+    refine ⟨0,fun _ _ => 0,.zero,p _ (by simp),fun s _ => ?_⟩
+    simp [value]
+  | succ m ih =>
+    obtain ⟨k,u,hu,a,b⟩ := ih
+    let w : ℝ → Config n → ℝ := fun _ => (v m).2.cost γ
+    have hw : Step γ (v m).1 w := .fixed (v m).2
+    have d : ContinuousOn (value G w) (Icc 0 t) := p _ ((v m).2.int γ c)
+    let S := {s | s ∈ Icc 0 t ∧ value G u s ≤ value G w s}
+    have e : MeasurableSet S := (isClosed_Icc.isClosed_le a d).measurableSet
+    have z : EqOn (value G (S.piecewise w u)) (fun s => max (value G u s) (value G w s))
+        (Icc 0 t) := by
+      intro s hs
+      dsimp only
+      by_cases h : value G u s ≤ value G w s
+      · rw [max_eq_right h,value,piecewise_eq_of_mem _ _ _ (show s ∈ S from ⟨hs,h⟩)]
+        rfl
+      rw [max_eq_left (le_of_not_ge h),value,
+        piecewise_eq_of_notMem _ _ _ (show s ∉ S from fun hs => h hs.2)]
+      rfl
+    refine ⟨max k (v m).1,_,.split S e (hw.increase (le_max_right _ _))
+      (hu.increase (le_max_left _ _)),(a.sup d).congr z,fun s hs => ?_⟩
+    rw [z hs]
+    refine ⟨(b s hs).1.trans (le_max_left _ _),fun j hj => ?_⟩
+    rcases (Nat.lt_succ_iff.mp hj).eq_or_lt with rfl|r
+    · exact le_max_right _ _
+    exact ((b s hs).2 j r).trans (le_max_left _ _)
+
+theorem select_fields (γ : ℝ) (c : Cut χ) (p : PairContinuous t G) :
+    ∃ v : ℕ → ℝ → Config n → ℝ, (∀ m, ∃ k, Step γ k (v m)) ∧
+    ∀ s ∈ Icc 0 t, SmoothLaw γ (G s) →
+      (∀ m, 0 ≤ value G (v m) s) ∧
+      Tendsto (fun m => value G (v m) s) atTop (𝓝 (fisher γ (G s))) := by
+  let z : Field n 0 := ⟨fun _ => 0,fun _ => contDiff_const,
+    fun _ => by unfold HasCompactSupport; simp, fun _ _ h => by simp at h⟩
+  obtain ⟨f,q⟩ := countable_values ⟨0,z⟩ (fixedValue γ G)
+    (fun i => p _ (i.2.int γ c))
+  choose k v h using finite_selection γ c p f
+  refine ⟨v,fun m => ⟨k m,(h m).1⟩,fun s hs a =>
+    ⟨fun m => ((h m).2.2 s hs).1,tendsto_order.mpr ⟨?_,?_⟩⟩⟩
+  · intro r hr
+    obtain ⟨l,hl⟩ := ((recovery_limit a c).eventually (lt_mem_nhds hr)).exists
+    obtain ⟨j,hj⟩ := q s hs r ⟨l,recovery a.toSmoothPositive l⟩ hl
+    filter_upwards [eventually_gt_atTop j] with m hm
+    exact hj.trans_le (((h m).2.2 s hs).2 j hm)
+  intro r hr
+  exact Eventually.of_forall fun m => ((h m).1.fisher_bound c a).trans_lt hr
+
+end KacLandau.Barrier.Entropy
+end
+end
+
+-- KacLandau.EntropyBalanceFisher
+section
+/-!
+# Finiteness of the classical angular Fisher information
+
+The boundedness of the variational problem forces every spatial square
+to be integrable at almost every time. An auxiliary rate whose cutoff
+lies strictly inside the forbidden radius makes each payoff continuous.
+-/
+
+noncomputable section
+open Set Filter MeasureTheory Finset
+open scoped Topology
+namespace KacLandau.Barrier.Entropy
+
+variable {n k : ℕ} {γ t : ℝ} {χ : ℝ → ℝ} {g : PDF (Config n)} {G : ℝ → PDF (Config n)}
+
+theorem Field.payoff_int (u : Field n k) (γ : ℝ) (a : SmoothPositive g) (c : Cut χ)
+    (l : Label n) : Integrable (payoff γ l (u.val l) g.val) := by
+  obtain ⟨m,hm⟩ := (radius_lim.eventually (gt_mem_nhds (half_pos (radius_pos k)))).exists
+  let w := rate γ (radius m) χ l
+  let f := u.val l
+  have h : Continuous w := rate_cont γ (radius_pos m) c.cont c.near l
+  have q : Continuous f := (u.smooth l).continuous
+  have k2 : HasCompactSupport (fun x => f x ^ 2) :=
+    (u.compact l).comp_left (g := fun x : ℝ => x^2) (by simp)
+  have i : Integrable (fun x => w x * (2 * f x * tangent l g.val x - f x ^ 2 * g x)) :=
+    (h.mul (((q.const_mul 2).mul (tangent_cont l (a.smooth.of_le (by decide)))).sub
+      ((q.pow 2).mul a.smooth.continuous))).integrable_of_hasCompactSupport
+      (((u.compact l).mul_left.mul_right.sub k2.mul_right).mul_left)
+  refine i.congr (ae_of_all _ fun x => ?_)
+  by_cases hx : x ∈ tsupport (u.val l)
+  · have z := (le_div_iff₀ (radius_pos m)).mpr
+      (show 2 * radius m ≤ ‖rel l x‖ by linarith [u.away l x hx])
+    simp only [payoff,w,rate,c.far _ z,one_mul,fullRate,f]
+  simp [payoff,f,image_eq_zero_of_notMem_tsupport hx]
+
+theorem law_of_bound (a : SmoothPositive g) (c : Cut χ) {B : ℝ}
+    (b : ∀ k (u : Field n k), (∫ x, u.cost γ x ∂g.prob) ≤ B) : SmoothLaw γ g := by
+  refine ⟨a,fun l => ?_⟩
+  let v (j) (k : ℕ) := payoff γ j ((recovery a k).val j) g.val
+  have i (j k) : Integrable (v j k) := (recovery a k).payoff_int γ a c j
+  have p (j k) (x : Config n) : 0 ≤ v j k x := by
+    unfold v
+    rw [recovery_payoff]
+    exact mul_nonneg (mask_factor _ _ _).1 (div_nonneg
+      (mul_nonneg (full_nn _ _ _) (sq_nonneg _)) (g.nonneg x))
+  refine (integral_limit_bound (u := v l) (C := B) (ae_of_all _ fun x => ?_)
+    (i l) (fun k => ae_of_all _ (p l k)) (fun k => ?_)).1
+  · simp only [v,recovery_payoff]
+    by_cases h : 0 < ‖rel l x‖
+    · have r := mask_lim l h
+      simpa only [show (2:ℝ)*1-1^2 = 1 by norm_num,one_mul] using
+        ((r.const_mul 2).sub (r.pow 2)).mul_const (square l (fullRate γ l) g.val x)
+    have z := norm_le_zero_iff.mp ((firstV_norm l x).trans (le_of_not_gt h))
+    simp [square,tangent,z]
+  refine le_trans ?_ (b k (recovery a k))
+  rw [(recovery a k).payoff_eq γ a c]
+  exact single_le_sum (f := fun j => ∫ x, v j k x)
+    (fun j _ => integral_nonneg (p j k)) (mem_univ l)
+
+theorem ae_law (c : Cut χ) (p : PairContinuous t G)
+    (a : ∀ᵐ s ∂volume.restrict (Ioc 0 t), SmoothPositive (G s))
+    (b : BddAbove (⋃ k, costs γ G t k)) :
+    ∀ᵐ s ∂volume.restrict (Ioc 0 t), SmoothLaw γ (G s) := by
+  obtain ⟨B,r⟩ := b
+  let z : Field n 0 := ⟨fun _ => 0,fun _ => contDiff_const,
+    fun _ => by unfold HasCompactSupport; simp, fun _ _ h => by simp at h⟩
+  obtain ⟨f,q⟩ := countable_values ⟨0,z⟩ (fixedValue γ G)
+    (fun i => p _ (i.2.int γ c))
+  choose k v h using finite_selection γ c p f
+  let u (m) := value G (v m)
+  have i (m) : IntegrableOn (u m) (Ioc 0 t) :=
+    ((h m).2.1.integrableOn_Icc).mono_set Ioc_subset_Icc_self
+  have pn (m) : 0 ≤ᵐ[volume.restrict (Ioc 0 t)] u m := by
+    filter_upwards [ae_restrict_mem measurableSet_Ioc] with s hs
+    exact ((h m).2.2 s (Ioc_subset_Icc_self hs)).1
+  have w (m) : (∫ s in Ioc 0 t, u m s) ≤ B :=
+    r (mem_iUnion.mpr ⟨k m,v m,(h m).1,rfl⟩)
+  let R (s : ℝ) := ⨆ j, ENNReal.ofReal (fixedValue γ G (f j) s)
+  have mR : AEMeasurable R (volume.restrict (Ioc 0 t)) := by
+    refine AEMeasurable.iSup fun j => AEMeasurable.ennreal_ofReal ?_
+    exact ((p _ ((f j).2.int γ c)).mono Ioc_subset_Icc_self).aestronglyMeasurable
+      measurableSet_Ioc |>.aemeasurable
+  have bd : (∫⁻ s in Ioc 0 t, R s) ≤ ENNReal.ofReal B := by
+    refine le_trans ?_ ((lintegral_liminf_le' (u := atTop)
+      (fun m => (i m).aemeasurable.ennreal_ofReal)).trans ?_)
+    · apply lintegral_mono_ae
+      filter_upwards [ae_restrict_mem measurableSet_Ioc] with s hs
+      refine iSup_le fun j => le_liminf_of_le (h := ?_)
+      filter_upwards [eventually_gt_atTop j] with m hm
+      exact ENNReal.ofReal_le_ofReal (((h m).2.2 s (Ioc_subset_Icc_self hs)).2 j hm)
+    refine liminf_le_of_frequently_le (Eventually.frequently (.of_forall fun m => ?_))
+    rw [← ofReal_integral_eq_lintegral_ofReal (i m) (pn m)]
+    exact ENNReal.ofReal_le_ofReal (w m)
+  filter_upwards [ae_lt_top' mR (bd.trans_lt ENNReal.ofReal_lt_top).ne,a,
+    ae_restrict_mem measurableSet_Ioc] with s hs ha hst
+  refine law_of_bound ha c (B := (R s).toReal) fun l v => ?_
+  by_contra! bad
+  obtain ⟨j,hj⟩ := q s (Ioc_subset_Icc_self hst) (R s).toReal ⟨l,v⟩ bad
+  exact hj.not_ge ((ENNReal.ofReal_le_iff_le_toReal hs.ne).mp
+    (le_iSup (fun j => ENNReal.ofReal (fixedValue γ G (f j) s)) j))
+
+end KacLandau.Barrier.Entropy
+end
+end
+
+-- KacLandau.EntropyBalanceWeak
+section
+/-!
+# Weak-limit entropy inequality from the classical equations
+
+Regularity of each angular derivative is needed only at almost every time.
+This follows from the balance, and suffices for the dual lower bound.
+-/
+
+noncomputable section
+open Set Filter MeasureTheory
+open scoped Topology
+namespace KacLandau.Barrier.Entropy
+
+variable {n k : ℕ} {γ ε T t : ℝ} {χ : ℝ → ℝ} {P : PDF (Config n)}
+  {F : ℕ → ℝ → PDF (Config n)} {G : ℝ → PDF (Config n)}
+
+theorem Flow.pair_continuous (a : Flow γ ε χ T G) : PairContinuous T G := by
+  intro φ i s hs
+  obtain ⟨M,r⟩ := a.pde.bounded
+  simp_rw [PDF.expect]
+  refine tendsto_integral_filter_of_dominated_convergence _
+    (.of_forall fun u => (G u).meas.aestronglyMeasurable.mul i.1) ?_
+    (i.norm.const_mul M) (ae_of_all _ fun x => ?_)
+  · filter_upwards [self_mem_nhdsWithin] with u hu
+    refine ae_of_all _ fun x => ?_
+    rw [norm_mul,Real.norm_eq_abs (G u x)]
+    exact mul_le_mul_of_nonneg_right (r u hu x) (norm_nonneg _)
+  have c : ContinuousOn (fun u => G u x) (Icc 0 T) :=
+    a.pde.cont.comp' (f := fun u => (u,x)) (by fun_prop) (fun _ hu => ⟨hu,mem_univ _⟩)
+  exact (c s hs).tendsto.mul_const _
+
+theorem action_bound (a : ∀ m, Flow γ (radius m) χ T (F m)) (ht : t ∈ Icc 0 T)
+    (lim : ∀ φ : Config n → ℝ, Integrable φ →
+      TendstoUniformlyOn (fun m t => ∫ x, φ x ∂(F m t).prob)
+        (fun t => ∫ x, φ x ∂(G t).prob) subnet (Icc 0 T))
+    {u : ℝ → Config n → ℝ} (r : Step γ k u) :
+    Tendsto (fun m => action (F m) t u) subnet (𝓝 (action G t u)) ∧
+    ∀ᶠ m in subnet, action (F m) t u ≤ total γ χ F t m := by
+  have cut := (a 0).cut
+  have p (m : ℕ) := (a m).pair_continuous
+  have q : PairContinuous T G := fun φ i =>
+    (lim _ i).continuousOn (Frequently.of_forall fun m => p m φ i)
+  have j (m : ℕ) := r.integrable cut (p m)
+  refine ⟨integral_uniform j (r.integrable cut q) (r.uniform cut lim) ht,?_⟩
+  filter_upwards [(radius_lim.mono_left subnet_le).eventually
+    (gt_mem_nhds (half_pos (radius_pos k)))] with m hm
+  refine integral_mono_ae ((j m).mono_set (Ioc_subset_Icc_self.trans (Icc_subset_Icc_right ht.2)))
+    ((a m).finite ht) ?_
+  filter_upwards [(a m).regular_ae ht] with s hs
+  exact r.le cut hm hs s
+
+/-- The integrated weak solution inherits the entropy inequality, with
+both the energy and the entropy hypotheses imposed only at time zero.
+No regularized entropy inequality or derivative bound is an input. -/
+theorem entropy_inequality {M : ℝ} (a : ∀ m, Flow γ (radius m) χ T (F m))
+    (w : IntegratedWeak (landauMaster γ n) T P G) (ht : t ∈ Icc 0 T)
+    (hm : 1 ≤ M) (cap : ∀ m x, F m 0 x ≤ M) (q : ∀ x, G t x ≤ M)
+    (j : Integrable energy (G 0).prob)
+    (e : Tendsto (fun m => ∫ x, energy x ∂(F m 0).prob) subnet
+      (𝓝 (∫ x, energy x ∂(G 0).prob)))
+    (lim : ∀ φ : Config n → ℝ, Integrable φ →
+      TendstoUniformlyOn (fun m t => ∫ x, φ x ∂(F m t).prob)
+        (fun t => ∫ x, φ x ∂(G t).prob) subnet (Icc 0 T))
+    (initial : Tendsto (fun m => (F m 0).entropy) subnet (𝓝 (G 0).entropy)) :
+    IsLUB (⋃ k, costs γ G t k) (dissipation γ G t) ∧
+    0 ≤ dissipation γ G t ∧ dissipation γ G t ≤ liminf (total γ χ F t) subnet ∧
+    (G t).entropy + dissipation γ G t ≤ (G 0).entropy := by
+  have b := balance_of_flows a ht
+  obtain ⟨ei,ej,y⟩ := energy_convergence w j ht (a 0).cut
+    (fun m => (a m).pde) (fun m => (a m).rhs) (fun m => (a m).moment) e
+  have r (m : ℕ) : ∀ᵐ x, F m t x ≤ M :=
+    ae_of_all _ fun x => by
+      simpa only [one_mul] using (a m).pde.signed_le (σ := 1) (B := M)
+        (radius_pos _).le (fun r => ((a m).cut.unit r).1) (fun z => by simpa using cap m z) ht x
+  have lower := fun s (hs : s < (G t).entropy) => entropy_lower hm r q ei ej (fun g i => (lim g i).tendsto_at ht) y hs
+  have bd : IsBoundedUnder (· ≤ ·) subnet (total γ χ F t) := by
+    refine isBoundedUnder_of_eventually_le
+      (a := (G 0).entropy - (G t).entropy + 2) ?_
+    filter_upwards [initial.eventually (gt_mem_nhds
+      (show (G 0).entropy < (G 0).entropy + 1 by linarith)),
+      lower ((G t).entropy - 1) (by linarith)] with m hm hm'
+    linarith [b.upper m]
+  have v : liminf (total γ χ F t) subnet ∈ upperBounds (⋃ k, costs γ G t k) := by
+    intro z hz
+    obtain ⟨k,u,r,rfl⟩ := mem_iUnion.mp hz
+    obtain ⟨l,p⟩ := action_bound a ht lim (show Step γ k u from r)
+    exact l.liminf_eq.symm.le.trans
+      (liminf_le_liminf p l.isBoundedUnder_ge bd.isCoboundedUnder_ge)
+  have z : 0 ∈ ⋃ k, costs γ G t k := mem_iUnion.mpr ⟨0,zero_cost⟩
+  have sup := isLUB_csSup ⟨0,z⟩ ⟨_,v⟩
+  refine ⟨sup,sup.1 z,sup.2 v,?_⟩
+  rw [← le_sub_iff_add_le']
+  refine sup.2 ?_
+  intro u hu
+  obtain ⟨k,u,r,rfl⟩ := mem_iUnion.mp hu
+  obtain ⟨l,p⟩ := action_bound a ht lim (show Step γ k u from r)
+  apply le_of_forall_pos_le_add
+  intro δ hδ
+  have g := initial.sub_const ((G t).entropy - δ)
+  rw [show (G 0).entropy - (G t).entropy + δ =
+    (G 0).entropy - ((G t).entropy - δ) by ring]
+  refine le_of_tendsto_of_tendsto l g ?_
+  filter_upwards [p,lower ((G t).entropy - δ) (by linarith)] with m hm hn
+  linarith [b.upper m]
+
+end KacLandau.Barrier.Entropy
+end
+end
+
+-- KacLandau.EntropyBalanceGaussian
+section
+/-!
+# Gaussian comparison for the regularized master equation
+
+The centered tensor Gaussian solves the full equation when its variance
+grows at rate twice the viscosity, since every collision preserves energy.
+Thus Gaussian upper and lower bounds at time zero propagate on the whole
+strip. In particular the logarithmic chain rule applies at every point.
+-/
+
+noncomputable section
+open Set Filter MeasureTheory Finset Real
+open scoped Topology
+namespace KacLandau.Barrier.Entropy
+
+variable {n : ℕ} {γ ε T t : ℝ} {χ : ℝ → ℝ}
+
+def gaussian (C d : ℝ) (x : Config n) :=
+  C * exp (-(3 * n / 2) * log d - energy x / (2 * d))
+
+theorem gaussian_smooth (C d : ℝ) : ContDiff ℝ 2 (gaussian C d : Config n → ℝ) :=
+  contDiff_const.mul (contDiff_const.sub
+    ((energy_smooth.of_le (by norm_cast)).div_const _)).exp
+
+private theorem gaussian_line (C A E X d : ℝ) :
+    deriv (deriv (fun s : ℝ => C * exp (A - (E + (2 * s * X + s ^ 2)) / (2 * d)))) 0 =
+      C * exp (A - E / (2 * d)) * (X^2 / d^2 - 1 / d) := by
+  let g (s : ℝ) := C * exp (A - (E + (2 * s * X + s ^ 2)) / (2 * d))
+  let v (s : ℝ) := -((X + s) / d)
+  have p (s : ℝ) : HasDerivAt g (g s * v s) s := by
+    have k := hasDerivAt_id' s
+    have h := ((((k.const_mul 2).mul_const X).add (k.pow 2)).const_add E).div_const (2*d)
+    convert! ((h.const_sub A).exp.const_mul C) using 1
+    simp only [g,v,Pi.add_apply,Pi.pow_apply]
+    push_cast
+    ring
+  have q : HasDerivAt v (-(1/d)) 0 :=
+    (((hasDerivAt_id' (0 : ℝ)).const_add X).div_const d).neg
+  change deriv (deriv g) 0 = _
+  rw [show deriv g = g * v from funext fun s => (p s).deriv,((p 0).mul q).deriv]
+  simp only [g,v,mul_zero,zero_mul,zero_pow,ne_eq,OfNat.ofNat_ne_zero,not_false_eq_true,
+    add_zero]
+  ring
+
+theorem gaussian_laplacian (C d : ℝ) (x : Config n) :
+    laplacian (gaussian C d) x =
+      gaussian C d x * (energy x / d^2 - 3 * n / d) := by
+  have k (i : Fin n) (a : Axis) :
+      fderiv ℝ (fderiv ℝ (gaussian C d)) x (Pi.single i (basis a)) (Pi.single i (basis a)) =
+        gaussian C d x * ((x i a)^2 / d^2 - 1 / d) := by
+    rw [← (line_second (gaussian_smooth C d) x (Pi.single i (basis a))).1]
+    simp only [gaussian,shift_energy]
+    exact gaussian_line _ _ _ _ _
+  simp only [laplacian,k,← mul_sum,sum_sub_distrib,← sum_div,energy,KacLandau.total,
+    kinetic,EuclideanSpace.real_norm_sq_eq]
+  simp only [sum_const,card_univ,nsmul_eq_mul,Axis,Fintype.card_fin,Nat.cast_ofNat]
+  ring
+
+theorem gaussian_generator (γ ε C d : ℝ) (χ : ℝ → ℝ) (x : Config n) :
+    regularized γ ε χ n (gaussian C d) x =
+      ε * (gaussian C d x * (energy x / d^2 - 3 * n / d)) := by
+  have k (l : Label n) : orbit l (gaussian C d) x = fun _ => gaussian C d x :=
+    funext fun s => by simp only [orbit,gaussian,scale_hit_energy]
+  rw [regularized_angular _ _ _ (gaussian_smooth C d),gaussian_laplacian]
+  simp only [angular,k,deriv_const',mul_zero,zero_div,sum_const_zero,zero_add]
+
+theorem gaussian_solution (γ C T : ℝ) (χ : ℝ → ℝ) (hε : 0 ≤ ε) :
+    ClassicalSolution γ ε χ T (fun s => (gaussian C (1 + 2*ε*s) : Config n → ℝ)) := by
+  have h (s : ℝ) (hs : 0 ≤ s) : 1 ≤ 1 + 2*ε*s := le_add_of_nonneg_right (by positivity)
+  have p (s : ℝ) (hs : 0 ≤ s) := zero_lt_one.trans_le (h s hs)
+  refine ⟨?_,⟨|C|,fun s hs x => ?_⟩,fun _ _ => gaussian_smooth _ _,?_⟩
+  · have c : ContinuousOn (fun z : ℝ × Config n => 1 + 2*ε*z.1) (Icc 0 T ×ˢ univ) := by fun_prop
+    exact (Real.continuous_exp.comp_continuousOn (((c.log (fun z hz => (p z.1 hz.1.1).ne')).const_mul (-(3*n/2 : ℝ))).sub
+      ((energy_cont.comp continuous_snd).continuousOn.div₀ (c.const_mul 2)
+        (fun z hz => (mul_pos (by norm_num) (p z.1 hz.1.1)).ne')))).const_mul _
+  · rw [gaussian,abs_mul,abs_of_pos (exp_pos _)]
+    refine mul_le_of_le_one_right (abs_nonneg _) (exp_le_one_iff.mpr ?_)
+    exact sub_nonpos.mpr ((mul_nonpos_of_nonpos_of_nonneg (neg_nonpos.mpr (by positivity)) (log_nonneg (h _ hs.1))).trans
+      (div_nonneg (energy_nn x) (mul_nonneg (by norm_num) (p s hs.1).le)))
+  intro s hs x
+  rw [gaussian_generator]
+  have b : HasDerivAt (fun u : ℝ => 1 + 2*ε*u) (2*ε) s := by
+    simpa using ((hasDerivAt_id' s).const_mul (2*ε)).const_add 1
+  have z := p s hs.1.le
+  have w := (hasDerivAt_const s (energy x)).div (b.const_mul 2)
+    (mul_pos (by norm_num) z).ne'
+  convert! ((((b.log z.ne').const_mul (-(3*n/2 : ℝ))).sub w).exp.const_mul C) using 1
+  simp only [gaussian,Pi.sub_apply,Pi.div_apply]
+  field_simp
+  ring
+
+end KacLandau.Barrier.Entropy
+end
+end
+
+-- KacLandau.EntropyBalanceInitial
+section
+/-!
+# From a Gaussian sandwich at time zero to the classical entropy balance
+
+These are the initial data supplied by the normalized perturbation in
+Appendix A. Their Gaussian bounds supply positivity and the finite second
+moment required by the entropy argument.
+-/
+
+noncomputable section
+open Set Filter MeasureTheory Finset Real
+open scoped Topology
+namespace KacLandau.Barrier.Entropy
+
+variable {n : ℕ} {γ ε T t : ℝ} {χ : ℝ → ℝ} {F : ℝ → PDF (Config n)} {Q : PDF Velocity}
+
+theorem product_gaussian (C : ℝ) (x : Config n) :
+    (∏ i, C * Equilibrium.law (x i)) =
+      gaussian ((C * Equilibrium.mass⁻¹ * exp (-(1/2)))^n) 1 x := by
+  have p (v : Velocity) : C * Equilibrium.law v =
+      C * Equilibrium.mass⁻¹ * exp (-(1/2)) * exp (-(kinetic v / 2)) := by
+    change C * (Equilibrium.mass⁻¹ * exp (-(1/2 * size v))) = _
+    rw [size,show -((1:ℝ)/2 * (1 + kinetic v)) = -(1/2) + -(kinetic v / 2) by ring,exp_add]
+    ring
+  simp only [p,prod_mul_distrib,prod_const,card_univ,Fintype.card_fin,← exp_sum,
+    sum_neg_distrib,← sum_div,gaussian,log_one,mul_zero,zero_sub,mul_one,mul_pow,energy,KacLandau.total]
+
+theorem initial_gaussian (h : Appendix.GaussianBounds Q) (n : ℕ) :
+    ∃ c C : ℝ, 0 < c ∧ ∀ x : Config n,
+      gaussian c 1 x ≤ Q.tensor n x ∧ Q.tensor n x ≤ gaussian C 1 x := by
+  obtain ⟨c,C,q,a⟩ := h
+  have u := Equilibrium.mass_pos
+  refine ⟨(c * Equilibrium.mass⁻¹ * exp (-(1/2)))^n,
+    (C * Equilibrium.mass⁻¹ * exp (-(1/2)))^n,by positivity,fun x => ?_⟩
+  rw [← product_gaussian,← product_gaussian,PDF.tensor_apply]
+  exact ⟨prod_le_prod (fun _ _ => mul_nonneg q.le (Equilibrium.law.nonneg _))
+    (fun i _ => (a (x i)).1),prod_le_prod (fun _ _ => Q.nonneg _) (fun i _ => (a (x i)).2)⟩
+
+theorem initial_energy (h : Appendix.GaussianBounds Q) (n : ℕ) :
+    Integrable energy (Q.tensor n).prob := by
+  obtain ⟨_,C,_,b⟩ := initial_gaussian h n
+  apply (Q.tensor n).expect_int.mpr
+  have k := (PDF.tensor_exp (gaussian_int (1/4) (by norm_num)) le_rfl n).1
+  refine (k.const_mul (4*|C|)).mono_nonneg
+    ((Q.tensor n).meas.mul energy_cont.measurable).aestronglyMeasurable
+    (ae_of_all _ fun x => mul_nonneg ((Q.tensor n).nonneg _) (energy_nn x)) ?_
+  refine ae_of_all _ fun x => ?_
+  have v : Q.tensor n x ≤ |C| * exp (-(energy x / 2)) := by
+    refine (b x).2.trans ?_
+    simp only [gaussian,log_one,mul_zero,zero_sub,mul_one]
+    exact mul_le_mul_of_nonneg_right (le_abs_self _) (exp_pos _).le
+  have w : energy x ≤ 4 * exp (energy x / 4) := by linarith [add_one_le_exp (energy x / 4)]
+  refine (mul_le_mul v w (energy_nn _) (by positivity)).trans_eq ?_
+  change _ = 4 * |C| * exp (-(1 / 4 * energy x))
+  rw [show -(1 / 4 * energy x) = -(energy x/2) + energy x/4 by ring,exp_add]
+  ring
+
+theorem gaussian_sandwich (a : ClassicalSolution γ ε χ T (fun t => (F t).val))
+    (c : Cut χ) (he : 0 < ε) (h : Appendix.GaussianBounds Q) (e : F 0 = Q.tensor n) :
+    ∃ b B : ℝ, 0 < b ∧ ∀ s ∈ Icc 0 T, ∀ x,
+      gaussian b (1 + 2*ε*s) x ≤ F s x ∧ F s x ≤ gaussian B (1 + 2*ε*s) x := by
+  obtain ⟨b,B,p,r⟩ := initial_gaussian h n
+  have y (s) := (c.unit s).1
+  refine ⟨b,B,p,fun s hs x => ⟨?_,?_⟩⟩
+  · exact (gaussian_solution γ b T χ he.le).comparison a he.le y
+      (fun z => by simpa [e] using (r z).1) hs x
+  exact a.comparison (gaussian_solution γ B T χ he.le) he.le y
+    (fun z => by simpa [e] using (r z).2) hs x
+
+theorem Flow.of_gaussian (a : ClassicalSolution γ ε χ T (fun t => (F t).val))
+    (c : Cut χ) (he : 0 < ε) (h : Appendix.GaussianBounds Q) (e : F 0 = Q.tensor n)
+    (d : ContinuousOn (fun z : ℝ × Config n =>
+      regularized γ ε χ n (F z.1).val z.2) (Icc 0 T ×ˢ univ)) : Flow γ ε χ T F := by
+  obtain ⟨b,_,p,r⟩ := gaussian_sandwich a c he h e
+  exact ⟨c,he,a,d,fun s hs x => (mul_pos p (exp_pos _)).trans_le (r s hs x).1,
+    e.symm ▸ initial_energy h n⟩
+
+theorem gaussian_balance (a : ClassicalSolution γ ε χ T (fun t => (F t).val))
+    (c : Cut χ) (he : 0 < ε) (h : Appendix.GaussianBounds Q) (e : F 0 = Q.tensor n)
+    (d : ContinuousOn (fun z : ℝ × Config n =>
+      regularized γ ε χ n (F z.1).val z.2) (Icc 0 T ×ˢ univ)) (ht : t ∈ Icc 0 T) :
+    IntegrableOn (fun s => production γ ε χ (F s)) (Ioc 0 t) ∧
+    IntegrableOn (fun s => heat (F s)) (Ioc 0 t) ∧
+    (F 0).entropy = (F t).entropy + (∫ s in Ioc 0 t, production γ ε χ (F s)) +
+      ε * (∫ s in Ioc 0 t, heat (F s)) := by
+  have f := Flow.of_gaussian a c he h e d
+  exact ⟨f.finite ht,f.heat_finite ht,f.balance ht⟩
+
+end KacLandau.Barrier.Entropy
+end
+end
+
+-- KacLandau.EntropyBalanceIdentification
+section
+/-!
+# Identification of the weak entropy dissipation
+
+For a density that is smooth and strictly positive at almost every time the variational dissipation
+equals the integral of the Cartesian logarithmic gradient square from the
+paper. Both spatial and temporal integrability follow from boundedness of
+the variational problem. For regularized flows converging to such a limit,
+this gives the entropy inequality with the explicit untruncated matrix.
+-/
+
+noncomputable section
+open Set Filter MeasureTheory
+open scoped Topology
+namespace KacLandau.Barrier.Entropy
+
+variable {n : ℕ} {γ T t : ℝ} {χ : ℝ → ℝ} {P : PDF (Config n)}
+  {F : ℕ → ℝ → PDF (Config n)} {G : ℝ → PDF (Config n)}
+
+/-- The untruncated Cartesian square, with the ordered-pair normalization. -/
+def cartesianFisher (γ : ℝ) (g : PDF (Config n)) :=
+  ∫ x, cartesian γ 1 (fun _ => 1) g x
+
+theorem SmoothLaw.cartesian_eq (a : SmoothLaw γ P) : fisher γ P = cartesianFisher γ P := by
+  have er (l : Label n) : rate γ 1 (fun _ => 1) l = fullRate γ l := by
+    funext x
+    simp [rate,fullRate]
+  have h : Regular γ 1 (fun _ => 1) P := by
+    refine ⟨a.smooth.of_le (by decide),a.pos,fun l => ?_⟩
+    simpa only [er] using a.finite l
+  simpa only [production,er,fisher,cartesianFisher]
+    using production_eq_cartesian h
+
+theorem identify (c : Cut χ) (p : PairContinuous t G)
+    (a : ∀ᵐ s ∂volume.restrict (Ioc 0 t), SmoothPositive (G s))
+    (b : BddAbove (⋃ k, costs γ G t k)) :
+    IntegrableOn (fun s => fisher γ (G s)) (Ioc 0 t) ∧
+    dissipation γ G t = ∫ s in Ioc 0 t, fisher γ (G s) := by
+  have h := ae_law c p a b
+  obtain ⟨v,r,q⟩ := select_fields γ c p
+  have i (m) : IntegrableOn (value G (v m)) (Ioc 0 t) := by
+    obtain ⟨_,e⟩ := r m
+    exact (e.integrable c p).mono_set Ioc_subset_Icc_self
+  have z : ∀ᵐ s ∂volume.restrict (Ioc 0 t),
+      (∀ m, 0 ≤ value G (v m) s) ∧
+        Tendsto (fun m => value G (v m) s) atTop (𝓝 (fisher γ (G s))) := by
+    filter_upwards [ae_restrict_mem measurableSet_Ioc,h] with s hs ha
+    exact q s (Ioc_subset_Icc_self hs) ha
+  have sup : IsLUB (⋃ k, costs γ G t k) (dissipation γ G t) :=
+    isLUB_csSup ⟨0,mem_iUnion.mpr ⟨0,zero_cost⟩⟩ b
+  have g (m) : action G t (v m) ≤ dissipation γ G t := by
+    obtain ⟨k,hk⟩ := r m
+    exact sup.1 (mem_iUnion.mpr ⟨k,v m,hk,rfl⟩)
+  obtain ⟨j,e⟩ := integral_limit_bound (μ := volume.restrict (Ioc 0 t))
+    (u := fun m => value G (v m)) (g := fun s => fisher γ (G s))
+    (z.mono fun _ hs => hs.2) i (fun m => z.mono fun _ hs => hs.1 m) g
+  refine ⟨j,le_antisymm (sup.2 ?_) e⟩
+  intro y hy
+  obtain ⟨k,u,hu,rfl⟩ := mem_iUnion.mp hy
+  have s : Step γ k u := hu
+  refine integral_mono_ae ((s.integrable c p).mono_set Ioc_subset_Icc_self) j ?_
+  filter_upwards [h] with t ht
+  exact s.fisher_bound c ht
+
+theorem identify_cartesian (c : Cut χ) (p : PairContinuous t G)
+    (a : ∀ᵐ s ∂volume.restrict (Ioc 0 t), SmoothPositive (G s))
+    (b : BddAbove (⋃ k, costs γ G t k)) :
+    IntegrableOn (fun s => cartesianFisher γ (G s)) (Ioc 0 t) ∧
+    dissipation γ G t = ∫ s in Ioc 0 t, cartesianFisher γ (G s) := by
+  have e : (fun s => fisher γ (G s)) =ᵐ[volume.restrict (Ioc 0 t)]
+      (fun s => cartesianFisher γ (G s)) :=
+    (ae_law c p a b).mono fun _ hs => hs.cartesian_eq
+  obtain ⟨i,q⟩ := identify c p a b
+  exact ⟨i.congr e,q.trans (integral_congr_ae e)⟩
+
+theorem cartesian_inequality {M : ℝ} (a : ∀ m, Flow γ (radius m) χ T (F m))
+    (w : IntegratedWeak (landauMaster γ n) T P G) (ht : t ∈ Icc 0 T)
+    (hm : 1 ≤ M) (cap : ∀ m x, F m 0 x ≤ M) (q : ∀ x, G t x ≤ M)
+    (j : Integrable energy (G 0).prob)
+    (e : Tendsto (fun m => ∫ x, energy x ∂(F m 0).prob) subnet
+      (𝓝 (∫ x, energy x ∂(G 0).prob)))
+    (lim : ∀ φ : Config n → ℝ, Integrable φ →
+      TendstoUniformlyOn (fun m t => ∫ x, φ x ∂(F m t).prob)
+        (fun t => ∫ x, φ x ∂(G t).prob) subnet (Icc 0 T))
+    (initial : Tendsto (fun m => (F m 0).entropy) subnet (𝓝 (G 0).entropy))
+    (smo : ∀ᵐ s ∂volume.restrict (Ioc 0 t), SmoothPositive (G s)) :
+    IntegrableOn (fun s => cartesianFisher γ (G s)) (Ioc 0 t) ∧
+    (∫ s in Ioc 0 t, cartesianFisher γ (G s)) ≤ liminf (total γ χ F t) subnet ∧
+    (G t).entropy + (∫ s in Ioc 0 t, cartesianFisher γ (G s)) ≤ (G 0).entropy := by
+  obtain ⟨sup,_,l,r⟩ := entropy_inequality a w ht hm cap q j e lim initial
+  have p : PairContinuous t G := fun φ i =>
+    ((lim _ i).continuousOn (Frequently.of_forall fun m =>
+      (a m).pair_continuous φ i)).mono (Icc_subset_Icc_right ht.2)
+  obtain ⟨i,v⟩ := identify_cartesian (a 0).cut p smo ⟨_,sup.1⟩
+  rw [← v]
+  exact ⟨i,l,r⟩
+
+end KacLandau.Barrier.Entropy
+end
+end
+
+-- KacLandau.EntropyBalanceConstruction
+section
+/-!
+# Joint construction of the forward solution and its entropy estimates
+
+Use the classical existence hypothesis on a slightly larger time interval.
+This preserves the two-sided time derivative at the final endpoint when
+the scalar functions are turned into probability densities.
+-/
+
+noncomputable section
+open Set Filter MeasureTheory
+open scoped Topology
+namespace KacLandau.Appendix
+open Barrier Barrier.Entropy
+
+variable {n : ℕ} {γ T M : ℝ} {χ : ℝ → ℝ}
+  {P : PDF Velocity} {Q : ℕ → PDF Velocity}
+
+theorem classical_restriction {F : ℝ → Config n → ℝ} {U : ℝ → PDF (Config n)} {ε : ℝ}
+    (a : ClassicalSolution γ ε χ (T + 1) F)
+    (r : ∀ t ∈ Icc 0 (T + 1), (U t).val = F t) :
+    ClassicalSolution γ ε χ T (fun t => (U t).val) := by
+  have k : Icc 0 T ⊆ Icc 0 (T+1) := Icc_subset_Icc_right (by linarith)
+  obtain ⟨C,c⟩ := a.bounded
+  refine ⟨(a.cont.mono (Set.prod_mono k (Subset.refl _))).congr ?_,⟨C,?_⟩,?_,?_⟩
+  · exact fun z hz => congrFun (r z.1 (k hz.1)) z.2
+  · intro t ht x
+    rw [r _ (k ht)]
+    exact c _ (k ht) x
+  · intro t ht
+    rw [r _ (k (Ioc_subset_Icc_self ht))]
+    exact a.smooth _ ⟨ht.1,(k (Ioc_subset_Icc_self ht)).2⟩
+  intro t ht x
+  rw [r _ (k (Ioc_subset_Icc_self ht))]
+  have b : t < T + 1 := ht.2.trans_lt (by linarith)
+  apply (a.equation t ⟨ht.1,b.le⟩ x).congr_of_eventuallyEq
+  filter_upwards [Icc_mem_nhds ht.1 b] with s hs
+  exact congrFun (r s hs) x
+
+theorem InitialApproximation.entropy_flows (h : InitialApproximation P M Q)
+    (sol : ClassicalSolvability γ (T+1) n) (lo : -3 ≤ γ) (hi : γ ≤ 1) (p : 0 ≤ T) :
+    ∃ U : ℕ → ℝ → PDF (Config n), (∀ j, U j 0 = (Q j).tensor n) ∧
+      (∀ j, Flow γ (radius j) cutoffProfile T (U j)) ∧
+      (∀ t ∈ Icc 0 T, Balance γ cutoffProfile U t) := by
+  choose F a init rhs using fun j => sol (radius j) (radius_pos j) ((Q j).tensor n)
+    (h.tensor_smooth j n) (h.tensor_gaussian j n)
+  have c : Cut cutoffProfile := ⟨profile_truncation,profile_smooth.continuous,
+    fun r l _ => profile_zero r l⟩
+  have b : 0 ≤ T + 1 := by linarith
+  choose U _ r _ using fun j => regularized_law (a j) c.toTruncation c.cont c.near
+    lo hi b (init j) (h.tensor_cap j n) (rhs j)
+  have e (j : ℕ) : U j 0 = (Q j).tensor n := by
+    have k : (U j 0).val = ((Q j).tensor n).val :=
+      (r j 0 (left_mem_Icc.mpr b)).trans (init j)
+    exact (show ∀ X Y : PDF (Config n), X.val = Y.val → X = Y from by
+      rintro ⟨x,_,_,_,_⟩ ⟨y,_,_,_,_⟩ eq
+      congr) _ _ k
+  have u (j : ℕ) : Flow γ (radius j) cutoffProfile T (U j) := by
+    refine Flow.of_gaussian (classical_restriction (a j) (r j)) c (radius_pos j)
+      (h.gaussian j) (e j) ?_
+    have k : Icc 0 T ⊆ Icc 0 (T+1) := Icc_subset_Icc_right (by linarith)
+    refine ((rhs j).mono (Set.prod_mono k (Subset.refl _))).congr ?_
+    intro z hz
+    dsimp only
+    rw [r j _ (k hz.1)]
+  exact ⟨U,e,u,fun _ ht => balance_of_flows u ht⟩
+
+/-- The same regularized probability laws simultaneously satisfy the exact
+balance and converge to the solution of the untruncated weak equation. -/
+theorem InitialApproximation.joint_limit (h : InitialApproximation P M Q)
+    (m : 0 ≤ M) (b : ∀ᵐ v, P v ≤ M)
+    (sol : ClassicalSolvability γ (T+1) n) (lo : -3 ≤ γ) (hi : γ ≤ 1) (p : 0 ≤ T) :
+    ∃ (U : ℕ → ℝ → PDF (Config n)) (G : ℝ → PDF (Config n)),
+      (∀ j, U j 0 = (Q j).tensor n) ∧ (∀ j, Flow γ (radius j) cutoffProfile T (U j)) ∧
+      (∀ t ∈ Icc 0 T, Balance γ cutoffProfile U t) ∧
+      IntegratedWeak (landauMaster γ n) T (P.tensor n) G ∧
+      ∀ φ : Config n → ℝ, Integrable φ →
+        TendstoUniformlyOn (fun j t => ∫ x, φ x ∂(U j t).prob)
+          (fun t => ∫ x, φ x ∂(G t).prob) subnet (Icc 0 T) := by
+  obtain ⟨U,e,u,d⟩ := h.entropy_flows sol lo hi p
+  obtain ⟨G,w,v⟩ := h.limit m b profile_truncation profile_smooth.continuous
+    (fun r l _ => profile_zero r l) lo hi p (fun j s => (U j s).val) (fun j => (u j).pde)
+    (fun j => congrArg PDF.val (e j)) (fun j => (u j).rhs)
+  refine ⟨U,G,e,u,d,w,fun φ i => ?_⟩
+  simp_rw [PDF.expect (U _ _)]
+  exact v φ i
+
+end KacLandau.Appendix
+end
+end
+
+-- KacLandau.EntropyDataCore
+section
+/-!
+# Weighted smooth cores for the initial density
+
+Approximate the density multiplied by one plus kinetic energy in L¹.
+Divide out the smooth positive weight before applying the bounded scalar
+truncation. The error from the truncation is small in the same norm.
+-/
+
+noncomputable section
+open MeasureTheory Filter Set Real
+open scoped Topology ContDiff
+namespace KacLandau.Appendix
+
+variable {M : ℝ} {P : PDF Velocity}
+
+theorem size_integral (i : Integrable kinetic P.prob) :
+    Integrable (fun x => P x * size x) :=
+  P.expect_int.mp (show Integrable size P.prob from (integrable_const _).add i)
+
+theorem gaussian_size_integral : Integrable (fun x => Equilibrium.law x * size x) := by
+  simpa only [Equilibrium.law,mul_assoc] using
+    (Equilibrium.rapid.mul_growth growth_size).integrable.const_mul Equilibrium.mass⁻¹
+
+theorem weighted_floor (i : Integrable kinetic P.prob) :
+    Tendsto (fun j => ∫ x, min (P x) (shrink j) * size x) atTop (𝓝 0) := by
+  rw [← integral_zero Velocity ℝ]
+  refine tendsto_integral_of_dominated_convergence _ (fun j =>
+    ((P.meas.min measurable_const).mul size_cont.measurable).aestronglyMeasurable)
+    (size_integral i) (fun j => ae_of_all _ fun x => ?_) (ae_of_all _ fun x => ?_)
+  · rw [Real.norm_of_nonneg (mul_nonneg
+      (le_min (P.nonneg x) (shrink_pos j).le) (size_pos x).le)]
+    exact mul_le_mul_of_nonneg_right (min_le_left _ _) (size_pos x).le
+  simpa only [min_eq_right (P.nonneg x),zero_mul] using
+    ((tendsto_const_nhds (x := P x)).min shrink_lim).mul_const (size x)
+
+theorem weighted_core (i : Integrable kinetic P.prob) (m : 0 ≤ M) (b : ∀ᵐ x, P x ≤ M)
+    {ε : ℝ} (p : 0 < ε) :
+    ∃ g : Velocity → ℝ, HasCompactSupport g ∧ ContDiff ℝ ∞ g ∧
+      (∀ x, g x ∈ Icc 0 (2*M+1)) ∧
+      Integrable (fun x => |P x - g x| * size x) ∧ (∫ x, |P x - g x| * size x) ≤ ε := by
+  obtain ⟨f,k,d,a⟩ := lOne_approx (size_integral i) (half_pos p)
+  obtain ⟨j,r⟩ := ((weighted_floor i).eventually (gt_mem_nhds (half_pos p))).exists
+  let u (x : Velocity) := f x / size x
+  have ku : HasCompactSupport u := HasCompactSupport.intro k.isCompact
+    (fun x hx => by simp [u,image_eq_zero_of_notMem_tsupport hx])
+  have ds : ContDiff ℝ ∞ size := contDiff_const.add (contDiff_id.norm_sq ℝ)
+  have du : ContDiff ℝ ∞ u := d.div ds (fun x => (size_pos x).ne')
+  let g (x : Velocity) := truncateValue M (shrink j) (u x)
+  have kg : HasCompactSupport g := ku.mul_right.mul_right
+  have dg : ContDiff ℝ ∞ g := by unfold g truncateValue; fun_prop
+  have h : Integrable (fun x => min (P x) (shrink j) * size x) := by
+    apply (size_integral i).mono_nonneg
+      ((P.meas.min measurable_const).mul size_cont.measurable).aestronglyMeasurable
+    · exact ae_of_all _ fun x => mul_nonneg
+        (le_min (P.nonneg x) (shrink_pos j).le) (size_pos x).le
+    exact ae_of_all _ fun x => mul_le_mul_of_nonneg_right (min_le_left _ _) (size_pos x).le
+  have w := ((size_integral i).sub (d.continuous.integrable_of_hasCompactSupport k)).abs
+  have e : ∀ᵐ x, |P x - g x| * size x ≤
+      |P x * size x - f x| + min (P x) (shrink j) * size x := by
+    filter_upwards [b] with x hx
+    have z := mul_le_mul_of_nonneg_right (truncate_error (shrink_pos j)
+      ⟨P.nonneg x,hx⟩ (u x)) (size_pos x).le
+    rw [add_mul] at z
+    refine z.trans_eq ?_
+    congr 1
+    rw [← abs_of_pos (size_pos x),← abs_mul,sub_mul]
+    unfold u
+    rw [div_mul_cancel₀ _ (size_pos x).ne',abs_of_pos (size_pos x)]
+  have l : Integrable (fun x => |P x - g x| * size x) := (w.add h).mono_nonneg
+    (((P.int.sub (dg.continuous.integrable_of_hasCompactSupport kg)).abs).1.mul size_cont.aestronglyMeasurable)
+    (ae_of_all _ fun x => mul_nonneg (abs_nonneg _) (size_pos x).le) e
+  refine ⟨g,kg,dg,fun x => (truncate_bounds m (shrink_pos j) (u x)).1,l,?_⟩
+  refine (integral_mono_ae l (w.add h) e).trans ?_
+  rw [integral_add' w h]
+  exact (add_le_add a r.le).trans_eq (add_halves ε)
+
+end KacLandau.Appendix
+end
+end
+
+-- KacLandau.EntropyDataSequence
+section
+/-!
+# A normalized Gaussian perturbation with weighted error control
+
+The mass of the bounded compact core differs from one by at most ε.
+Adding ε times the Maxwellian thus gives a normalizing constant between
+one and one plus 2ε. This also controls the error in the kinetic moment.
+-/
+
+noncomputable section
+open MeasureTheory Filter Set Real
+open scoped Topology ContDiff
+namespace KacLandau.Appendix
+
+variable {M : ℝ} {P : PDF Velocity}
+
+def weightFactor (P : PDF Velocity) :=
+  1 + (∫ x, Equilibrium.law x * size x) + 2 * (∫ x, P x * size x)
+
+theorem weightFactor_ge (P : PDF Velocity) : 1 ≤ weightFactor P := by
+  have u (Q : PDF Velocity) : 0 ≤ ∫ x, Q x * size x :=
+    integral_nonneg fun x => mul_nonneg (Q.nonneg _) (size_pos _).le
+  unfold weightFactor
+  linarith [u P,u Equilibrium.law]
+
+theorem weighted_approx (ip : Integrable kinetic P.prob) (m : 0 ≤ M)
+    (b : ∀ᵐ x, P x ≤ M) {ε : ℝ} (p : 0 < ε) (l : ε ≤ 1) :
+    ∃ Q : PDF Velocity, ContDiff ℝ ∞ Q.val ∧ GaussianBounds Q ∧
+      (∀ x, Q x ≤ initialCap M) ∧ Integrable (fun x => |Q x - P x| * size x) ∧
+      (∫ x, |Q x - P x| * size x) ≤ ε * weightFactor P := by
+  obtain ⟨g,k,d,r,j,wg⟩ := weighted_core ip m b p
+  have i : Integrable g := d.continuous.integrable_of_hasCompactSupport k
+  have a : lOne (P.val - g) ≤ ε :=
+    (integral_mono (P.int.sub i).abs j (fun x =>
+      le_mul_of_one_le_right (abs_nonneg _) (size_ge x))).trans wg
+  have u : |1 - ∫ x, g x| ≤ ε := by
+    rw [← P.mass,← integral_sub P.int i]
+    exact abs_integral_le_integral_abs.trans a
+  let Z := (∫ x, g x) + ε
+  have z : 1 ≤ Z := by unfold Z; linarith [(abs_le.mp u).2]
+  have zp := zero_lt_one.trans_le z
+  let G := Equilibrium.law
+  let f := fun x => g x + ε * G x
+  have y : Integrable f := i.add (G.int.const_mul ε)
+  have t : ContDiff ℝ ∞ f := d.add (contDiff_const.mul maxwell_smooth)
+  have w (x) : 0 ≤ f x := add_nonneg (r x).1 (mul_nonneg p.le (G.nonneg x))
+  have v : (∫ x, f x) = Z := by
+    unfold f Z
+    rw [integral_add i (G.int.const_mul ε),integral_const_mul,G.mass,mul_one]
+  let Q : PDF Velocity := {
+    val x := f x / Z
+    meas := t.continuous.measurable.div_const _
+    nonneg x := div_nonneg (w x) zp.le
+    int := y.div_const _
+    mass := by rw [integral_div,v,div_self zp.ne'] }
+  have e (x) : Q x ≤ f x := div_le_self (w x) z
+  refine ⟨Q,t.div_const _,?_,?_,?_⟩
+  · obtain ⟨C,h⟩ := core_le_gaussian k d.continuous
+    refine ⟨ε / Z,C + ε,div_pos p zp,fun x => ⟨?_,(e x).trans ?_⟩⟩
+    · change _ ≤ (g x + ε * G x) / Z
+      rw [div_mul_eq_mul_div]
+      exact div_le_div_of_nonneg_right (le_add_of_nonneg_left (r x).1) zp.le
+    · rw [add_mul]
+      exact add_le_add (h x) le_rfl
+  · exact fun x => (e x).trans (add_le_add (r x).2
+      ((mul_le_of_le_one_left (G.nonneg x) l).trans (Equilibrium.bounded x)))
+  · have upper : Z-1 ≤ 2*ε := by unfold Z; linarith [(abs_le.mp u).1]
+    have er (x) : |Q x - P x| ≤ |P x - g x| + ε * G x + 2*ε * P x := by
+      have eq : Q x * Z = g x + ε * G x := div_mul_cancel₀ _ zp.ne'
+      refine (le_mul_of_one_le_right (abs_nonneg _) z).trans ?_
+      rw [← abs_of_pos zp,← abs_mul,sub_mul,eq,abs_le]
+      constructor <;> linarith [le_abs_self (P x - g x),neg_le_abs (P x - g x),
+        mul_nonneg p.le (G.nonneg x),mul_le_mul_of_nonneg_right upper (P.nonneg x),
+        mul_le_mul_of_nonneg_right z (P.nonneg x)]
+    have bnd (x) : |Q x - P x| * size x ≤ |P x - g x| * size x +
+        ε * (G x * size x) + 2*ε * (P x * size x) := by
+      simpa only [add_mul,mul_assoc] using mul_le_mul_of_nonneg_right (er x) (size_pos x).le
+    have J := (j.add (gaussian_size_integral.const_mul ε)).add
+      ((size_integral ip).const_mul (2*ε))
+    have q : Integrable (fun x => |Q x - P x| * size x) :=
+      J.mono_nonneg ((Q.int.sub P.int).abs.1.mul size_cont.aestronglyMeasurable)
+        (ae_of_all _ fun x => mul_nonneg (abs_nonneg _) (size_pos x).le) (ae_of_all _ bnd)
+    refine ⟨q,(integral_mono q J bnd).trans ?_⟩
+    rw [integral_add' (j.add (gaussian_size_integral.const_mul ε)) ((size_integral ip).const_mul _),
+      integral_add' j (gaussian_size_integral.const_mul ε),integral_const_mul,integral_const_mul]
+    unfold weightFactor
+    linarith
+
+theorem weighted_sequence (ip : Integrable kinetic P.prob) (m : 0 ≤ M) (b : ∀ᵐ x, P x ≤ M) :
+    ∃ Q : ℕ → PDF Velocity, InitialApproximation P M Q ∧
+      ∀ j, Integrable (fun x => |Q j x - P x| * size x) ∧
+        (∫ x, |Q j x - P x| * size x) ≤ (1/2)^j := by
+  let δ (j : ℕ) := min (shrink j) ((1/2)^j)
+  have z := zero_lt_one.trans_le (weightFactor_ge P)
+  have p (j) : 0 < δ j / weightFactor P :=
+    div_pos (lt_min (shrink_pos j) (by positivity)) z
+  have u (j) := (div_le_self (show 0 ≤ δ j from
+    le_min (shrink_pos j).le (by positivity)) (weightFactor_ge P)).trans
+    ((min_le_left _ _).trans (shrink_le j))
+  choose Q d g c i h using fun j => weighted_approx ip m b (p j) (u j)
+  have k (j) : (∫ x, |Q j x - P x| * size x) ≤ δ j :=
+    (h j).trans_eq (div_mul_cancel₀ _ z.ne')
+  refine ⟨Q,⟨d,g,c,fun j => ?_⟩,fun j => ⟨i j,(k j).trans (min_le_right _ _)⟩⟩
+  refine (integral_mono ((Q j).int.sub P.int).abs (i j)
+    (fun x => le_mul_of_one_le_right (abs_nonneg _) (size_ge x))).trans ((k j).trans ?_)
+  exact (min_le_left _ _).trans (by linarith [shrink_pos j])
+
+end KacLandau.Appendix
+end
+end
+
+-- KacLandau.EntropyDataLimit
+section
+/-!
+# Entropy and energy convergence of the normalized positive densities
+
+Summability in the weighted norm gives a common integrable majorant
+for the weighted densities. The Gaussian reference inequality then
+controls negative entropy on the unbounded velocity space.
+-/
+
+noncomputable section
+open MeasureTheory Filter Set Real
+open scoped Topology
+namespace KacLandau.Appendix
+
+variable {P : PDF Velocity} {Q : ℕ → PDF Velocity} {M : ℝ}
+
+theorem weighted_envelope (ip : Integrable kinetic P.prob)
+    (a : ∀ j, Integrable (fun x => |Q j x - P x| * size x) ∧
+      (∫ x, |Q j x - P x| * size x) ≤ (1/2)^j) :
+    ∃ D : Velocity → ℝ, Integrable D ∧
+      ∀ᵐ x, (∀ j, Q j x * size x ≤ D x) ∧ Tendsto (fun j => Q j x) atTop (𝓝 (P x)) := by
+  let f (j : ℕ) (x : Velocity) := |Q j x - P x| * size x
+  have nn (j x) : 0 ≤ f j x := mul_nonneg (abs_nonneg _) (size_pos _).le
+  let E (x : Velocity) := ∑' j, ENNReal.ofReal (f j x)
+  have u (j : ℕ) : AEMeasurable (fun x => ENNReal.ofReal (f j x)) volume :=
+    (a j).1.aemeasurable.ennreal_ofReal
+  have me : AEMeasurable E volume := AEMeasurable.tsum u
+  have b : (∫⁻ x, E x) ≤ ENNReal.ofReal (∑' j : ℕ, (1/2:ℝ)^j) := by
+    unfold E
+    rw [lintegral_tsum u,ENNReal.ofReal_tsum_of_nonneg (fun _ => by positivity)
+      (summable_geometric_of_lt_one (by norm_num) (by norm_num))]
+    refine ENNReal.tsum_le_tsum fun j => ?_
+    rw [← ofReal_integral_eq_lintegral_ofReal (a j).1 (ae_of_all _ (nn j))]
+    exact ENNReal.ofReal_le_ofReal (a j).2
+  have h := (b.trans_lt ENNReal.ofReal_lt_top).ne
+  have d := integrable_toReal_of_lintegral_ne_top me h
+  refine ⟨_,(size_integral ip).add d,?_⟩
+  filter_upwards [ae_lt_top' me h] with x hx
+  have k : Summable (fun j => f j x) := by
+    simpa only [ENNReal.toReal_ofReal (nn _ _)] using
+      (ENNReal.summable_toReal (f := fun j => ENNReal.ofReal (f j x)) hx.ne)
+  refine ⟨fun j => ?_,?_⟩
+  · have y : f j x ≤ (E x).toReal :=
+      (ENNReal.ofReal_le_iff_le_toReal hx.ne).mp (ENNReal.le_tsum j)
+    have r := mul_le_mul_of_nonneg_right (le_abs_self (Q j x - P x)) (size_pos x).le
+    change Q j x * size x ≤ P x * size x + (E x).toReal
+    unfold f at y
+    linarith
+  rw [tendsto_iff_dist_tendsto_zero]
+  exact squeeze_zero (fun _ => dist_nonneg) (fun j => by
+    rw [Real.dist_eq]
+    exact le_mul_of_one_le_right (abs_nonneg _) (size_ge x)) k.tendsto_atTop_zero
+
+theorem entropy_majorant {x : Velocity} {u D : ℝ} (p : 0 ≤ u) (e : 1 ≤ M)
+    (b : u ≤ M) (d : u * size x ≤ D) :
+    ‖u * log u‖ ≤ (log M + 1) * D + exp (-kinetic x) := by
+  have q := log_weight_le u (exp (-kinetic x)) p (exp_pos _)
+  rw [log_exp] at q
+  have h := (le_mul_of_one_le_right p (size_ge x)).trans d
+  have r := mul_le_mul_of_nonneg_left h (log_nonneg e)
+  have z := mul_nonneg p (log_nonneg e)
+  have l := exp_pos (-kinetic x)
+  unfold size at d
+  rw [Real.norm_eq_abs,abs_le]
+  refine ⟨by linarith,?_⟩
+  rcases p.eq_or_lt with y|y
+  · rw [← y,zero_mul]
+    linarith
+  linarith [mul_le_mul_of_nonneg_left (log_le_log y b) p]
+
+theorem weighted_limit (ip : Integrable kinetic P.prob) (m : 0 ≤ M)
+    (h : InitialApproximation P M Q) (a : ∀ j, Integrable (fun x => |Q j x - P x| * size x) ∧
+      (∫ x, |Q j x - P x| * size x) ≤ (1/2)^j) :
+    (∀ j, Integrable kinetic (Q j).prob) ∧
+    Tendsto (fun j => ∫ x, kinetic x ∂(Q j).prob) atTop (𝓝 (∫ x, kinetic x ∂P.prob)) ∧
+    Tendsto (fun j => (Q j).entropy) atTop (𝓝 P.entropy) := by
+  obtain ⟨D,d,r⟩ := weighted_envelope ip a
+  have e : 1 ≤ initialCap M := by unfold initialCap; linarith [Equilibrium.cap_one]
+  have i (j) : AEStronglyMeasurable (fun x => Q j x * kinetic x) volume :=
+    ((Q j).meas.mul kinetic_cont.measurable).aestronglyMeasurable
+  have b (j) : ∀ᵐ x, ‖Q j x * kinetic x‖ ≤ D x := by
+    filter_upwards [r] with x hx
+    rw [Real.norm_of_nonneg (mul_nonneg ((Q j).nonneg x) (kinetic_nn x))]
+    exact (mul_le_mul_of_nonneg_left (le_add_of_nonneg_left zero_le_one)
+      ((Q j).nonneg x)).trans (hx.1 j)
+  refine ⟨fun j => (Q j).expect_int.mpr (d.mono' (i j) (b j)),?_,?_⟩
+  · simp only [PDF.expect]
+    exact tendsto_integral_of_dominated_convergence D i d b
+      (r.mono fun x hx => hx.2.mul_const (kinetic x))
+  have g : Integrable (fun x => exp (-kinetic x)) := by
+    simpa only [one_mul] using gaussian_int 1 one_pos
+  exact tendsto_integral_of_dominated_convergence _
+    (fun j => ((Q j).meas.mul (Q j).meas.log).aestronglyMeasurable)
+    ((d.const_mul (log (initialCap M)+1)).add g)
+    (fun j => r.mono fun x hx => entropy_majorant ((Q j).nonneg x) e (h.cap j x) (hx.1 j))
+    (r.mono fun _ hx => Real.continuous_mul_log.continuousAt.tendsto.comp hx.2)
+
+end KacLandau.Appendix
+end
+end
+
+-- KacLandau.EntropyDataTensor
+section
+/-! # Initial energy and entropy convergence at every particle number -/
+
+noncomputable section
+open MeasureTheory Filter Set Real Finset
+open scoped Topology
+namespace KacLandau.Appendix
+
+variable {P : PDF Velocity} {Q : ℕ → PDF Velocity} {M : ℝ}
+
+theorem product_energy (i : Integrable kinetic P.prob) (n : ℕ) :
+    Integrable energy (P.tensor n).prob ∧
+    (∫ x, energy x ∂(P.tensor n).prob) = n * ∫ x, kinetic x ∂P.prob := by
+  rw [PDF.prob_tensor]
+  have k (j : Fin n) : Integrable (fun x : Config n => kinetic (x j)) (law n P.prob) :=
+    (mp_eval P.prob j).integrable_comp_of_integrable i
+  have z (j : Fin n) : (∫ x : Config n, kinetic (x j) ∂law n P.prob) =
+      ∫ x, kinetic x ∂P.prob := mp_int (mp_eval P.prob j) i
+  unfold energy KacLandau.total
+  refine ⟨integrable_finsetSum _ (fun j _ => k j),?_⟩
+  rw [integral_finsetSum _ (fun j _ => k j)]
+  simp only [z,sum_const,card_univ,Fintype.card_fin,nsmul_eq_mul]
+
+theorem product_entropy (i : Integrable kinetic P.prob) (m : 1 ≤ M)
+    (b : ∀ᵐ x, P x ≤ M) (n : ℕ) : (P.tensor n).entropy = n * P.entropy := by
+  have l := P.log_int m b kinetic_nn i (by simpa using gaussian_int 1 one_pos)
+  have k (j : Fin n) : Integrable (fun x : Config n => log (P (x j))) (law n P.prob) :=
+    (mp_eval P.prob j).integrable_comp_of_integrable l
+  have z (j : Fin n) : (∫ x : Config n, log (P (x j)) ∂law n P.prob) =
+      ∫ x, log (P x) ∂P.prob := mp_int (mp_eval P.prob j) l
+  rw [PDF.entropy_eq,PDF.entropy_eq,PDF.prob_tensor,integral_congr_ae (P.tensor_log n),
+    integral_finsetSum _ (fun j _ => k j)]
+  simp only [z,sum_const,card_univ,Fintype.card_fin,nsmul_eq_mul]
+
+structure Prepared (P : PDF Velocity) (M : ℝ) (Q : ℕ → PDF Velocity) : Prop
+    extends InitialApproximation P M Q where
+  energy : ∀ n, Tendsto (fun j => ∫ x, KacLandau.energy x ∂((Q j).tensor n).prob)
+    atTop (𝓝 (∫ x, KacLandau.energy x ∂(P.tensor n).prob))
+  entropy : ∀ n, Tendsto (fun j => ((Q j).tensor n).entropy) atTop (𝓝 (P.tensor n).entropy)
+
+/-- One family of smooth Gaussian perturbations suffices for all N. -/
+theorem prepared_data (ip : Integrable kinetic P.prob) (m : 0 ≤ M) (b : ∀ᵐ x, P x ≤ M) :
+    ∃ Q : ℕ → PDF Velocity, Prepared P M Q := by
+  obtain ⟨Q,h,a⟩ := weighted_sequence ip m b
+  obtain ⟨iq,e,l⟩ := weighted_limit ip m h a
+  refine ⟨Q,h,fun n => ?_,fun n => ?_⟩
+  · rw [(product_energy ip n).2]
+    exact (e.const_mul (n:ℝ)).congr fun j => (product_energy (iq j) n).2.symm
+  have u : 1 ≤ initialCap M := by unfold initialCap; linarith [Equilibrium.cap_one]
+  rw [product_entropy ip (le_max_left 1 M) (b.mono fun _ hx => hx.trans (le_max_right _ _)) n]
+  exact (l.const_mul (n:ℝ)).congr fun j =>
+    (product_entropy (iq j) u (ae_of_all _ (h.cap j)) n).symm
+
+end KacLandau.Appendix
+end
+end
+
+-- KacLandau.EntropyDataRepresentative
+section
+/-!
+# A bounded representative of the limiting law
+
+A uniform pointwise cap passes to the limit on every time slice in the
+almost everywhere sense. Changing the representative on a spatial null
+set gives the pointwise cap required by the entropy tests. At time zero
+the representative is exactly the given tensor product.
+-/
+
+noncomputable section
+open MeasureTheory Filter Set
+open scoped Topology
+namespace KacLandau.Appendix
+open Barrier Barrier.Entropy
+
+variable {n : ℕ} {T γ M : ℝ} {P : PDF Velocity} {Q : ℕ → PDF Velocity}
+
+theorem bounded_representative (R : PDF (Config n)) (m : 1 ≤ M) (a : ∀ᵐ x, R x ≤ M) :
+    ∃ S : PDF (Config n), S.prob = R.prob ∧ ∀ x, S x ≤ M := by
+  let f (x : Config n) := min (R x) M
+  have e : R.val =ᵐ[volume] f := a.mono fun _ h => (min_eq_left h).symm
+  let S : PDF (Config n) :=
+    ⟨f,R.meas.min measurable_const,fun x => le_min (R.nonneg x) (zero_le_one.trans m),
+      R.int.congr e,(integral_congr_ae e).symm.trans R.mass⟩
+  exact ⟨S,withDensity_congr_ae (e.symm.mono fun _ h => congrArg ENNReal.ofReal h),
+    fun _ => min_le_right _ _⟩
+
+theorem limit_cap {G : ℝ → PDF (Config n)} {U : ℕ → ℝ → PDF (Config n)}
+    {χ : ℝ → ℝ} (u : ∀ j, Flow γ (radius j) χ T (U j))
+    (m : 1 ≤ M) (b : ∀ j x, U j 0 x ≤ M)
+    (l : ∀ φ : Config n → ℝ, Integrable φ →
+      TendstoUniformlyOn (fun j t => ∫ x, φ x ∂(U j t).prob)
+        (fun t => ∫ x, φ x ∂(G t).prob) subnet (Icc 0 T))
+    {t : ℝ} (ht : t ∈ Icc 0 T) : ∀ᵐ x, G t x ≤ M := by
+  apply PDF.test_cap m
+  intro φ d k
+  have i := d.continuous.integrable_of_hasCompactSupport k (μ := volume)
+  refine le_of_tendsto ((l φ i).tendsto_at ht) (.of_forall fun j => ?_)
+  have h : ∀ᵐ x, U j t x ≤ M := ae_of_all _ fun x => by
+    simpa only [one_mul] using (u j).pde.signed_le (σ := 1) (B := M)
+      (radius_pos _).le (fun r => ((u j).cut.unit r).1) (fun y => by simpa using b j y) ht x
+  have p := zero_lt_one.trans_le m
+  obtain ⟨s⟩ := Scheme.Start.exists_of_cap p h
+  rw [s.expect]
+  exact mul_le_mul_of_nonneg_left ((le_abs_self _).trans (pair_le i s.test)) p.le
+
+theorem Prepared.bounded_limit (h : Prepared P M Q)
+    (m : 0 ≤ M) (b : ∀ᵐ v, P v ≤ M)
+    (sol : ClassicalSolvability γ (T+1) n) (lo : -3 ≤ γ) (hi : γ ≤ 1) (p : 0 ≤ T) :
+    ∃ (U : ℕ → ℝ → PDF (Config n)) (G : ℝ → PDF (Config n)),
+      (∀ j, U j 0 = (Q j).tensor n) ∧ (∀ j, Flow γ (radius j) cutoffProfile T (U j)) ∧
+      G 0 = P.tensor n ∧ (∀ t ∈ Ioc 0 T, ∀ x, G t x ≤ (initialCap M)^n) ∧
+      IntegratedWeak (landauMaster γ n) T (P.tensor n) G ∧
+      ∀ φ : Config n → ℝ, Integrable φ →
+        TendstoUniformlyOn (fun j t => ∫ x, φ x ∂(U j t).prob)
+          (fun t => ∫ x, φ x ∂(G t).prob) subnet (Icc 0 T) := by
+  obtain ⟨U,R,e,u,_,w,l⟩ := h.toInitialApproximation.joint_limit m b sol lo hi p
+  have z : 1 ≤ (initialCap M)^n :=
+    one_le_pow₀ (by unfold initialCap; linarith [Equilibrium.cap_one])
+  have q (j x) : U j 0 x ≤ (initialCap M)^n := by rw [e]; exact h.tensor_cap j n x
+  have k (s : ℝ) : ∃ S : PDF (Config n), S.prob = (R s).prob ∧ (s = 0 → S = P.tensor n) ∧
+      (s ∈ Ioc 0 T → ∀ x, S x ≤ (initialCap M)^n) := by
+    by_cases a : s = 0
+    · subst s
+      exact ⟨_,w.initial.symm,fun _ => rfl,fun hs => (lt_irrefl _ hs.1).elim⟩
+    by_cases y : s ∈ Ioc 0 T
+    · obtain ⟨S,r,d⟩ := bounded_representative (R s) z
+        (limit_cap u z q l (Ioc_subset_Icc_self y))
+      exact ⟨S,r,fun v => (a v).elim,fun _ => d⟩
+    exact ⟨R s,rfl,fun v => (a v).elim,fun v => (y v).elim⟩
+  choose G r v d using k
+  refine ⟨U,G,e,u,v 0 rfl,d,⟨(r 0).trans w.initial,?_,?_⟩,?_⟩
+  · refine ⟨(initialCap M)^n,?_⟩
+    rw [← restrict_Ioc_eq_restrict_Icc]
+    filter_upwards [ae_restrict_mem measurableSet_Ioc] with s hs
+    exact ae_of_all _ (d s hs)
+  · intro φ a c
+    simp_rw [r]
+    exact w.equation φ a c
+  intro φ i
+  simp_rw [r]
+  exact l φ i
+
+end KacLandau.Appendix
+end
+end
+
+-- KacLandau.EntropyData
+section
+/-!
+# Appendix A. Construction with the entropy inequality
+
+Starting from bounded one-particle data with finite kinetic energy, the
+weighted Gaussian regularization gives a common sequence for the weak
+equation, the exact regularized balance and the limiting entropy inequality.
+The only existence input is classical solvability of the smooth strictly
+parabolic equations on a slightly larger interval.
+-/
+
+noncomputable section
+open Set Filter MeasureTheory
+open scoped Topology
+namespace KacLandau.Appendix
+open Barrier Barrier.Entropy
+
+variable {n : ℕ} {γ T M : ℝ} {P : PDF Velocity} {Q : ℕ → PDF Velocity}
+  {U : ℕ → ℝ → PDF (Config n)} {G : ℝ → PDF (Config n)}
+
+theorem Prepared.inequality (h : Prepared P M Q) (ip : Integrable kinetic P.prob)
+    (m : 0 ≤ M) (e : ∀ j, U j 0 = (Q j).tensor n)
+    (u : ∀ j, Flow γ (radius j) cutoffProfile T (U j))
+    (v : G 0 = P.tensor n) (b : ∀ s ∈ Ioc 0 T, ∀ x, G s x ≤ (initialCap M)^n)
+    (w : IntegratedWeak (landauMaster γ n) T (P.tensor n) G)
+    (l : ∀ φ : Config n → ℝ, Integrable φ →
+      TendstoUniformlyOn (fun j t => ∫ x, φ x ∂(U j t).prob)
+        (fun t => ∫ x, φ x ∂(G t).prob) subnet (Icc 0 T))
+    {t : ℝ} (ht : t ∈ Icc 0 T) :
+    IsLUB (⋃ k, costs γ G t k) (dissipation γ G t) ∧
+    0 ≤ dissipation γ G t ∧
+    dissipation γ G t ≤ liminf (Barrier.Entropy.total γ cutoffProfile U t) subnet ∧
+    (G t).entropy + dissipation γ G t ≤ (P.tensor n).entropy := by
+  rcases ht.1.eq_or_lt with ht0|ht0
+  · subst t
+    have z : (⋃ k, costs γ G 0 k) = {0} := by
+      ext x
+      constructor
+      · intro hx
+        obtain ⟨k,f,_,rfl⟩ := mem_iUnion.mp hx
+        simp [action]
+      intro hx
+      rw [mem_singleton_iff.mp hx]
+      exact mem_iUnion.mpr ⟨0,zero_cost⟩
+    have y : Barrier.Entropy.total γ cutoffProfile U 0 = fun _ => 0 :=
+      funext fun j => by simp [Barrier.Entropy.total]
+    simp [dissipation,z,v,y,isLUB_singleton]
+  have hm : 1 ≤ (initialCap M)^n :=
+    one_le_pow₀ (by unfold initialCap; linarith [Equilibrium.cap_one])
+  have q (j x) : U j 0 x ≤ (initialCap M)^n := by rw [e]; exact h.tensor_cap j n x
+  have j : Integrable KacLandau.energy (G 0).prob := by rw [v]; exact (product_energy ip n).1
+  have y : Tendsto (fun j => ∫ x, KacLandau.energy x ∂(U j 0).prob) subnet
+      (𝓝 (∫ x, KacLandau.energy x ∂(G 0).prob)) := by
+    simp_rw [e,v]
+    exact (h.energy n).mono_left subnet_le
+  have r : Tendsto (fun j => (U j 0).entropy) subnet (𝓝 (G 0).entropy) := by
+    simp_rw [e,v]
+    exact (h.entropy n).mono_left subnet_le
+  have z := entropy_inequality u w ht hm q (b _ ⟨ht0,ht.2⟩) j y l r
+  rwa [v] at z
+
+/-- A bounded weak solution with finite conserved energy and the entropy
+inequality. The approximants converge uniformly in time against every
+Lebesgue integrable test. No convergence of initial energies or entropies,
+nor any regularized entropy estimate, is assumed. -/
+theorem weak_entropy_from_classical (sol : ClassicalSolvability γ (T+1) n)
+    (lo : -3 ≤ γ) (hi : γ ≤ 1) (p : 0 ≤ T) (ip : Integrable kinetic P.prob)
+    (m : 0 ≤ M) (b : ∀ᵐ x, P x ≤ M) :
+    ∃ (Q : ℕ → PDF Velocity) (U : ℕ → ℝ → PDF (Config n)) (G : ℝ → PDF (Config n)),
+      Prepared P M Q ∧ (∀ j, U j 0 = (Q j).tensor n) ∧
+      (∀ j, Flow γ (radius j) cutoffProfile T (U j)) ∧
+      (∀ t ∈ Icc 0 T, Balance γ cutoffProfile U t) ∧
+      G 0 = P.tensor n ∧ (∀ t ∈ Ioc 0 T, ∀ x, G t x ≤ (initialCap M)^n) ∧
+      IntegratedWeak (landauMaster γ n) T (P.tensor n) G ∧
+      (∀ φ : Config n → ℝ, Integrable φ →
+        TendstoUniformlyOn (fun j t => ∫ x, φ x ∂(U j t).prob)
+          (fun t => ∫ x, φ x ∂(G t).prob) subnet (Icc 0 T)) ∧
+      ∀ t ∈ Icc 0 T, Integrable energy (G t).prob ∧
+        (∫ x, energy x ∂(G t).prob) = n * (∫ x, kinetic x ∂P.prob) ∧
+        IsLUB (⋃ k, costs γ G t k) (dissipation γ G t) ∧
+        0 ≤ dissipation γ G t ∧
+        dissipation γ G t ≤ liminf (Barrier.Entropy.total γ cutoffProfile U t) subnet ∧
+        (G t).entropy + dissipation γ G t ≤ n * P.entropy := by
+  obtain ⟨Q,h⟩ := prepared_data ip m b
+  obtain ⟨U,G,e,u,v,c,w,l⟩ := h.bounded_limit m b sol lo hi p
+  refine ⟨Q,U,G,h,e,u,fun _ ht => balance_of_flows u ht,v,c,w,l,fun t ht => ?_⟩
+  have j : Integrable energy (G 0).prob := by rw [v]; exact (product_energy ip n).1
+  obtain ⟨i,z⟩ := conserve_energy w j ht
+  rw [v,(product_energy ip n).2] at z
+  refine ⟨i,z,?_⟩
+  have a := h.inequality ip m e u v c w l ht
+  rwa [product_entropy ip (le_max_left 1 M)
+    (b.mono fun _ hx => hx.trans (le_max_right _ _)) n] at a
+
+/-- A common absolute entropy and dissipation bound for all viscosities
+and all times on the compact interval. The initial energy convergence
+controls the moment term in the Gaussian reference inequality. -/
+theorem uniform_entropy_bound (h : Prepared P M Q) (m : 0 ≤ M)
+    (e : ∀ j, U j 0 = (Q j).tensor n) (u : ∀ j, Flow γ (radius j) cutoffProfile T (U j)) :
+    ∃ K : ℝ, ∀ j t, t ∈ Icc 0 T →
+      Integrable (density (U j t).val) ∧ (∫ x, ‖density (U j t).val x‖) ≤ K ∧
+      Barrier.Entropy.total γ cutoffProfile U t j +
+        radius j * (∫ s in Ioc 0 t, heat (U j s)) ≤ 2 * K := by
+  obtain ⟨C,b⟩ := (h.energy n).bddAbove_range
+  have hm : 1 ≤ (initialCap M)^n :=
+    one_le_pow₀ (by unfold initialCap; linarith [Equilibrium.cap_one])
+  let K := Real.log ((initialCap M)^n) + (C + 6 * n * T) +
+    ∫ x : Config n, Real.exp (-energy x)
+  have d (j t) (ht : t ∈ Icc 0 T) :
+      Integrable (density (U j t).val) ∧ (∫ x, ‖density (U j t).val x‖) ≤ K := by
+    have a := u j
+    have r : Integrable (fun x => energy x * U j 0 x) := by
+      simpa only [mul_comm (energy _)] using (U j 0).expect_int.mp a.moment
+    obtain ⟨i,z⟩ := a.pde.energy_identity
+      (a.pde.weak (rate_cont γ a.heat_pos a.cut.cont a.cut.near) a.rhs)
+      (fun s _ x => (U j s).nonneg x) (U j 0).int r ht
+    have cap (x) : U j t x ≤ (initialCap M)^n := by
+      simpa only [one_mul] using a.pde.signed_le (σ := 1) (B := (initialCap M)^n)
+        (radius_pos _).le (fun r => (a.cut.unit r).1)
+        (fun y => by rw [e,one_mul]; exact h.tensor_cap j n y) ht x
+    obtain ⟨k,q⟩ := density_bound (U j t) hm cap i
+    refine ⟨k,q.trans ?_⟩
+    have l : (∫ x, energy x * U j 0 x) ≤ C := by
+      rw [e]
+      simpa only [PDF.expect,mul_comm (energy _)] using b (mem_range_self j)
+    have w : 6 * (n:ℝ) * radius j * t ≤ 6 * n * T :=
+      (mul_le_mul_of_nonneg_right (mul_le_of_le_one_right (by positivity : 0 ≤ 6 * (n:ℝ))
+        (show radius j ≤ 1 from shrink_le j)) ht.1).trans
+          (mul_le_mul_of_nonneg_left ht.2 (by positivity))
+    rw [z,(U j 0).mass,mul_one]
+    exact add_le_add (add_le_add le_rfl (add_le_add l w)) le_rfl
+  have en (j t) (ht : t ∈ Icc 0 T) : |(U j t).entropy| ≤ K :=
+    (norm_integral_le_integral_norm (density (U j t).val)).trans (d j t ht).2
+  refine ⟨K,fun j t ht => ⟨(d j t ht).1,(d j t ht).2,?_⟩⟩
+  linarith [(abs_le.mp (en j t ht)).1,
+    (abs_le.mp (en j 0 (left_mem_Icc.mpr (ht.1.trans ht.2)))).2,
+    (balance_of_flows u ht j).2]
+
+end KacLandau.Appendix
+end
+end
+
+-- KacLandau.EntropyWeakRiesz
+section
+/-!
+# Hilbert representation of a bounded quadratic variational problem
+
+The test family is indexed by the exclusion radius around each collision
+diagonal. Its images in the ambient Hilbert space form a subspace, even
+when distinct fields agree almost everywhere. The quadratic bound makes
+the linear functional independent of this choice of representative.
+-/
+
+noncomputable section
+open MeasureTheory Set Filter Real
+open scoped RealInnerProductSpace
+namespace KacLandau.Barrier.Entropy
+
+private theorem bounded_scalar {x r C : ℝ} (c : 0 ≤ C) (p : 0 ≤ r)
+    (h : ∀ t : ℝ, 2 * (t * x) - (|t| * r)^2 ≤ C) : |x| ≤ √C * r := by
+  have e (t : ℝ) := h t
+  simp only [mul_pow,sq_abs] at e
+  rcases p.eq_or_lt with hr|hr
+  · by_cases z : x = 0
+    · simp [z,← hr]
+    have a := e ((C+1)/x)
+    rw [div_mul_cancel₀ _ z,← hr] at a
+    linarith
+  rw [← Real.sqrt_sq p,← Real.sqrt_mul c]
+  apply Real.le_sqrt_of_sq_le
+  rw [sq_abs]
+  have u := e (x / r^2)
+  field_simp at u
+  nlinarith
+
+theorem score_of_variational {H X : Type} [NormedAddCommGroup H] [InnerProductSpace ℝ H]
+    [CompleteSpace H] (A : X → H) (B : X → ℝ) (z : X) (az : A z = 0) (bz : B z = 0)
+    (add : ∀ x y : X, ∃ w, A w = A x + A y ∧ B w = B x + B y)
+    (smul : ∀ r : ℝ, ∀ x : X, ∃ w, A w = r • A x ∧ B w = r * B x)
+    {C : ℝ} (h : ∀ x, 2 * B x - ‖A x‖ ^ 2 ≤ C) :
+    ∃ v : H, ‖v‖^2 ≤ C ∧ ∀ x, ⟪v,A x⟫ = B x := by
+  have c : 0 ≤ C := by simpa [az,bz] using h z
+  have bound (x) : |B x| ≤ √C * ‖A x‖ := by
+    apply bounded_scalar c (norm_nonneg _)
+    intro r
+    obtain ⟨w,p,q⟩ := smul r x
+    simpa only [p,q,norm_smul,Real.norm_eq_abs] using h w
+  have unique (x y) (e : A x = A y) : B x = B y := by
+    obtain ⟨w,p,q⟩ := smul (-1) y
+    obtain ⟨b,r,s⟩ := add x w
+    have m := bound b
+    rw [r,p,e,neg_one_smul,add_neg_cancel,norm_zero,mul_zero,s,q,neg_one_mul,
+      ← sub_eq_add_neg,abs_nonpos_iff] at m
+    exact sub_eq_zero.mp m
+  let S : Submodule ℝ H := {
+    carrier := range A
+    zero_mem' := ⟨z,az⟩
+    add_mem' := by
+      rintro _ _ ⟨x,rfl⟩ ⟨y,rfl⟩
+      obtain ⟨w,p,_⟩ := add x y
+      exact ⟨w,p⟩
+    smul_mem' := by
+      rintro r _ ⟨x,rfl⟩
+      obtain ⟨w,p,_⟩ := smul r x
+      exact ⟨w,p⟩ }
+  choose g hg using (show ∀ x : S, ∃ y, A y = x.val from fun x => x.property)
+  let L : S →ₗ[ℝ] ℝ := {
+    toFun := fun x => B (g x)
+    map_add' := by
+      intro x y
+      obtain ⟨w,p,q⟩ := add (g x) (g y)
+      refine (unique _ w ?_).trans q
+      rw [hg,p,hg,hg]; rfl
+    map_smul' := by
+      intro r x
+      obtain ⟨w,p,q⟩ := smul r (g x)
+      refine (unique _ w ?_).trans q
+      rw [hg,p,hg]; rfl }
+  have l (x : S) : ‖L x‖ ≤ √C * ‖x‖ := by
+    have d := bound (g x)
+    rw [hg] at d
+    exact (Real.norm_eq_abs _).le.trans d
+  obtain ⟨D,d,m⟩ := exists_extension_norm_eq S (L.mkContinuous _ l)
+  refine ⟨(InnerProductSpace.toDual ℝ H).symm D,?_,fun x => ?_⟩
+  · rw [LinearIsometryEquiv.norm_map,m]
+    exact (pow_le_pow_left₀ (norm_nonneg _) (L.mkContinuous_norm_le (Real.sqrt_nonneg _) l)
+      2).trans_eq (Real.sq_sqrt c)
+  rw [← InnerProductSpace.toDual_apply_apply,LinearIsometryEquiv.apply_symm_apply]
+  let y : S := ⟨A x,mem_range_self x⟩
+  exact (d y).trans (unique (g y) x (hg y))
+
+end KacLandau.Barrier.Entropy
+end
+end
+
+-- KacLandau.EntropyWeakField
+section
+/-! # Compact angular fields as vectors in the density-weighted L² space -/
+
+noncomputable section
+open MeasureTheory Set Filter Real
+open scoped Topology RealInnerProductSpace
+namespace KacLandau.Barrier.Entropy
+
+variable {n k j : ℕ} {χ : ℝ → ℝ}
+
+abbrev ScoreSpace (g : PDF (Config n)) := PiLp 2 (fun _ : Label n => Lp ℝ 2 g.prob)
+
+namespace Field
+
+def empty (n : ℕ) : Field n 0 :=
+  ⟨fun _ => 0,fun _ => contDiff_const,fun _ => by unfold HasCompactSupport; simp,
+    fun _ _ h => by simp at h⟩
+
+private theorem anti_radius (h : k ≤ j) : radius j ≤ radius k :=
+  one_div_le_one_div_of_le (by positivity) (by exact_mod_cast Nat.add_le_add_right h 1)
+
+def join (u : Field n k) (v : Field n j) : Field n (max k j) where
+  val l x := u.val l x + v.val l x
+  smooth l := (u.smooth l).add (v.smooth l)
+  compact l := (u.compact l).add (v.compact l)
+  away l x h := by
+    rcases tsupport_add _ _ h with a|a
+    · exact (anti_radius (le_max_left _ _)).trans (u.away l x a)
+    exact (anti_radius (le_max_right _ _)).trans (v.away l x a)
+
+def scale (u : Field n k) (r : ℝ) : Field n k where
+  val l x := r * u.val l x
+  smooth l := contDiff_const.mul (u.smooth l)
+  compact l := (u.compact l).mul_left
+  away l x h := u.away l x (tsupport_mul_subset_right (f := fun _ => r) h)
+
+def source (u : Field n k) (γ : ℝ) (l : Label n) (x : Config n) :=
+  -(fullRate γ l x * tangent l (u.val l) x)
+
+def test (u : Field n k) (γ : ℝ) (l : Label n) (x : Config n) :=
+  √(fullRate γ l x) * u.val l x
+
+variable (u : Field n k) (γ : ℝ) (c : Cut χ) (g : PDF (Config n))
+
+include c in
+theorem local_rate (l : Label n) :
+    ∃ w : Config n → ℝ, Continuous w ∧ EqOn w (fullRate γ l) (tsupport (u.val l)) := by
+  obtain ⟨m,r⟩ := (radius_lim.eventually (gt_mem_nhds (half_pos (radius_pos k)))).exists
+  refine ⟨rate γ (radius m) χ l,rate_cont γ (radius_pos m) c.cont c.near l,?_⟩
+  intro x hx
+  have h := (le_div_iff₀ (radius_pos m)).mpr
+    (show 2 * radius m ≤ ‖rel l x‖ by linarith [u.away l x hx])
+  rw [rate,c.far _ h,one_mul,fullRate]
+
+include c in
+theorem source_int (l : Label n) : Integrable (u.source γ l) g.prob := by
+  obtain ⟨w,d,e⟩ := u.local_rate γ c l
+  have a : u.source γ l = fun x => -(w x * tangent l (u.val l) x) := by
+    funext x
+    by_cases h : x ∈ tsupport (u.val l)
+    · rw [source,e h]
+    simp [source,tangent_zero l h]
+  rw [a]
+  obtain ⟨C,b⟩ := (show HasCompactSupport (fun x => w x * tangent l (u.val l) x)
+    from (tangent_compact l (u.compact l)).mul_left).exists_bound_of_continuous
+      (d.mul (tangent_cont l (u.smooth l)))
+  exact ((integrable_const C).mono' (d.mul (tangent_cont l (u.smooth l))).aestronglyMeasurable
+    (ae_of_all _ b)).neg
+
+include c in
+theorem test_mem (l : Label n) : MemLp (u.test γ l) 2 g.prob := by
+  obtain ⟨w,d,e⟩ := u.local_rate γ c l
+  have a : u.test γ l = fun x => √(w x) * u.val l x := by
+    funext x
+    by_cases h : x ∈ tsupport (u.val l)
+    · rw [test,e h]
+    simp [test,image_eq_zero_of_notMem_tsupport h]
+  rw [a]
+  have t := d.sqrt.mul (u.smooth l).continuous
+  obtain ⟨C,b⟩ := (show HasCompactSupport (fun x => √(w x) * u.val l x)
+    from (u.compact l).mul_left).exists_bound_of_continuous t
+  exact MemLp.of_bound t.aestronglyMeasurable C (ae_of_all _ b)
+
+def vector (u : Field n k) (γ : ℝ) (c : Cut χ) (g : PDF (Config n)) : ScoreSpace g :=
+  WithLp.toLp 2 (fun l => (u.test_mem γ c g l).toLp _)
+
+def linear (u : Field n k) (γ : ℝ) (g : PDF (Config n)) :=
+  ∑ l, ∫ x, u.source γ l x ∂g.prob
+
+theorem vector_norm (u : Field n k) (γ : ℝ) (c : Cut χ) (g : PDF (Config n)) :
+    ‖u.vector γ c g‖^2 = ∑ l, ∫ x, (u.test γ l x)^2 ∂g.prob := by
+  rw [PiLp.norm_sq_eq_of_L2]
+  refine Finset.sum_congr rfl fun l _ => ?_
+  change ‖(u.test_mem γ c g l).toLp _‖^2 = _
+  rw [← real_inner_self_eq_norm_sq,L2.inner_def]
+  exact integral_congr_ae ((u.test_mem γ c g l).coeFn_toLp.mono fun x hx => by
+    simp only [Real.inner_apply,hx,sq])
+
+theorem cost_eq (u : Field n k) (γ : ℝ) (c : Cut χ) (g : PDF (Config n)) :
+    (∫ x, u.cost γ x ∂g.prob) = 2 * u.linear γ g - ‖u.vector γ c g‖^2 := by
+  have e (l : Label n) (x : Config n) : potential l (fullRate γ l) (u.val l) x =
+      2 * u.source γ l x - (u.test γ l x)^2 := by
+    rw [potential,source,test,mul_pow,Real.sq_sqrt (full_nn _ _ _)]
+    ring
+  simp only [cost,e,linear,vector_norm u γ c g]
+  rw [integral_finsetSum _ (fun l _ => ((u.source_int γ c g l).const_mul 2).sub'
+    (u.test_mem γ c g l).integrable_sq),Finset.mul_sum,← Finset.sum_sub_distrib]
+  exact Finset.sum_congr rfl fun l _ => by
+    rw [integral_sub ((u.source_int γ c g l).const_mul 2) (u.test_mem γ c g l).integrable_sq,
+      integral_const_mul]
+
+end Field
+end KacLandau.Barrier.Entropy
+end
+end
+
+-- KacLandau.EntropyWeakScore
+section
+/-!
+# A weak angular logarithmic derivative without positivity assumptions
+
+Each component of the score includes the square root of the angular
+collision rate. Its distributional characterization tests against compact
+fields off the corresponding collision diagonal. The ambient L² space is
+taken with respect to the full probability law, including its zero set.
+-/
+
+noncomputable section
+open MeasureTheory Set Filter Real
+open scoped Topology RealInnerProductSpace
+namespace KacLandau.Barrier.Entropy
+
+variable {n k j : ℕ} {χ : ℝ → ℝ} {γ C : ℝ} {g : PDF (Config n)}
+
+namespace Field
+
+variable (γ : ℝ) (c : Cut χ) (g : PDF (Config n)) (u : Field n k) (v : Field n j)
+
+theorem vector_join : (u.join v).vector γ c g = u.vector γ c g + v.vector γ c g := by
+  ext1 l
+  rw [PiLp.add_apply]
+  apply Lp.ext
+  filter_upwards [Lp.coeFn_add ((u.test_mem γ c g l).toLp _) ((v.test_mem γ c g l).toLp _),
+    ((u.join v).test_mem γ c g l).coeFn_toLp,(u.test_mem γ c g l).coeFn_toLp,
+    (v.test_mem γ c g l).coeFn_toLp] with x ha hb hc hd
+  exact hb.trans ((show (u.join v).test γ l x = _ from mul_add _ _ _).trans
+    ((congrArg₂ (· + ·) hc hd).symm.trans ha.symm))
+
+theorem vector_scale (r : ℝ) : (u.scale r).vector γ c g = r • u.vector γ c g := by
+  ext1 l
+  rw [PiLp.smul_apply]
+  apply Lp.ext
+  filter_upwards [Lp.coeFn_smul r ((u.test_mem γ c g l).toLp _),
+    ((u.scale r).test_mem γ c g l).coeFn_toLp,(u.test_mem γ c g l).coeFn_toLp] with x ha hb hc
+  exact hb.trans ((show (u.scale r).test γ l x = r * u.test γ l x from mul_left_comm _ _ _).trans
+    ((congrArg (r * ·) hc).symm.trans ha.symm))
+
+include c in
+theorem linear_join : (u.join v).linear γ g = u.linear γ g + v.linear γ g := by
+  simp only [linear,← Finset.sum_add_distrib]
+  refine Finset.sum_congr rfl fun l _ => ?_
+  rw [← integral_add (u.source_int γ c g l) (v.source_int γ c g l)]
+  refine integral_congr_ae (ae_of_all _ fun x => ?_)
+  simp only [source,join,tangent,fderiv_fun_add ((u.smooth l).differentiable one_ne_zero x)
+    ((v.smooth l).differentiable one_ne_zero x),_root_.add_apply]
+  ring
+
+theorem linear_scale (r : ℝ) : (u.scale r).linear γ g = r * u.linear γ g := by
+  simp only [linear,Finset.mul_sum]
+  refine Finset.sum_congr rfl fun l _ => ?_
+  rw [← integral_const_mul]
+  refine integral_congr_ae (ae_of_all _ fun x => ?_)
+  simp only [source,scale,tangent,fderiv_const_mul ((u.smooth l).differentiable one_ne_zero x),
+    _root_.smul_apply,smul_eq_mul]
+  ring
+
+end Field
+
+/-- Distributional angular derivative in the weighted probability space.
+The test factor on the left is the square root of the rate times the
+field, while the right side is minus the integral of its angular derivative
+times the full rate. -/
+def WeakScore (γ : ℝ) (g : PDF (Config n)) (v : ScoreSpace g) : Prop :=
+  ∀ k (u : Field n k), (∑ l, ∫ x, v.ofLp l x * u.test γ l x ∂g.prob) = u.linear γ g
+
+theorem weakScore_iff (c : Cut χ) (v : ScoreSpace g) :
+    WeakScore γ g v ↔ ∀ k (u : Field n k), ⟪v,u.vector γ c g⟫ = u.linear γ g := by
+  have a (k) (u : Field n k) : ⟪v,u.vector γ c g⟫ =
+      ∑ l, ∫ x, v.ofLp l x * u.test γ l x ∂g.prob := by
+    rw [PiLp.inner_apply]
+    refine Finset.sum_congr rfl fun l _ => ?_
+    rw [L2.inner_def]
+    refine integral_congr_ae ((u.test_mem γ c g l).coeFn_toLp.mono fun x hx => ?_)
+    change ⟪v.ofLp l x,(u.test_mem γ c g l).toLp _ x⟫ = _
+    simp only [Real.inner_apply,hx]
+  simp only [a,WeakScore]
+
+theorem weakScore_exists (c : Cut χ)
+    (b : ∀ k (u : Field n k), (∫ x, u.cost γ x ∂g.prob) ≤ C) :
+    ∃ v : ScoreSpace g, ‖v‖^2 ≤ C ∧ WeakScore γ g v := by
+  let A (u : Σ k, Field n k) := u.2.vector γ c g
+  let B (u : Σ k, Field n k) := u.2.linear γ g
+  let z : Σ k, Field n k := ⟨0,(Field.empty n).scale 0⟩
+  have az : A z = 0 := by simp [A,z,Field.vector_scale]
+  have bz : B z = 0 := by simp [B,z,Field.linear_scale]
+  have y : ∃ v : ScoreSpace g, ‖v‖^2 ≤ C ∧ ∀ u, ⟪v,A u⟫ = B u := by
+    refine score_of_variational A B z az bz (fun x y => ?_) (fun r x => ?_) (fun x => ?_)
+    · exact ⟨⟨_,x.2.join y.2⟩,Field.vector_join γ c g _ _,Field.linear_join γ c g _ _⟩
+    · exact ⟨⟨_,x.2.scale r⟩,Field.vector_scale γ c g _ _,Field.linear_scale γ g _ _⟩
+    exact (x.2.cost_eq γ c g).symm.le.trans (b _ _)
+  obtain ⟨v,p,q⟩ := y
+  exact ⟨v,p,(weakScore_iff c v).mpr fun k u => q ⟨k,u⟩⟩
+
+theorem WeakScore.bound {v : ScoreSpace g} (h : WeakScore γ g v) (c : Cut χ) (u : Field n k) :
+    (∫ x, u.cost γ x ∂g.prob) ≤ ‖v‖^2 := by
+  rw [u.cost_eq γ c g,← (weakScore_iff c v).mp h k u]
+  nlinarith [real_inner_le_norm v (u.vector γ c g),sq_nonneg (‖v‖ - ‖u.vector γ c g‖)]
+
+end KacLandau.Barrier.Entropy
+end
+end
+
+-- KacLandau.EntropyWeakTime
+section
+/-!
+# Weak angular scores for a nonsmooth curve of densities
+
+The countable subgraph argument and Fatou's lemma give a finite bound for
+the spatial variational problem at almost every time. Hilbert duality gives
+a weighted logarithmic derivative on each of these slices. We obtain the
+exact time integral of its squared norm and the lower bound for every
+other family of weak scores with integrable squared norm.
+-/
+
+noncomputable section
+open MeasureTheory Set Filter Real
+open scoped Topology RealInnerProductSpace
+namespace KacLandau.Barrier.Entropy
+
+variable {n k : ℕ} {χ : ℝ → ℝ} {γ t : ℝ} {G : ℝ → PDF (Config n)}
+
+theorem Step.score_bound {u : ℝ → Config n → ℝ} (h : Step γ k u)
+    {s : ℝ} {v : ScoreSpace (G s)} (a : WeakScore γ (G s) v) (c : Cut χ) :
+    value G u s ≤ ‖v‖^2 := by
+  induction h with
+  | zero => simp [value]
+  | fixed w => exact a.bound c w
+  | split d hd _ _ ha hb =>
+    by_cases e : s ∈ d
+    · simpa only [value,piecewise_eq_of_mem d _ _ e] using ha
+    simpa only [value,piecewise_eq_of_notMem d _ _ e] using hb
+
+theorem minimal_score (c : Cut χ) (p : PairContinuous t G)
+    {v : ∀ s, ScoreSpace (G s)}
+    (a : ∀ᵐ s ∂volume.restrict (Ioc 0 t), WeakScore γ (G s) (v s))
+    (i : IntegrableOn (fun s => ‖v s‖^2) (Ioc 0 t)) :
+    dissipation γ G t ≤ ∫ s in Ioc 0 t, ‖v s‖^2 := by
+  refine csSup_le ⟨0,mem_iUnion.mpr ⟨0,zero_cost⟩⟩ ?_
+  intro y hy
+  obtain ⟨k,u,h,rfl⟩ := mem_iUnion.mp hy
+  have q : Step γ k u := h
+  exact integral_mono_ae ((q.integrable c p).mono_set Ioc_subset_Icc_self) i
+    (a.mono fun _ hx => q.score_bound hx c)
+
+theorem score_envelope (c : Cut χ) (p : PairContinuous t G)
+    (b : BddAbove (⋃ k, costs γ G t k)) :
+    ∃ D : ℝ → ℝ, IntegrableOn D (Ioc 0 t) ∧
+      (∫ s in Ioc 0 t, D s) ≤ dissipation γ G t ∧
+      ∀ᵐ s ∂volume.restrict (Ioc 0 t), ∃ v : ScoreSpace (G s),
+        ‖v‖^2 = D s ∧ WeakScore γ (G s) v ∧
+          ∀ w, WeakScore γ (G s) w → D s ≤ ‖w‖^2 := by
+  let B := dissipation γ G t
+  have r : B ∈ upperBounds (⋃ k, costs γ G t k) :=
+    (isLUB_csSup ⟨0,mem_iUnion.mpr ⟨0,zero_cost⟩⟩ b).1
+  let z : Field n 0 := ⟨fun _ => 0,fun _ => contDiff_const,
+    fun _ => by unfold HasCompactSupport; simp, fun _ _ h => by simp at h⟩
+  obtain ⟨f,q⟩ := countable_values ⟨0,z⟩ (fixedValue γ G)
+    (fun i => p _ (i.2.int γ c))
+  choose k v h using finite_selection γ c p f
+  let u (m) := value G (v m)
+  have i (m) : IntegrableOn (u m) (Ioc 0 t) :=
+    ((h m).2.1.integrableOn_Icc).mono_set Ioc_subset_Icc_self
+  have pn (m) : 0 ≤ᵐ[volume.restrict (Ioc 0 t)] u m := by
+    filter_upwards [ae_restrict_mem measurableSet_Ioc] with s hs
+    exact ((h m).2.2 s (Ioc_subset_Icc_self hs)).1
+  have w (m) : (∫ s in Ioc 0 t, u m s) ≤ B :=
+    r (mem_iUnion.mpr ⟨k m,v m,(h m).1,rfl⟩)
+  let R (s : ℝ) := ⨆ j, ENNReal.ofReal (fixedValue γ G (f j) s)
+  have mR : AEMeasurable R (volume.restrict (Ioc 0 t)) := by
+    refine AEMeasurable.iSup fun j => AEMeasurable.ennreal_ofReal ?_
+    exact ((p _ ((f j).2.int γ c)).mono Ioc_subset_Icc_self).aestronglyMeasurable
+      measurableSet_Ioc |>.aemeasurable
+  have bd : (∫⁻ s in Ioc 0 t, R s) ≤ ENNReal.ofReal B := by
+    refine le_trans ?_ ((lintegral_liminf_le' (u := atTop)
+      (fun m => (i m).aemeasurable.ennreal_ofReal)).trans ?_)
+    · apply lintegral_mono_ae
+      filter_upwards [ae_restrict_mem measurableSet_Ioc] with s hs
+      refine iSup_le fun j => le_liminf_of_le (h := ?_)
+      filter_upwards [eventually_gt_atTop j] with m hm
+      exact ENNReal.ofReal_le_ofReal (((h m).2.2 s (Ioc_subset_Icc_self hs)).2 j hm)
+    refine liminf_le_of_frequently_le (Eventually.frequently (.of_forall fun m => ?_))
+    rw [← ofReal_integral_eq_lintegral_ofReal (i m) (pn m)]
+    exact ENNReal.ofReal_le_ofReal (w m)
+  have d := (bd.trans_lt ENNReal.ofReal_lt_top).ne
+  have y := ae_lt_top' mR d
+  refine ⟨_,integrable_toReal_of_lintegral_ne_top mR d,?_,?_⟩
+  · rw [integral_toReal mR y]
+    exact (ENNReal.le_ofReal_iff_toReal_le d (show 0 ≤ B from
+      r (mem_iUnion.mpr ⟨0,zero_cost⟩))).mp bd
+  filter_upwards [y,ae_restrict_mem measurableSet_Ioc] with s hs hst
+  have ub (l : ℕ) (v : Field n l) : (∫ x, v.cost γ x ∂(G s).prob) ≤ (R s).toReal := by
+    by_contra! bad
+    obtain ⟨j,hj⟩ := q s (Ioc_subset_Icc_self hst) (R s).toReal ⟨l,v⟩ bad
+    exact hj.not_ge ((ENNReal.ofReal_le_iff_le_toReal hs.ne).mp
+      (le_iSup (fun j => ENNReal.ofReal (fixedValue γ G (f j) s)) j))
+
+  obtain ⟨z,hz,sc⟩ := weakScore_exists c ub
+  have best (w) (hw : WeakScore γ (G s) w) : (R s).toReal ≤ ‖w‖^2 := by
+    apply (ENNReal.le_ofReal_iff_toReal_le hs.ne (sq_nonneg _)).mp
+    exact iSup_le fun j => ENNReal.ofReal_le_ofReal (hw.bound c (f j).2)
+  exact ⟨z,le_antisymm hz (best z sc),sc,best⟩
+
+theorem weak_scores (c : Cut χ) (p : PairContinuous t G)
+    (b : BddAbove (⋃ k, costs γ G t k)) :
+    ∃ v : ∀ s, ScoreSpace (G s),
+      (∀ᵐ s ∂volume.restrict (Ioc 0 t), WeakScore γ (G s) (v s)) ∧
+      IntegrableOn (fun s => ‖v s‖^2) (Ioc 0 t) ∧
+      (∫ s in Ioc 0 t, ‖v s‖^2) = dissipation γ G t ∧
+      ∀ᵐ s ∂volume.restrict (Ioc 0 t), ∀ w, WeakScore γ (G s) w → ‖v s‖^2 ≤ ‖w‖^2 := by
+  classical
+  obtain ⟨D,i,e,a⟩ := score_envelope c p b
+  let Good (s : ℝ) := ∃ v : ScoreSpace (G s), ‖v‖^2 = D s ∧ WeakScore γ (G s) v ∧
+    ∀ w, WeakScore γ (G s) w → D s ≤ ‖w‖^2
+  let v (s) := if h : Good s then Classical.choose h else (0 : ScoreSpace (G s))
+  have w : ∀ᵐ s ∂volume.restrict (Ioc 0 t), ‖v s‖^2 = D s ∧ WeakScore γ (G s) (v s) ∧
+      ∀ w, WeakScore γ (G s) w → D s ≤ ‖w‖^2 := by
+    filter_upwards [a] with s hs
+    unfold v
+    rw [dite_eq_left (show Good s from hs)]
+    exact Classical.choose_spec hs
+  have r : (fun s => ‖v s‖^2) =ᵐ[volume.restrict (Ioc 0 t)] D := w.mono fun _ hs => hs.1
+  have j := i.congr r.symm
+  have z := w.mono fun _ hs => hs.2.1
+  exact ⟨v,z,j,le_antisymm ((integral_congr_ae r).le.trans e) (minimal_score c p z j),
+    w.mono fun _ hs _ h => hs.1.le.trans (hs.2.2 _ h)⟩
+
+end KacLandau.Barrier.Entropy
+end
+end
+
+-- KacLandau.EntropyWeak
+section
+/-!
+# Appendix A. The entropy inequality with an actual weak score
+
+The same family of minimum-norm weak angular scores works on every
+subinterval starting at zero. No smoothness or positivity is required
+of the limiting densities. Time measurability is expressed through the
+squared norm and the distributional pairings with fixed compact fields.
+-/
+
+noncomputable section
+open MeasureTheory Set Filter
+open scoped Topology RealInnerProductSpace
+namespace KacLandau.Barrier.Entropy
+
+variable {n : ℕ} {χ : ℝ → ℝ} {γ T : ℝ} {G : ℝ → PDF (Config n)}
+
+theorem weak_pairing_continuous (c : Cut χ) (p : PairContinuous T G)
+    (v : ∀ s, ScoreSpace (G s))
+    (h : ∀ᵐ s ∂volume.restrict (Ioc 0 T), WeakScore γ (G s) (v s))
+    {k : ℕ} (u : Field n k) :
+    ∃ L : ℝ → ℝ, ContinuousOn L (Icc 0 T) ∧
+      ∀ᵐ s ∂volume.restrict (Ioc 0 T), ⟪v s,u.vector γ c (G s)⟫ = L s := by
+  have d : ContinuousOn (fun s => u.linear γ (G s)) (Icc 0 T) := by
+    refine (((p _ (u.int γ c)).sub (p _ ((u.scale (-1)).int γ c))).div_const 4).congr ?_
+    intro s _
+    dsimp only [Pi.sub_apply]
+    rw [u.cost_eq γ c (G s),(u.scale (-1)).cost_eq γ c (G s),
+      Field.vector_scale,Field.linear_scale,neg_one_smul,norm_neg]
+    ring
+  exact ⟨_,d,h.mono fun s hs => (weakScore_iff c (v s)).mp hs k u⟩
+
+theorem scores_on_interval (c : Cut χ) (p : PairContinuous T G) (z : 0 ≤ T)
+    (b : ∀ t ∈ Icc 0 T, BddAbove (⋃ k, costs γ G t k)) :
+    ∃ v : ∀ s, ScoreSpace (G s),
+      (∀ᵐ s ∂volume.restrict (Ioc 0 T), WeakScore γ (G s) (v s)) ∧
+      IntegrableOn (fun s => ‖v s‖^2) (Ioc 0 T) ∧
+      ∀ t ∈ Icc 0 T, (∫ s in Ioc 0 t, ‖v s‖^2) = dissipation γ G t := by
+  obtain ⟨v,h,i,_,a⟩ := weak_scores c p (b T (right_mem_Icc.mpr z))
+  refine ⟨v,h,i,fun t ht => ?_⟩
+  have q : PairContinuous t G := fun φ j => (p φ j).mono (Icc_subset_Icc_right ht.2)
+  have sub : Ioc 0 t ⊆ Ioc 0 T := Ioc_subset_Ioc_right ht.2
+  obtain ⟨u,w,j,e,_⟩ := weak_scores c q (b t ht)
+  have r := i.mono_set sub
+  refine le_antisymm (le_trans ?_ e.le)
+    (minimal_score c q (ae_restrict_of_ae_restrict_of_subset sub h) r)
+  refine integral_mono_ae r j ?_
+  filter_upwards [ae_restrict_of_ae_restrict_of_subset sub a,w] with s hs hw
+  exact hs _ hw
+
+end KacLandau.Barrier.Entropy
+
+namespace KacLandau.Appendix
+open Barrier Barrier.Entropy
+
+/-- The weak solution constructed by Gaussian regularization admits a
+distributional angular score. Its integrated squared norm is the exact
+variational dissipation. -/
+theorem weak_score_solution {γ T M : ℝ} {n : ℕ} {P : PDF Velocity}
+    (sol : ClassicalSolvability γ (T+1) n)
+    (lo : -3 ≤ γ) (hi : γ ≤ 1) (p : 0 ≤ T) (ip : Integrable kinetic P.prob)
+    (m : 0 ≤ M) (b : ∀ᵐ x, P x ≤ M) :
+    ∃ (G : ℝ → PDF (Config n)) (v : ∀ s, ScoreSpace (G s)),
+      IntegratedWeak (landauMaster γ n) T (P.tensor n) G ∧ G 0 = P.tensor n ∧
+      PairContinuous T G ∧
+      (∀ᵐ s ∂volume.restrict (Ioc 0 T), WeakScore γ (G s) (v s)) ∧
+      IntegrableOn (fun s => ‖v s‖^2) (Ioc 0 T) ∧
+      ∀ t ∈ Icc 0 T, (∫ s in Ioc 0 t, ‖v s‖^2) = dissipation γ G t ∧
+        (G t).entropy + (∫ s in Ioc 0 t, ‖v s‖^2) ≤ n * P.entropy := by
+  obtain ⟨Q,U,G,_,_,u,_,e,_,w,l,d⟩ := weak_entropy_from_classical sol lo hi p ip m b
+  have c : PairContinuous T G := fun φ i =>
+    (l φ i).continuousOn (Frequently.of_forall fun j => (u j).pair_continuous φ i)
+  obtain ⟨v,h,i,r⟩ := scores_on_interval (γ := γ) (u 0).cut c p
+    (fun t ht => ⟨_,(d t ht).2.2.1.1⟩)
+  refine ⟨G,v,w,e,c,h,i,fun t ht => ⟨r t ht,?_⟩⟩
+  rw [r t ht]
+  exact (d t ht).2.2.2.2.2
+
+end KacLandau.Appendix
+end
+end
+
+-- KacLandau.HierarchyInsert
+section
+/-! # Lemma 4.2 with two distinguished external coordinates
+
+The same linear functional is applied to all the marginals of a fixed
+ambient configuration. Its values form a table. A collision edge kills
+functions depending on neither endpoint. A centered two-variable kernel
+kills functions omitting either of its arguments. -/
+
+noncomputable section
+open Finset
+namespace KacLandau.Hierarchy.Rows
+open Cluster Scaling Term
+variable {R : ℕ} {p q : Fin R} {s : Labels R}
+
+inductive Kind (R : ℕ)
+  | edge (i j : Fin R)
+  | kernel
+  | score
+
+abbrev Data (R : ℕ) := Kind R → Table R
+
+def diff (M : Data R) : Data R := fun k => contrast (M k)
+
+structure Centered (p q : Fin R) (M : Data R) : Prop where
+  diag : ∀ i t, M (.edge i i) t = 0
+  edge : ∀ i j t, i ∉ t → j ∉ t → M (.edge i j) t = 0
+  first : ∀ t, p ∉ t → M .kernel t = 0
+  second : ∀ t, q ∉ t → M .kernel t = 0
+  score : ∀ t, p ∉ t → M .score t = 0
+
+theorem Centered.diff {M : Data R} (h : Centered p q M) : Centered p q (Rows.diff M) := by
+  have z {k : Kind R} {t : Labels R} (a : ∀ u ⊆ t, M k u = 0) : Rows.diff M k t = 0 := by
+    exact sum_eq_zero fun u hu => by rw [a u (mem_powerset.mp hu),mul_zero]
+  exact ⟨fun i _ => z (fun u _ => h.diag i u),
+    fun i j _ hi hj => z (fun u hu => h.edge i j u (mt (@hu i) hi) (mt (@hu j) hj)),
+    fun _ hp => z (fun u hu => h.first u (mt (@hu p) hp)),
+    fun _ hq => z (fun u hu => h.second u (mt (@hu q) hq)),
+    fun _ hp => z (fun u hu => h.score u (mt (@hu p) hp))⟩
+
+def inner (M : Data R) (s : Labels R) := ∑ i ∈ s, ∑ j ∈ s, M (.edge i j) s
+def outer (p : Fin R) (M : Data R) (s : Labels R) := ∑ i ∈ s, M (.edge i p) (insert p s)
+def two (p q : Fin R) (M : Data R) (s : Labels R) := M .kernel (insert p (insert q s))
+def one (p : Fin R) (M : Data R) (s : Labels R) := M .score (insert p s)
+
+def shift (p : Fin R) (C : Data R) (s : Labels R) :=
+  ∑ i ∈ s, C (.edge i p) (insert p (s.erase i))
+def keep (p : Fin R) (C : Data R) (s : Labels R) := ∑ i ∈ s, C (.edge i p) s
+def drop (C : Data R) (s : Labels R) :=
+  ∑ i ∈ s, ∑ j ∈ s, (C (.edge i j) (s.erase i) + C (.edge i j) (s.erase j))
+
+def termsOf (p q : Fin R) (s : Labels R) (C : Data R) : Term → ℝ
+  | innerSame => inner C s
+  | innerDrop => drop C s
+  | external => outer p C s
+  | outerReplace => down (outer p C) s
+  | outerExchange => shift p C s
+  | externalDrop => down (shift p C) s
+  | outerSelf => keep p C s
+  | diagonalDrop => down (keep p C) s
+  | pairUpTwo => two p q C s
+  | pairUp => down (two p q C) s
+  | kernelSame => down (down (two p q C)) s / 2
+  | scoreUp => one p C s
+  | singleSame => down (one p C) s
+  | scoreDrop => down (down (one p C)) s / 2
+
+variable {M : Data R} (h : Centered p q M)
+include h
+
+theorem inner_eq (s : Labels R) :
+    contrast (inner M) s = inner (diff M) s + drop (diff M) s := by
+  rw [inner,drop,← sum_add_distrib]
+  unfold inner
+  rw [contrast_sum_labels (fun i t => ∑ j ∈ t, M (.edge i j) t)]
+  refine sum_congr rfl fun i hi => ?_
+  rw [contrast_sum_labels (fun j => M (.edge i j)),contrast_sum_labels (fun j => M (.edge i j))]
+  have e : (∑ j ∈ s.erase i, (contrast (M (.edge i j)) (s.erase i) +
+      contrast (M (.edge i j)) ((s.erase i).erase j))) =
+      ∑ j ∈ s, diff M (.edge i j) (s.erase i) := by
+    rw [← add_sum_erase _ _ hi, h.diff.diag,zero_add]
+    refine sum_congr rfl fun j _ => ?_
+    have a := h.diff.edge i j ((s.erase i).erase j)
+      (notMem_mono (erase_subset _ _) (notMem_erase _ _)) (notMem_erase _ _)
+    unfold diff at *
+    rw [a,add_zero]
+  rw [e,sum_add_distrib,sum_add_distrib]
+  unfold diff
+  ring
+
+theorem outer_eq (hp : p ∉ s) :
+    contrast (outer p M) s = outer p (diff M) s + shift p (diff M) s + keep p (diff M) s := by
+  unfold outer shift keep
+  rw [contrast_sum_labels (fun i t => M (.edge i p) (insert p t)),← sum_add_distrib,
+    ← sum_add_distrib]
+  refine sum_congr rfl fun i _ => ?_
+  have e := notMem_mono (erase_subset i s) hp
+  have b := h.diff.edge i p _ (notMem_erase _ _) e
+  unfold diff at *
+  rw [contrast_insert _ hp,contrast_insert _ e,b]
+  ring
+
+theorem two_eq (hp : p ∉ s) (hq : q ∉ s) (d : p ≠ q) :
+    contrast (two p q M) s = two p q (diff M) s := by
+  have a := h.diff.first s hp
+  have b := h.diff.second (insert p s) (by simp [d.symm,hq])
+  have c := h.diff.first (insert q s) (by simp [d,hp])
+  unfold two diff at *
+  rw [contrast_insert _ (show p ∉ insert q s by simp [d,hp]),c,sub_zero,
+    contrast_insert _ hq]
+  rw [contrast_insert _ hp,a,sub_zero] at b
+  rw [b,sub_zero]
+
+theorem one_eq (hp : p ∉ s) : contrast (one p M) s = one p (diff M) s := by
+  have a := h.diff.score s hp
+  unfold one diff at *
+  rw [contrast_insert _ hp,a,sub_zero]
+
+theorem split (hp : p ∉ s) (hq : q ∉ s) (d : p ≠ q) :
+    Split (contrast (inner M)) (contrast (outer p M)) (contrast (two p q M))
+      (contrast (one p M)) s (termsOf p q s (diff M)) := by
+  refine ⟨inner_eq h s, outer_eq h hp, ?_, two_eq h hp hq d, ?_, ?_, one_eq h hp, ?_, ?_⟩
+  · simp only [down,termsOf,← sum_add_distrib]
+    exact sum_congr rfl fun i _ => outer_eq h (notMem_mono (erase_subset i s) hp)
+  · exact sum_congr rfl fun i _ => two_eq h (notMem_mono (erase_subset i s) hp)
+      (notMem_mono (erase_subset i s) hq) d
+  · rw [termsOf,mul_div_cancel₀ _ (by norm_num : (2:ℝ) ≠ 0)]
+    exact sum_congr rfl fun i _ => sum_congr rfl fun j _ =>
+      two_eq h (notMem_mono ((erase_subset j _).trans (erase_subset i s)) hp)
+        (notMem_mono ((erase_subset j _).trans (erase_subset i s)) hq) d
+  · exact sum_congr rfl fun i _ => one_eq h (notMem_mono (erase_subset i s) hp)
+  · rw [termsOf,mul_div_cancel₀ _ (by norm_num : (2:ℝ) ≠ 0)]
+    exact sum_congr rfl fun i _ => sum_congr rfl fun j _ =>
+      one_eq h (notMem_mono ((erase_subset j _).trans (erase_subset i s)) hp)
+
+/-- The ambient configuration can be kept fixed while N varies. -/
+def rhs (N : ℕ) (p q : Fin R) (M : Data R) (s : Labels R) :=
+  -inner M s / (2 * (N:ℝ)) - (N - (s.card : ℝ)) / N * outer p M s +
+    (N - (s.card : ℝ)) * (N - (s.card : ℝ) - 1) / N * two p q M s +
+    ((s.card : ℝ) + 1) * (N - (s.card : ℝ)) / N * one p M s
+
+theorem fourteen (hp : p ∉ s) (hq : q ∉ s) (d : p ≠ q) (N : ℕ) :
+    contrast (rhs N p q M) s = tested s.card N (termsOf p q s (diff M)) := by
+  have r := split h hp hq d
+  let F (x y z : ℝ) (u : Table R) (t : Labels R) :=
+    (x * (t.card : ℝ)^2 + y * t.card + z) * u t
+  let G := F 0 1 (-N) (outer p M)
+  let H := F 1 (1 - 2 * N) (N * ((N : ℝ) - 1)) (two p q M)
+  let K := F (-1) ((N : ℝ) - 1) N (one p M)
+  have e : rhs N p q M = fun t =>
+      (-1 / (2 * (N : ℝ))) * inner M t + (1 / (N : ℝ)) *
+        (1 * G t + 1 * (1 * H t + 1 * K t)) := by
+    funext t
+    unfold rhs G H K F
+    ring
+  rw [e,contrast_linear _ _ (inner M) (fun t => 1 * G t + 1 * (1 * H t + 1 * K t)),
+    contrast_linear 1 1 G (fun t => 1 * H t + 1 * K t),contrast_linear 1 1 H K]
+  unfold G H K F
+  rw [contrast_quadratic,contrast_quadratic,contrast_quadratic,r.inner,r.mixed,r.mixedDrop,
+    r.interaction,r.interactionDrop,r.interactionDropTwo,r.transport,r.transportDrop,
+    r.transportDropTwo]
+  simp only [tested,terms,sum_insert,mem_insert,mem_singleton,reduceCtorEq,or_self,
+    not_false_eq_true,sum_singleton,coefficient]
+  ring
+
+theorem derivative (hp : p ∉ s) (hq : q ∉ s) (d : p ≠ q) (N : ℕ)
+    (y : ℝ → Table R) (t : ℝ)
+    (a : ∀ u ⊆ s, HasDerivAt (fun r => y r u) (rhs N p q M u) t) :
+    HasDerivAt (fun r => contrast (y r) s) (tested s.card N (termsOf p q s (diff M))) t := by
+  rw [← fourteen h hp hq d]
+  exact HasDerivAt.fun_sum fun u hu => (a u (mem_powerset.mp hu)).const_mul _
+
+end KacLandau.Hierarchy.Rows
+end
+end
+
+-- KacLandau.HierarchyRows
+section
+/-! # All fourteen weak limits for fixed contracted tests
+
+Every summand uses the weight of the coordinates actually present in
+that summand. The setup includes the order-zero level and empty sums.
+Tests vary with time and with the retained set, but not with N. -/
+
+noncomputable section
+open Filter Finset MeasureTheory
+open scoped Topology
+namespace KacLandau.Hierarchy.Rows
+open Scaling Term Compactness
+variable {R : ℕ} {p q : Fin R} {s : Labels R}
+
+def scale (N : ℕ) (C : Data R) : Data R := fun k u => Scaling.weight N u.card * C k u
+
+theorem scale_eq (hp : p ∉ s) (hq : q ∉ s) (d : p ≠ q) (N : ℕ) (C : Data R) (i : Term) :
+    rescale s.card N (termsOf p q s C) i = termsOf p q s (scale N C) i := by
+  have a (t : Labels R) (l : t ⊆ s) : (insert p t).card = t.card + 1 :=
+    card_insert_of_notMem (notMem_mono l hp)
+  have b (t : Labels R) (l : t ⊆ s) : (insert p (insert q t)).card = t.card + 2 := by
+    rw [card_insert_of_notMem (by simp [d,notMem_mono l hp]),
+      card_insert_of_notMem (notMem_mono l hq)]
+  have e (u : Labels R) (j : Fin R) (hj : j ∈ u) : (u.erase j).card + 1 = u.card :=
+    card_erase_add_one hj
+  have l (u : Labels R) (j : Fin R) (hj : j ∈ u) : (u.erase j).card = u.card - 1 :=
+    card_erase_of_mem hj
+  have A (i) : (insert p (s.erase i)).card = (s.erase i).card + 1 := a _ (erase_subset i _)
+  have B (i) : (insert p (insert q (s.erase i))).card = (s.erase i).card + 2 :=
+    b _ (erase_subset i _)
+  have D (i j) : (insert p ((s.erase i).erase j)).card = ((s.erase i).erase j).card + 1 :=
+    a _ ((erase_subset j _).trans (erase_subset i _))
+  have E (i j) : (insert p (insert q ((s.erase i).erase j))).card =
+      ((s.erase i).erase j).card + 2 := b _ ((erase_subset j _).trans (erase_subset i _))
+  cases i <;> simp only [rescale,level,termsOf,inner,outer,keep,drop,shift,one,two,down,
+    scale,← mul_div_assoc,mul_sum,mul_add,A,B,D,E,a s Subset.rfl,b s Subset.rfl]
+  all_goals try apply congrArg (· / (2:ℝ))
+  all_goals refine sum_congr rfl fun i hi => ?_
+  all_goals try refine sum_congr rfl fun j hj => ?_
+  all_goals
+    first
+    | rw [e _ _ hi]
+    | rw [l _ _ hi,l _ _ hj]
+    | rw [l _ _ hi]
+    | skip
+  all_goals
+    congr 2
+    have := e _ _ hi
+    try have := e _ _ hj
+  all_goals omega
+
+theorem continuous (p q : Fin R) (s : Labels R) (i : Term) :
+    Continuous (fun M : Data R => termsOf p q s M i) := by
+  cases i <;> simp only [termsOf,inner,outer,keep,drop,shift,one,two,down] <;> fun_prop
+
+abbrev Fields (R : ℕ) := Kind R → ∀ u : Labels R, ℝ → Config u.card → ℝ
+
+def table (f : Curve) (T : ℝ) (G : Fields R) (C : Levels) : Data R :=
+  fun k u => ∫ t in Set.Icc 0 T, Compactness.timePair f (C u.card) (G k u) t
+
+def unscaled (f : Curve) (Φ : Family) (N : ℕ) : Levels :=
+  fun n t => projected (f t).prob (Φ N t) n
+
+theorem scale_table (f : Curve) (T : ℝ) (G : Fields R) (Φ : Family) (N : ℕ) :
+    scale N (table f T G (unscaled f Φ N)) =
+      table f T G (fun n => Compactness.scaled f Φ n N) := by
+  funext k u
+  simp only [scale,table,unscaled,Compactness.timePair,Compactness.scaled,mul_assoc,integral_const_mul]
+
+variable {f : Curve} {T : ℝ} {Φ : Family} {σ : ℕ → ℕ} {v : Levels}
+
+def Admissible (f : Curve) (T : ℝ) (G : Fields R) : Prop :=
+  ∀ k u, MixedTest (volume.restrict (Set.Icc 0 T)) volume (lift f (G k u))
+
+theorem term_limit (hp : p ∉ s) (hq : q ∉ s) (d : p ≠ q)
+    (w : TestsLimit f T Φ σ v) {G : Fields R} (g : Admissible f T G) (i : Term) :
+    Tendsto (fun j => rescale s.card (σ j)
+      (termsOf p q s (table f T G (unscaled f Φ (σ j)))) i) atTop
+        (𝓝 (termsOf p q s (table f T G v) i)) := by
+  have t : Tendsto (fun j => table f T G (fun n => Compactness.scaled f Φ n (σ j)))
+      atTop (𝓝 (table f T G v)) :=
+    tendsto_pi_nhds.mpr fun k => tendsto_pi_nhds.mpr fun u => w _ _ (g k u)
+  simp_rw [scale_eq hp hq d,scale_table]
+  exact ((continuous p q s i).tendsto _).comp t
+
+theorem sum_limit (hp : p ∉ s) (hq : q ∉ s) (d : p ≠ q)
+    (grows : StrictMono σ) (w : TestsLimit f T Φ σ v)
+    {G : Fields R} (g : Admissible f T G) :
+    Tendsto (fun j => Scaling.weight (σ j) s.card * tested s.card (σ j)
+      (termsOf p q s (table f T G (unscaled f Φ (σ j))))) atTop
+        (𝓝 (limiting s.card (termsOf p q s (table f T G v)))) :=
+  tested_limit grows.tendsto_atTop s.card (term_limit hp hq d w g)
+
+end KacLandau.Hierarchy.Rows
+end
+end
+
+-- KacLandau.HierarchyProjection
+section
+/-! # Projecting a test onto the active coordinates of a cumulant
+
+Each term is first evaluated on a common configuration. Integrating out
+the unused labels produces a test on the actual level. This is a
+contraction on the weighted spatial L² space at each time. -/
+
+noncomputable section
+open Filter MeasureTheory Set
+open scoped Topology
+namespace KacLandau.Hierarchy.Rows
+open Compactness Cluster
+variable {R : ℕ} {ν : Measure Velocity} [IsProbabilityMeasure ν]
+
+def slot (u : Labels R) (i : Fin u.card) : Fin R := (u.orderIsoOfFin rfl i).val
+
+theorem slot_inj (u : Labels R) : Function.Injective (slot u) :=
+  Subtype.val_injective.comp (u.orderIsoOfFin rfl).injective
+
+def fill (u : Labels R) (x : Config u.card) (y : Config R) : Config R :=
+  fun i => if hi : i ∈ u then x ((u.orderIsoOfFin rfl).symm ⟨i,hi⟩) else y i
+
+theorem fill_meas (u : Labels R) :
+    Measurable (fun z : Config u.card × Config R => fill u z.1 z.2) := by
+  refine Measurable.of_eval fun i => ?_
+  by_cases e : i ∈ u
+  · simp only [fill,e,↓reduceDIte]
+    fun_prop
+  simp only [fill,e,↓reduceDIte]
+  fun_prop
+
+theorem fill_slot (u : Labels R) (x : Config u.card) (y : Config R) :
+    fill u x y ∘ slot u = x := by
+  funext i
+  rw [Function.comp_apply,fill,dite_eq_left (show slot u i ∈ u from (u.orderIsoOfFin rfl i).property)]
+  exact congrArg x ((u.orderIsoOfFin rfl).symm_apply_apply i)
+
+theorem slot_fill (u : Labels R) (x y : Config R) :
+    fill u (x ∘ slot u) y = splice u x y := by
+  funext i
+  by_cases e : i ∈ u <;> simp [slot,fill,splice,e]
+
+theorem mp_fill (u : Labels R) :
+    MeasurePreserving (fun z : Config u.card × Config R => fill u z.1 z.2)
+      ((law u.card ν).prod (law R ν)) (law R ν) := by
+  have h := (mp_block ν (slot_inj u)).prod (MeasurePreserving.id (law R ν))
+  refine ⟨fill_meas u,?_⟩
+  rw [← h.map_eq,Measure.map_map (fill_meas u) h.measurable]
+  change Measure.map (fun z : Config R × Config R => fill u (z.1 ∘ slot u) z.2)
+    ((law R ν).prod (law R ν)) = _
+  simp_rw [slot_fill]
+  exact (mp_splice ν u).map_eq
+
+def project (ν : Measure Velocity) (u : Labels R) (J : Config R → ℝ) (x : Config u.card) :=
+  ∫ y, J (fill u x y) ∂law R ν
+
+theorem project_l2 (u : Labels R) {J : Config R → ℝ} (i : MemLp J 2 (law R ν)) :
+    MemLp (project ν u J) 2 (law u.card ν) ∧
+      (∫ x, project ν u J x ^ 2 ∂law u.card ν) ≤ ∫ x, J x ^ 2 ∂law R ν := by
+  let Q (z : Config u.card × Config R) := J (fill u z.1 z.2)
+  have a : Integrable Q ((law u.card ν).prod (law R ν)) :=
+    (mp_fill u).integrable_comp_of_integrable (i.integrable (by norm_num))
+  have b : Integrable (fun z => Q z ^ 2) ((law u.card ν).prod (law R ν)) :=
+    (mp_fill u).integrable_comp_of_integrable i.integrable_sq
+  have e : ∀ᵐ x ∂law u.card ν, project ν u J x ^ 2 ≤ ∫ y, Q (x,y) ^ 2 ∂law R ν := by
+    filter_upwards [a.prod_right_ae,b.prod_right_ae] with x hx hy
+    rw [← sq_abs,← Real.le_sqrt (abs_nonneg _) (integral_nonneg fun _ => sq_nonneg _)]
+    exact abs_integral_le_integral_abs.trans (integral_abs_le_sqrt hx hy)
+  have m : AEStronglyMeasurable (project ν u J) (law u.card ν) :=
+    a.integral_prod_left.aestronglyMeasurable
+  have j := b.integral_prod_left.mono_nonneg (m.aemeasurable.pow_const 2).aestronglyMeasurable
+    (ae_of_all _ fun _ => sq_nonneg _) e
+  refine ⟨(memLp_two_iff_integrable_sq m).mpr j,(integral_mono_ae j b.integral_prod_left e).trans_eq ?_⟩
+  rw [← integral_prod _ b]
+  exact mp_int (mp_fill u) i.integrable_sq
+
+theorem project_pair (u : Labels R) {J : Config R → ℝ} (i : MemLp J 2 (law R ν))
+    {w : Config u.card → ℝ} (j : MemLp w 2 (law u.card ν)) :
+    (∫ x, w x * project ν u J x ∂law u.card ν) =
+      ∫ x, w (x ∘ slot u) * J x ∂law R ν := by
+  have b : Integrable (fun x => w (x ∘ slot u) * J x) (law R ν) :=
+    (j.comp_measurePreserving (mp_block ν (slot_inj u))).integrable_mul i
+  rw [← mp_int (mp_fill u) b]
+  erw [integral_prod _ ((mp_fill u).integrable_comp_of_integrable b)]
+  simp only [project,Function.comp_apply,fill_slot,integral_const_mul]
+
+end KacLandau.Hierarchy.Rows
+end
+end
+
+-- KacLandau.HierarchyProjectedTest
+section
+/-! # Conditional averaging preserves the space-time test class -/
+
+noncomputable section
+open Filter MeasureTheory Set
+open scoped Topology
+namespace KacLandau.Hierarchy.Rows
+open Compactness
+variable {R : ℕ} {f : Curve} {T : ℝ} {a : ScalarField} {J : ℝ → Config R → ℝ}
+
+def Joint {X : Type*} [MeasurableSpace X] (H : ℝ → X → ℝ) : Prop :=
+  Measurable (fun z : ℝ × X => H (posTime z.1) z.2)
+
+theorem joint_of_cont {X : Type*} [MeasurableSpace X] {H : ℝ → X → ℝ}
+    (c : ∀ t, 0 < t → ∀ x, ContinuousAt (fun s => H s x) t)
+    (m : ∀ t, 0 < t → Measurable (H t)) : Joint H := by
+  have b := measurable_uncurry_of_continuous_of_measurable
+    (u := fun t : Ioi (0:ℝ) => H t)
+    (fun x => continuous_iff_continuousAt.mpr fun t =>
+      (c t t.property x).comp continuous_subtype_val.continuousAt)
+    (fun t => m t t.property)
+  exact b.comp ((posTime_meas.comp measurable_fst).prodMk measurable_snd)
+
+theorem Joint.at_time {X : Type*} [MeasurableSpace X] {H : ℝ → X → ℝ} (h : Joint H)
+    {t : ℝ} (ht : 0 < t) : Measurable (H t) := by
+  unfold Joint at h
+  simpa only [Function.comp_def,id_eq,posTime_eq ht] using
+    h.comp (measurable_const (a := t) |>.prodMk (measurable_id (α := X)))
+
+theorem joint_tensor (h : Regular f a) (n : ℕ) : Joint (fun t => ((f t).tensor n).val) := by
+  have d := joint_of_cont (H := fun t => (f t).val) h.rap.time (fun _ _ => (f _).meas)
+  unfold Joint at *
+  simp only [PDF.tensor_apply]
+  exact Finset.measurable_fun_prod _ fun i _ =>
+    d.comp (measurable_fst.prodMk ((measurable_pi_apply i).comp measurable_snd))
+
+def avg (f : Curve) (u : Labels R) (J : ℝ → Config R → ℝ) (t : ℝ) :=
+  project (f t).prob u (J t)
+
+theorem joint_avg (h : Regular f a) (u : Labels R) (m : Joint J) :
+    Joint (avg f u J) := by
+  have b := joint_tensor h R
+  unfold Joint at *
+  let H (z : (ℝ × Config u.card) × Config R) :=
+    ((f (posTime z.1.1)).tensor R) z.2 * J (posTime z.1.1) (fill u z.1.2 z.2)
+  have y : Measurable H := by
+    exact (b.comp ((measurable_fst.comp measurable_fst).prodMk measurable_snd)).mul
+      (m.comp ((measurable_fst.comp measurable_fst).prodMk
+        ((fill_meas u).comp ((measurable_snd.comp measurable_fst).prodMk measurable_snd))))
+  simp only [avg,project,← PDF.prob_tensor,PDF.expect]
+  exact y.stronglyMeasurable.integral_prod_right'.measurable
+
+structure Square (f : Curve) (T : ℝ) (J : ℝ → Config R → ℝ) : Prop where
+  meas : Joint J
+  spatial : ∀ᵐ t ∂volume.restrict (Ioc 0 T), MemLp (J t) 2 (law R (f t).prob)
+  time : IntegrableOn (fun t => ∫ x, J t x ^ 2 ∂law R (f t).prob) (Ioc 0 T)
+
+theorem lift_meas (h : Regular f a) (m : Joint J) :
+    AEStronglyMeasurable (lift f J) ((volume.restrict (Ioc 0 T)).prod volume) := by
+  have d := joint_tensor h R
+  unfold Joint at *
+  apply (d.sqrt.mul m).aestronglyMeasurable.congr
+  filter_upwards [Measure.quasiMeasurePreserving_fst.ae
+    (ae_restrict_mem (measurableSet_Ioc (a := (0:ℝ)) (b := T)))] with z hz
+  simp only [Pi.mul_apply,posTime_eq hz.1,lift]
+
+theorem Square.avg (b : Square f T J) (h : Regular f a) (u : Labels R) :
+    Square f T (Rows.avg f u J) := by
+  have m := joint_avg h u b.meas
+  refine ⟨m,b.spatial.mono fun _ ht => (project_l2 u ht).1,?_⟩
+  have j := mass_meas (lift_meas (T := T) h m)
+  rw [show mass volume (lift f (Rows.avg f u J)) = _ from
+    funext (lift_mass f (Rows.avg f u J))] at j
+  exact b.time.mono_nonneg j (ae_of_all _ fun _ => integral_nonneg fun _ => sq_nonneg _)
+    (b.spatial.mono fun _ ht => (project_l2 u ht).2)
+
+theorem Square.mixed (b : Square f T J) (h : Regular f a) :
+    MixedTest (volume.restrict (Icc 0 T)) volume (lift f J) := by
+  rw [← Measure.restrict_congr_set Ioc_ae_eq_Icc]
+  refine ⟨lift_meas h b.meas,?_,?_⟩
+  · filter_upwards [b.spatial,ae_restrict_mem measurableSet_Ioc] with t ht e
+    exact lift_slice f J t (b.meas.at_time e.1) ht
+  simp_rw [lift_mass]
+  have k : Integrable (fun _ => (1:ℝ)) (volume.restrict (Ioc 0 T)) :=
+    integrableOn_const measure_Ioc_lt_top.ne
+  refine (k.fun_add b.time).mono_nonneg b.time.aemeasurable.sqrt.aestronglyMeasurable
+    (ae_of_all _ fun _ => Real.sqrt_nonneg _) (ae_of_all _ fun t => ?_)
+  have p : 0 ≤ ∫ x, J t x ^ 2 ∂law R (f t).prob := integral_nonneg fun _ => sq_nonneg _
+  exact Real.sqrt_le_iff.mpr ⟨by positivity,by nlinarith⟩
+
+end KacLandau.Hierarchy.Rows
+end
+end
+
+-- KacLandau.HierarchySingular
+section
+/-! # The three singular weights of Lemma 4.2
+
+Projection can remove zero, one or two labels in the kernel and score
+terms. We check the space-time condition before projection. No pointwise
+bound on the singular weights is needed. -/
+
+noncomputable section
+open MeasureTheory Set Filter
+namespace KacLandau.Hierarchy.Rows
+
+variable {R : ℕ} {γ T M : ℝ} {f : Curve} {a : ScalarField} {i j : Fin R}
+
+theorem joint_pdf (h : Regular f a) : Joint (fun t => (f t).val) :=
+  joint_of_cont h.rap.time (fun _ _ => (f _).meas)
+
+theorem joint_ratio (h : Regular f a) (γ : ℝ) :
+    Joint (fun t => ratio γ (f t)) := by
+  have r := joint_of_cont (H := fun s (z : Velocity × Velocity) =>
+    raw γ (f s).val z.1 z.2) (by
+      intro t ht z
+      have e (x) := h.rap.time t ht x
+      have j (i) (x) : ContinuousAt (fun s => grad (f s).val x i) t := (h.time_dx i).time t ht x
+      have l (i j) (x) := (h.time_hess i j).time t ht x
+      unfold raw pairOp contract dot pairHess pairGrad
+      fun_prop) (fun _ p => (h.profile p).raw_meas γ)
+  have v := joint_pdf h
+  unfold Joint at *
+  exact r.div ((v.comp (measurable_fst.prodMk (measurable_fst.comp measurable_snd))).mul
+    (v.comp (measurable_fst.prodMk (measurable_snd.comp measurable_snd))))
+
+theorem joint_score (h : Regular f a) : Joint (fun t => score (f t) (a t)) := by
+  have b := joint_of_cont h.dt.time (fun t ht => (h.dt.space _ ht).measurable)
+  have d := joint_pdf h
+  unfold Joint at *
+  exact b.div d
+
+theorem joint_directed (h : Regular f a) (γ : ℝ) :
+    Joint (fun t => directedKernel γ (f t) (a t)) := by
+  have b := joint_of_cont (H := fun t => directedHessian γ (f t)) (by
+    intro t ht z
+    have e (i j) := (h.time_hess i j).time t ht z.1
+    unfold directedHessian contract
+    fun_prop) (by
+      intro t ht
+      have e (i j) := ((h.profile ht).hess i j).cont.measurable
+      unfold directedHessian contract
+      fun_prop)
+  have q := joint_ratio h γ
+  have v := joint_pdf h
+  have y := joint_score h
+  unfold Joint at *
+  have k : Measurable (fun z : ℝ × (Velocity × Velocity) => (z.1,z.2.1)) := by fun_prop
+  have d := b.div (v.comp k)
+  exact (y.comp k).sub (((q.add d).sub (d.comp
+    (measurable_fst.prodMk (measurable_swap.comp measurable_snd)))).div_const 2)
+
+theorem pull_pair {V : ℝ → Velocity × Velocity → ℝ} (d : i ≠ j) (m : Joint V)
+    (h : Integrable (fun z : ℝ × (Velocity × Velocity) =>
+      f z.1 z.2.1 * f z.1 z.2.2 * V z.1 z.2 ^ 2)
+      ((volume.restrict (Ioc 0 T)).prod volume)) :
+    Square f T (fun t x => V t (x i,x j)) := by
+  have b : ∀ᵐ t ∂volume.restrict (Ioc 0 T), Integrable (fun z => V t z ^ 2)
+      ((f t).prob.prod (f t).prob) :=
+    h.prod_right_ae.mono fun t ht => (f t).expect_pair_int.mpr ht
+  refine ⟨?_,?_,?_⟩
+  · unfold Joint at *
+    exact m.comp (measurable_fst.prodMk (((measurable_pi_apply i).comp measurable_snd).prodMk
+      ((measurable_pi_apply j).comp measurable_snd)))
+  · filter_upwards [b,ae_restrict_mem measurableSet_Ioc] with t ht et
+    exact ((memLp_two_iff_integrable_sq (m.at_time et.1).aestronglyMeasurable).mpr ht
+      ).comp_measurePreserving (mp_pair (f t).prob d)
+  refine h.integral_prod_left.congr ?_
+  filter_upwards [b] with t ht
+  exact ((f t).expect_pair _).symm.trans (mp_int (mp_pair (f t).prob d) ht).symm
+
+theorem pull_score (h : Regular f a) (i : Fin R)
+    (b : Integrable (fun z : ℝ × Velocity =>
+      f z.1 z.2 * score (f z.1) (a z.1) z.2 ^ 2)
+      ((volume.restrict (Ioc 0 T)).prod volume)) :
+    Square f T (fun t x => score (f t) (a t) (x i)) := by
+  have m := joint_score h
+  have k : ∀ᵐ t ∂volume.restrict (Ioc 0 T),
+      Integrable (fun z => score (f t) (a t) z ^ 2) (f t).prob :=
+    b.prod_right_ae.mono fun t ht => (f t).expect_int.mpr ht
+  refine ⟨?_,?_,?_⟩
+  · unfold Joint at *
+    exact m.comp (measurable_fst.prodMk ((measurable_pi_apply i).comp measurable_snd))
+  · filter_upwards [k,ae_restrict_mem measurableSet_Ioc] with t ht et
+    exact ((memLp_two_iff_integrable_sq (m.at_time et.1).aestronglyMeasurable).mpr ht
+      ).comp_measurePreserving (mp_eval (f t).prob i)
+  refine b.integral_prod_left.congr ?_
+  filter_upwards [k] with t ht
+  exact ((f t).expect _).symm.trans (mp_int (mp_eval (f t).prob i) ht).symm
+
+def weightField (γ : ℝ) (f : Curve) (a : ScalarField) (p q : Fin R) :
+    Kind R → ℝ → Config R → ℝ
+  | .edge i j => if i = j then fun _ _ => 0 else fun t x => ratio γ (f t) (x i,x j)
+  | .kernel => fun t x => directedKernel γ (f t) (a t) (x p,x q)
+  | .score => fun t x => score (f t) (a t) (x p)
+
+theorem weights (h : SmoothSolution γ M f a)
+    (info : FiniteFisher γ (f 0)) (moment : HighMoment γ (f 0)) (p : 0 < T)
+    (d : i ≠ j) (k : Kind R) : Square f T (weightField γ f a i j k) := by
+  obtain ⟨A,B,r⟩ := (h.reference moment).horizon moment T
+  have g := r.ref.toRegular
+  cases k with
+  | edge x y =>
+    by_cases e : x = y
+    · rw [weightField,ite_eq_left e]
+      exact ⟨measurable_const,ae_of_all _ fun _ => MemLp.zero,by simp⟩
+    rw [weightField,ite_eq_right e]
+    exact pull_pair e (joint_ratio g γ) (r.cost_integrable p info)
+  | kernel => exact pull_pair d (joint_directed g γ) (r.directed_integrable p info)
+  | score => exact pull_score g i (r.score_integrable p info).1
+
+end KacLandau.Hierarchy.Rows
+end
+end
+
+-- KacLandau.HierarchyFourteen
+section
+/-! # The fourteen integrals after integration by parts
+
+The ordered kernel and the time score are tested against bounded
+multipliers on the common configuration space. For the differential
+terms the multiplier of the pair ratio is separated from the terms
+where a derivative falls on the test. The latter are measured after
+projection onto the actual set of active variables. -/
+
+noncomputable section
+open MeasureTheory Filter Set
+open scoped Topology
+namespace KacLandau.Hierarchy.Rows
+open Scaling Compactness
+
+variable {R : ℕ} {T M γ : ℝ} {f : Curve} {a : ScalarField}
+  {p q : Fin R} {s : Labels R} {Φ : Family} {σ : ℕ → ℕ} {v : Levels}
+
+theorem square_of_bound {J : ℝ → Config R → ℝ} (h : Regular f a) (m : Joint J)
+    (i : ∀ᵐ t ∂volume.restrict (Ioc 0 T), MemLp (J t) 2 (law R (f t).prob))
+    {B : ℝ → ℝ} (b : IntegrableOn B (Ioc 0 T))
+    (e : ∀ᵐ t ∂volume.restrict (Ioc 0 T), (∫ x, J t x ^ 2 ∂law R (f t).prob) ≤ B t) :
+    Square f T J := by
+  have y := mass_meas (lift_meas (T := T) h m)
+  rw [show mass volume (lift f J) = _ from funext (lift_mass f J)] at y
+  exact ⟨m,i,b.mono_nonneg y (ae_of_all _ fun _ => integral_nonneg fun _ => sq_nonneg _) e⟩
+
+theorem Square.times {J U : ℝ → Config R → ℝ} (b : Square f T J)
+    (h : Regular f a) (m : Joint U) {C : ℝ} (e : ∀ t, 0 < t → ∀ x, |U t x| ≤ C) :
+    Square f T (fun t x => U t x * J t x) := by
+  have d : Joint (fun t x => U t x * J t x) := by
+    have y := b.meas
+    unfold Joint at *
+    exact m.mul y
+  have r : ∀ᵐ t ∂volume.restrict (Ioc 0 T),
+      MemLp (fun x => U t x * J t x) 2 (law R (f t).prob) ∧
+      (∫ x, (U t x * J t x)^2 ∂law R (f t).prob) ≤
+        C ^ 2 * (∫ x, J t x ^ 2 ∂law R (f t).prob) := by
+    filter_upwards [b.spatial,ae_restrict_mem measurableSet_Ioc] with t ht et
+    have l (x : Config R) : (U t x * J t x)^2 ≤ C^2 * J t x ^ 2 := by
+      rw [mul_pow]
+      exact mul_le_mul_of_nonneg_right (sq_le_sq.mpr
+        ((e t et.1 x).trans (le_abs_self _))) (sq_nonneg _)
+    have a' := (d.at_time et.1).aestronglyMeasurable (μ := law R (f t).prob)
+    have k := ht.integrable_sq.const_mul (C^2)
+    have j := k.mono_nonneg (a'.aemeasurable.pow_const 2).aestronglyMeasurable
+      (ae_of_all _ fun _ => sq_nonneg _) (ae_of_all _ l)
+    exact ⟨(memLp_two_iff_integrable_sq a').mpr j,
+      (integral_mono j k l).trans_eq (integral_const_mul _ _)⟩
+  exact square_of_bound h d (r.mono fun _ ht => ht.1) (b.time.const_mul (C^2))
+    (r.mono fun _ ht => ht.2)
+
+abbrev Weights (R : ℕ) := Kind R → ℝ → Config R → ℝ
+
+def projectedFields (f : Curve) (J : Weights R) : Fields R :=
+  fun k u => avg f u (J k)
+
+def spatialTable (f : Curve) (T : ℝ) (J : Weights R) (v : Levels) : Data R :=
+  fun k u => ∫ t in Icc 0 T, ∫ x, v u.card t (x ∘ slot u) * J k t x ∂law R (f t).prob
+
+def Spatial (f : Curve) (T : ℝ) (v : Levels) : Prop :=
+  ∀ n, ∀ᵐ t ∂volume.restrict (Icc 0 T), MemLp (v n t) 2 (law n (f t).prob)
+
+theorem table_eq {J : Weights R} (j : ∀ k, Square f T (J k)) (l : Spatial f T v) :
+    table f T (projectedFields f J) v = spatialTable f T J v := by
+  funext k u
+  have m := (j k).spatial
+  rw [Measure.restrict_congr_set Ioc_ae_eq_Icc] at m
+  apply integral_congr_ae
+  filter_upwards [m,l u.card] with t ht it
+  exact project_pair u ht it
+
+theorem unscaled_spatial {B : ℝ} (f : Curve) (T : ℝ) {N : ℕ}
+    (d : ∀ᵐ t ∂volume.restrict (Icc 0 T), Measurable (Φ N t) ∧
+      (∀ x, |Φ N t x| ≤ B) ∧ ∀ (ρ : Perm N) x, Φ N t (x ∘ ρ) = Φ N t x) :
+    Spatial f T (unscaled f Φ N) := by
+  intro n
+  filter_upwards [d] with t ht
+  by_cases e : n ≤ N
+  · have k := (projected_control (ν := (f t).prob) ht.1 ht.2.1 ht.2.2 n).2.1
+    have l := k.const_mul (Scaling.weight N n)⁻¹
+    simpa only [unscaled,← mul_assoc,inv_mul_cancel₀ (weight_pos e).ne',one_mul] using l
+  change MemLp (fun x => projected (f t).prob (Φ N t) n x) 2 _
+  simp only [projected,e,↓reduceDIte]
+  exact memLp_const _
+
+theorem integrated_terms (h : Regular f a) (hp : p ∉ s) (hq : q ∉ s) (d : p ≠ q)
+    (w : TestsLimit f T Φ σ v) (v₂ : Spatial f T v)
+    (m : ∀ N, Spatial f T (unscaled f Φ N))
+    {J : Weights R} (j : ∀ k, Square f T (J k)) (i : Term) :
+    Tendsto (fun l => rescale s.card (σ l)
+      (termsOf p q s (spatialTable f T J (unscaled f Φ (σ l)))) i) atTop
+        (𝓝 (termsOf p q s (spatialTable f T J v) i)) := by
+  have g : Admissible f T (projectedFields f J) := fun k u => ((j k).avg h u).mixed h
+  have e := term_limit hp hq d w g i
+  simp_rw [table_eq j v₂,table_eq j (m _)] at e
+  exact e
+
+/-- All three singular weights with arbitrary bounded test factors.
+This includes all terms without differentiated tests. -/
+theorem singular_terms (h : SmoothSolution γ M f a)
+    (info : FiniteFisher γ (f 0)) (moment : HighMoment γ (f 0)) (z : 0 < T)
+    (hp : p ∉ s) (hq : q ∉ s) (d : p ≠ q)
+    (w : TestsLimit f T Φ σ v) (v₂ : Spatial f T v) (m : ∀ N, Spatial f T (unscaled f Φ N))
+    {U : Weights R} (me : ∀ k, Joint (U k)) {C : ℝ}
+    (bd : ∀ k t, 0 < t → ∀ x, |U k t x| ≤ C) (i : Term) :
+    let J : Weights R := fun k t x => U k t x * weightField γ f a p q k t x
+    Tendsto (fun l => rescale s.card (σ l)
+      (termsOf p q s (spatialTable f T J (unscaled f Φ (σ l)))) i) atTop
+        (𝓝 (termsOf p q s (spatialTable f T J v) i)) := by
+  intro J
+  have r := (h.reference moment).toRegular
+  exact integrated_terms r hp hq d w v₂ m (J := J)
+    (fun k => (weights h info moment z d k).times r (me k) (bd k)) i
+
+end KacLandau.Hierarchy.Rows
+end
+end
+
+-- KacLandau.HierarchyEnvelope
+section
+/-! # The local Coulomb majorant
+
+The local drift bound is integrable in either variable, uniformly in
+the other variable and in time. This also controls its conditional
+expectation when one or both endpoints are absent. -/
+
+noncomputable section
+open MeasureTheory Set Filter
+namespace KacLandau.Hierarchy.Rows
+variable {P : PDF Velocity} {M : ℝ} {R : ℕ} {i j : Fin R}
+
+def major (v w : Velocity) := 1 + singular (v-w)
+def sizeBound (M : ℝ) := 1 + M * ∫ z, singular z
+
+theorem major_symm (v w) : major v w = major w v := by
+  unfold major
+  simp [singular,localPow,Set.indicator,Metric.mem_ball,norm_sub_rev v w]
+
+theorem major_one (r : Rapid P.val) (b : ∀ᵐ x, P x ≤ M) (v : Velocity) :
+    Integrable (major v) P.prob ∧ (∫ w, major v w ∂P.prob) ≤ sizeBound M := by
+  have a := singular_mild.inner_int r v
+  refine ⟨(integrable_const (1:ℝ)).add a,?_⟩
+  unfold major
+  rw [integral_add (integrable_const _) a,integral_const,probReal_univ,one_smul]
+  exact add_le_add le_rfl (PDF.local_le b singular_int singular_nn v)
+
+theorem major_pair (r : Rapid P.val) (b : ∀ᵐ x, P x ≤ M) (d : i ≠ j) :
+    Integrable (fun x : Config R => major (x i) (x j)) (law R P.prob) ∧
+      (∫ x, major (x i) (x j) ∂law R P.prob) ≤ sizeBound M := by
+  let g (z : Velocity × Velocity) := major z.1 z.2
+  have a : Integrable g (P.prob.prod P.prob) := by
+    simpa only [g,major,mul_one] using (integrable_const (1:ℝ)).fun_add
+      (singular_mild.pair r (growth_const (1:ℝ)))
+  refine ⟨(mp_pair P.prob d).integrable_comp_of_integrable a, (mp_int (mp_pair P.prob d) a).trans_le ?_⟩
+  rw [integral_prod _ a]
+  simpa using integral_mono a.integral_prod_left (integrable_const (sizeBound M))
+    (fun v => (major_one r b v).2)
+
+theorem major_fill (r : Rapid P.val) (b : ∀ᵐ x, P x ≤ M) (d : i ≠ j)
+    (u : Labels R) (hj : j ∉ u) (x : Config u.card) :
+    Integrable (fun y => major (fill u x y i) (fill u x y j)) (law R P.prob) ∧
+      (∫ y, major (fill u x y i) (fill u x y j) ∂law R P.prob) ≤ sizeBound M := by
+  by_cases hi : i ∈ u
+  · simp only [fill,hi,hj,↓reduceDIte]
+    obtain ⟨a,c⟩ := major_one r b (x ((u.orderIsoOfFin rfl).symm ⟨i,hi⟩))
+    exact ⟨(mp_eval P.prob j).integrable_comp_of_integrable a,(mp_int (mp_eval P.prob j) a).trans_le c⟩
+  simpa only [fill,hi,hj,↓reduceDIte] using major_pair r b d
+
+variable {T : ℝ} {f : Curve} {a : ScalarField} {J : ℝ → Config R → ℝ}
+
+theorem average_major (h : Regular f a) (d : i ≠ j) (u : Labels R) (hj : j ∉ u)
+    (m : Joint J) {C : ℝ} (cn : 0 ≤ C)
+    (bd : ∀ t, 0 < t → ∀ x, |J t x| ≤ C * major (x i) (x j)) :
+    Square f T (avg f u J) := by
+  obtain ⟨M,_,b⟩ := h.cap
+  have y := joint_avg h u m
+  let B := C * sizeBound M
+  have ub (t : ℝ) (ht : 0 < t) (x : Config u.card) : ‖avg f u J t x‖ ≤ B := by
+    obtain ⟨r,s⟩ := major_fill (h.rap.at_time ht) (b _ ht.le) d u hj x
+    refine (norm_integral_le_of_norm_le (r.const_mul C) (ae_of_all _ fun z =>
+      (Real.norm_eq_abs _).le.trans (bd t ht (fill u x z)))).trans ?_
+    rw [integral_const_mul]
+    exact mul_le_mul_of_nonneg_left s cn
+  have k (t : ℝ) (ht : 0 < t) : MemLp (avg f u J t) 2 (law u.card (f t).prob) :=
+    MemLp.of_bound (y.at_time ht).aestronglyMeasurable B (ae_of_all _ (ub t ht))
+  refine square_of_bound h y ((ae_restrict_mem measurableSet_Ioc).mono fun t ht => k t ht.1)
+    (B := fun _ => B^2) (integrableOn_const measure_Ioc_lt_top.ne) ?_
+  filter_upwards [ae_restrict_mem measurableSet_Ioc] with t ht
+  simpa using integral_mono (k t ht.1).integrable_sq (integrable_const (B^2))
+    (fun x => sq_le_sq.mpr ((Real.norm_eq_abs _).symm.le.trans
+      ((ub t ht.1 x).trans (le_abs_self B))))
+
+theorem square_major (h : Regular f a) (d : i ≠ j) (m : Joint J) {C : ℝ} (cn : 0 ≤ C)
+    (bd : ∀ t, 0 < t → ∀ x, J t x ^ 2 ≤ C * major (x i) (x j)) :
+    Square f T J := by
+  obtain ⟨M,_,b⟩ := h.cap
+  have l (t : ℝ) (ht : 0 < t) :
+      MemLp (J t) 2 (law R (f t).prob) ∧
+      (∫ x, J t x ^ 2 ∂law R (f t).prob) ≤ C * sizeBound M := by
+    obtain ⟨r,s⟩ := major_pair (h.rap.at_time ht) (b _ ht.le) d
+    have u := (r.const_mul C).mono_nonneg ((m.at_time ht).pow_const 2).aestronglyMeasurable
+      (ae_of_all _ fun _ => sq_nonneg _) (ae_of_all _ (bd t ht))
+    refine ⟨(memLp_two_iff_integrable_sq (m.at_time ht).aestronglyMeasurable).mpr u,
+      (integral_mono u (r.const_mul C) (bd t ht)).trans ?_⟩
+    rw [integral_const_mul]
+    exact mul_le_mul_of_nonneg_left s cn
+  exact square_of_bound h m ((ae_restrict_mem measurableSet_Ioc).mono fun t ht => (l t ht.1).1)
+    (B := fun _ => C * sizeBound M) (integrableOn_const measure_Ioc_lt_top.ne)
+    ((ae_restrict_mem measurableSet_Ioc).mono fun t ht => (l t ht.1).2)
+
+end KacLandau.Hierarchy.Rows
+end
+end
+
+-- KacLandau.HierarchySwap
+section
+/-! # Symmetrization on the retained slots of the finite cumulant -/
+
+noncomputable section
+open MeasureTheory Set
+namespace KacLandau.Hierarchy.Rows
+open Compactness Cluster
+
+variable {R N n : ℕ} {ν : Measure Velocity} [IsProbabilityMeasure ν] {i j : Fin R}
+    {g : Config N → ℝ} {B : ℝ}
+
+structure SymmetricSlice (w : Config n → ℝ) : Prop where
+  meas : Measurable w
+  bound : ∃ C, ∀ x, |w x| ≤ C
+  swap : ∀ i j x, w (x ∘ Equiv.swap i j) = w x
+
+theorem projected_slice (ν : Measure Velocity) [IsProbabilityMeasure ν]
+    (m : Measurable g) (b : ∀ x, |g x| ≤ B) (s : ∀ (ρ : Perm N) x, g (x ∘ ρ) = g x) (n : ℕ) :
+    SymmetricSlice (projected ν g n) := by
+  by_cases e : n ≤ N
+  · let l := Fin.castLE e
+    let t := Finset.univ.image l
+    refine ⟨?_,⟨t.powerset.card * B,fun x => ?_⟩,?_⟩
+    · change Measurable (fun x => projected ν g n x)
+      simp only [projected,dite_eq_left e]
+      refine (cumulant_meas ν m t).comp (Measurable.of_eval fun a => ?_)
+      by_cases h : a.val < n
+      · simpa only [Compactness.extend,h,↓reduceDIte] using
+          (measurable_pi_apply (X := fun _ : Fin n => Velocity) ⟨a.val,h⟩)
+      simp only [Compactness.extend,h,↓reduceDIte]
+      exact measurable_const
+    · rw [projected,dite_eq_left e]
+      exact cumulant_bound ν m b _ _
+    intro i j x
+    let ρ := Equiv.swap (l i) (l j)
+    have y : Compactness.extend N x ∘ l = x := by
+      funext a
+      simp [Compactness.extend,l]
+    have u : (Compactness.extend N x ∘ ρ) ∘ l = x ∘ Equiv.swap i j := by
+      rw [Function.comp_assoc,(Fin.castLE_injective e).swap_comp,← Function.comp_assoc,y]
+    have b' : t.image ρ = t := by
+      unfold t ρ l
+      rw [Finset.image_image,(Fin.castLE_injective e).swap_comp,← Finset.image_image,
+        show Finset.univ.image (Equiv.swap i j) = Finset.univ by
+          exact Finset.image_univ_of_surjective (Equiv.swap i j).surjective]
+    have a := equivariant ν m s ρ t (Compactness.extend N x)
+    rw [b'] at a
+    rw [← u,projected_comp _ e,← a,projected,dite_eq_left e]
+  rw [show projected ν g n = fun _ => 0 by funext x; simp [projected,e]]
+  exact ⟨measurable_const,⟨0,fun _ => (abs_zero).le⟩,fun _ _ _ => rfl⟩
+
+variable {u : Labels R} {w : Config u.card → ℝ} {J : Config R → ℝ}
+
+theorem SymmetricSlice.pair (a : SymmetricSlice w) (m : Integrable J (law R ν)) :
+    Integrable (fun x => w (x ∘ slot u) * J x) (law R ν) := by
+  obtain ⟨C,c⟩ := a.bound
+  refine (m.norm.const_mul C).mono' (((a.meas.comp (mp_block ν (slot_inj u)).measurable
+    ).aestronglyMeasurable).mul m.aestronglyMeasurable) (ae_of_all _ fun x => ?_)
+  rw [norm_mul,Real.norm_eq_abs]
+  exact mul_le_mul_of_nonneg_right (c _) (norm_nonneg _)
+
+theorem SymmetricSlice.project (a : SymmetricSlice w) (m : Integrable J (law R ν)) :
+    (∫ x, w x * Rows.project ν u J x ∂law u.card ν) =
+      ∫ x, w (x ∘ slot u) * J x ∂law R ν := by
+  have b := a.pair m
+  rw [← mp_int (mp_fill u) b]
+  erw [integral_prod _ ((mp_fill u).integrable_comp_of_integrable b)]
+  simp only [Rows.project,Function.comp_apply,fill_slot,integral_const_mul]
+
+def sym (i j : Fin R) (J : Config R → ℝ) (x : Config R) :=
+  (J x + J (x ∘ Equiv.swap i j)) / 2
+
+theorem SymmetricSlice.sym (a : SymmetricSlice w) (m : Integrable J (law R ν))
+    (hi : i ∈ u) (hj : j ∈ u) :
+    (∫ x, w (x ∘ slot u) * Rows.sym i j J x ∂law R ν) =
+      ∫ x, w (x ∘ slot u) * J x ∂law R ν := by
+  let ρ := Equiv.swap i j
+  let b := (u.orderIsoOfFin rfl).symm ⟨i,hi⟩
+  let c := (u.orderIsoOfFin rfl).symm ⟨j,hj⟩
+  have y : ρ ∘ slot u = slot u ∘ Equiv.swap b c := by
+    have e := (slot_inj u).swap_comp b c
+    simpa only [b,c,slot,OrderIso.apply_symm_apply] using e
+  have d := mp_block ν ρ.injective
+  have f := a.pair m
+  have e := mp_int d f
+  have z (x : Config R) : w ((x ∘ ρ) ∘ slot u) = w (x ∘ slot u) := by
+    rw [Function.comp_assoc,y,← Function.comp_assoc,a.swap]
+  simp only [z] at e
+  simp only [Rows.sym,← mul_div_assoc,mul_add,integral_div]
+  erw [integral_add f (a.pair (d.integrable_comp_of_integrable m)),e]
+  ring
+
+end KacLandau.Hierarchy.Rows
+end
+end
+
+-- KacLandau.HierarchyReduction
+section
+/-! # Integrable collision tests with square-integrable projections
+
+In the Coulomb case the whole test need not be in L². The correct test
+depends on which endpoints the cumulant retains. The integral on the
+original space is recovered before taking any limit. -/
+
+noncomputable section
+open MeasureTheory Set Filter
+open scoped Topology
+namespace KacLandau.Hierarchy.Rows
+open Compactness Scaling
+variable {T : ℝ} {f : Curve} {a : ScalarField} {R : ℕ} {i j : Fin R}
+  {J K : ℝ → Config R → ℝ}
+
+def Reduces (f : Curve) (T : ℝ) (J : ℝ → Config R → ℝ) :=
+  ∀ u : Labels R, ∃ G : ℝ → Config u.card → ℝ, Square f T G ∧
+    ∀ᵐ t ∂volume.restrict (Ioc 0 T), ∀ w : Config u.card → ℝ, SymmetricSlice w →
+      (∫ x, w x * G t x ∂law u.card (f t).prob) =
+        ∫ x, w (x ∘ slot u) * J t x ∂law R (f t).prob
+
+theorem Square.reduces (b : Square f T J) (h : Regular f a) : Reduces f T J :=
+  fun u => ⟨_,b.avg h u,b.spatial.mono fun _ ht _ hw => hw.project (ht.integrable (by norm_num))⟩
+
+theorem reduces_major (h : Regular f a) (d : i ≠ j) (m : Joint J)
+    {C D : ℝ} (cn : 0 ≤ C) (dn : 0 ≤ D)
+    (bd : ∀ t, 0 < t → ∀ x, |J t x| ≤ C * major (x i) (x j))
+    (sb : ∀ t, 0 < t → ∀ x, (sym i j (J t) x)^2 ≤ D * major (x i) (x j)) :
+    Reduces f T J := by
+  obtain ⟨M,_,b⟩ := h.cap
+  have l (t : ℝ) (ht : 0 < t) : Integrable (J t) (law R (f t).prob) :=
+    ((major_pair (h.rap.at_time ht) (b _ ht.le) d).1.const_mul C).mono'
+      (m.at_time ht).aestronglyMeasurable
+      (ae_of_all _ fun x => (Real.norm_eq_abs _).le.trans (bd t ht x))
+  intro u
+  by_cases hj : j ∈ u
+  · by_cases hi : i ∈ u
+    · have y : Joint (fun t => sym i j (J t)) := by
+        unfold Joint at *
+        have z := (mp_block (f 0).prob (Equiv.swap i j).injective).measurable
+        exact (m.add (m.comp (measurable_fst.prodMk (z.comp measurable_snd)))).div_const _
+      have c := square_major (T := T) h d y dn sb
+      refine ⟨_,c.avg h u,?_⟩
+      filter_upwards [ae_restrict_mem measurableSet_Ioc,c.spatial] with t ht ct w hw
+      exact (hw.project (ct.integrable (by norm_num))).trans (hw.sym (l t ht.1) hi hj)
+    have y := average_major (T := T) h d.symm u hi m cn
+      (fun t ht x => by rw [major_symm]; exact bd t ht x)
+    exact ⟨_,y,(ae_restrict_mem measurableSet_Ioc).mono fun t ht _ hw => hw.project (l t ht.1)⟩
+  exact ⟨_,average_major h d u hj m cn bd,
+    (ae_restrict_mem measurableSet_Ioc).mono fun t ht _ hw => hw.project (l t ht.1)⟩
+
+def Slices (T : ℝ) (v : Levels) : Prop :=
+  ∀ n, ∀ᵐ t ∂volume.restrict (Ioc 0 T), SymmetricSlice (v n t)
+
+theorem reduced_table (h : Regular f a) {J : Weights R} (r : ∀ k, Reduces f T (J k)) :
+    ∃ G : Fields R, Admissible f T G ∧ ∀ v, Slices T v →
+      table f T G v = spatialTable f T J v := by
+  choose G y z using fun k u => r k u
+  refine ⟨G,fun k u => (y k u).mixed h,fun v m => ?_⟩
+  funext k u
+  unfold table spatialTable
+  rw [← Measure.restrict_congr_set Ioc_ae_eq_Icc]
+  exact integral_congr_ae ((z k u).and (m u.card) |>.mono fun t ht => ht.1 _ ht.2)
+
+theorem reduced_terms {p q : Fin R} {s : Labels R} {Φ : Family} {σ : ℕ → ℕ} {v : Levels}
+    (h : Regular f a) (hp : p ∉ s) (hq : q ∉ s) (d : p ≠ q)
+    (w : TestsLimit f T Φ σ v) (sv : Slices T v) (m : ∀ N, Slices T (unscaled f Φ N))
+    {J : Weights R} (j : ∀ k, Reduces f T (J k)) (l : Term) :
+    Tendsto (fun b => rescale s.card (σ b)
+      (termsOf p q s (spatialTable f T J (unscaled f Φ (σ b)))) l) atTop
+        (𝓝 (termsOf p q s (spatialTable f T J v) l)) := by
+  obtain ⟨G,g,e⟩ := reduced_table h j
+  have r := term_limit hp hq d w g l
+  simp_rw [e v sv,e _ (m _)] at r
+  exact r
+
+end KacLandau.Hierarchy.Rows
+end
+end
+
+-- KacLandau.HierarchyFar
+section
+/-! # Diffusion coefficients and the drift away from the diagonal -/
+
+noncomputable section
+open MeasureTheory Set Filter
+namespace KacLandau.Hierarchy.Rows
+variable {T γ M L : ℝ} {f : Curve} {a : ScalarField} {R : ℕ} {i j : Fin R}
+
+theorem power_sq {P : PDF Velocity} (s : Slice γ M L P) (d : i ≠ j) :
+    Integrable (fun x => pairPower γ (x i - x j)) (law R P.prob) ∧
+      (∫ x, pairPower γ (x i - x j) ∂law R P.prob) ≤ powerConst M L * L := by
+  have l : -2 ≤ 2*γ+4 := by linarith [s.lo]
+  have r : 2*γ+4 ≤ 6 := by linarith [s.hi]
+  have k := r.trans (momentOrder_ge γ)
+  let g (z : Velocity × Velocity) := pairPower γ (z.1-z.2)
+  have m : Measurable g := (pairPower_meas γ).comp (measurable_fst.sub measurable_snd)
+  obtain ⟨y,b⟩ := prod_bound (ν := P.prob) m.aestronglyMeasurable (fun _ => pairPower_nn _ _)
+    ((s.lower_int k).const_mul (powerConst M L)) (ae_of_all _ (s.power l r))
+  rw [integral_const_mul] at b
+  exact ⟨(mp_pair P.prob d).integrable_comp_of_integrable y, (mp_int (mp_pair P.prob d) y).trans_le
+    (b.trans (mul_le_mul_of_nonneg_left (s.lower_le k) (zero_le_one.trans (powerConst_ge s.one s.large))))⟩
+
+theorem square_power (h : Horizon γ T M L f a) (d : i ≠ j)
+    {J : ℝ → Config R → ℝ} (m : Joint J)
+    (bd : ∀ t, 0 < t → ∀ x, J t x ^ 2 ≤ 4 * pairPower γ (x i - x j)) :
+    Square f T J := by
+  have l (t : ℝ) (ht : t ∈ Ioc 0 T) :
+      MemLp (J t) 2 (law R (f t).prob) ∧
+      (∫ x, J t x ^ 2 ∂law R (f t).prob) ≤ 4 * (powerConst M L * L) := by
+    obtain ⟨r,s⟩ := power_sq (h.slice ⟨ht.1.le,ht.2⟩) d
+    have u := (r.const_mul 4).mono_nonneg ((m.at_time ht.1).pow_const 2).aestronglyMeasurable
+      (ae_of_all _ fun _ => sq_nonneg _) (ae_of_all _ (bd t ht.1))
+    refine ⟨(memLp_two_iff_integrable_sq (m.at_time ht.1).aestronglyMeasurable).mpr u,
+      (integral_mono u (r.const_mul 4) (bd t ht.1)).trans ?_⟩
+    rw [integral_const_mul]
+    exact mul_le_mul_of_nonneg_left s (by norm_num)
+  exact square_of_bound h.ref.toRegular m ((ae_restrict_mem measurableSet_Ioc).mono fun t ht => (l t ht).1)
+    (B := fun _ => 4 * (powerConst M L * L)) (integrableOn_const measure_Ioc_lt_top.ne)
+    ((ae_restrict_mem measurableSet_Ioc).mono fun t ht => (l t ht).2)
+
+def far (γ : ℝ) (k : Axis) (z : Velocity) := if ‖z‖ < 1 then 0 else drift γ z k
+def close (γ : ℝ) (k : Axis) (z : Velocity) := if ‖z‖ < 1 then drift γ z k else 0
+
+@[fun_prop] theorem far_meas (γ : ℝ) (k : Axis) : Measurable (far γ k) :=
+  Measurable.ite (measurableSet_lt measurable_id.norm measurable_const) measurable_const (drift_meas γ k)
+
+@[fun_prop] theorem close_meas (γ : ℝ) (k : Axis) : Measurable (close γ k) :=
+  Measurable.ite (measurableSet_lt measurable_id.norm measurable_const) (drift_meas γ k) measurable_const
+
+theorem diffusion_square (h : Horizon γ T M L f a) (d : i ≠ j) (k l : Axis) :
+    Square f T (fun _ x => diffusion γ (x i - x j) k l) :=
+  square_power h d (by unfold Joint; fun_prop) (fun _ _ _ => diffusion_sq _ _ _ _)
+
+theorem far_square (h : Horizon γ T M L f a) (d : i ≠ j) (k : Axis) :
+    Square f T (fun _ x => far γ k (x i - x j)) := by
+  refine square_power h d (by unfold Joint; fun_prop) ?_
+  intro t _ x
+  by_cases e : ‖x i - x j‖ < 1
+  · simpa only [far,e,↓reduceIte,ne_eq,OfNat.ofNat_ne_zero,not_false_eq_true,zero_pow] using
+      mul_nonneg (by norm_num : (0:ℝ) ≤ 4) (pairPower_nn γ (x i - x j))
+  have r := drift_sq h.ref.lower (x i-x j) k
+  simpa only [far,e,↓reduceIte,localPow,Set.indicator_of_notMem
+    (mt mem_ball_zero_iff.mp e),add_zero] using r
+
+end KacLandau.Hierarchy.Rows
+end
+end
+
+-- KacLandau.HierarchySums
+section
+/-! # Linear combinations of projected tests -/
+
+noncomputable section
+open MeasureTheory Set Filter
+namespace KacLandau.Hierarchy.Rows
+
+variable {T : ℝ} {f : Curve} {a : ScalarField} {R : ℕ}
+    {J K : ℝ → Config R → ℝ}
+
+theorem Square.add (h : Regular f a) (r : Square f T J) (s : Square f T K) :
+    Square f T (fun t x => J t x + K t x) := by
+  have y := r.meas
+  have z := s.meas
+  unfold Joint at y z
+  refine square_of_bound h (y.add z) ((r.spatial.and s.spatial).mono fun _ ht =>
+    ht.1.add ht.2) ((r.time.fun_add s.time).const_mul 2) ?_
+  filter_upwards [r.spatial,s.spatial] with t ht st
+  rw [← integral_add ht.integrable_sq st.integrable_sq,← integral_const_mul]
+  exact integral_mono (ht.add st).integrable_sq
+    ((ht.integrable_sq.fun_add st.integrable_sq).const_mul _) (fun x => sq_pair _ _)
+
+structure PairTest (f : Curve) (T : ℝ) (J : ℝ → Config R → ℝ) : Prop where
+  int : ∀ᵐ t ∂volume.restrict (Ioc 0 T), Integrable (J t) (law R (f t).prob)
+  reduces : Reduces f T J
+
+theorem Square.test (b : Square f T J) (h : Regular f a) : PairTest f T J :=
+  ⟨b.spatial.mono fun _ ht => ht.integrable (by norm_num),b.reduces h⟩
+
+theorem PairTest.add (h : Regular f a) (r : PairTest f T J) (s : PairTest f T K) :
+    PairTest f T (fun t x => J t x + K t x) := by
+  refine ⟨(r.int.and s.int).mono fun _ ht => ht.1.add ht.2,fun u => ?_⟩
+  obtain ⟨U,b,c⟩ := r.reduces u
+  obtain ⟨V,d,e⟩ := s.reduces u
+  refine ⟨_,b.add h d,?_⟩
+  filter_upwards [c,e,b.spatial,d.spatial,r.int,s.int] with t ct et bt dt rt st w hw
+  have m : MemLp w 2 (law u.card (f t).prob) := by
+    obtain ⟨A,z⟩ := hw.bound
+    exact MemLp.of_bound hw.meas.aestronglyMeasurable A (ae_of_all _ fun x =>
+      (Real.norm_eq_abs _).le.trans (z _))
+  simp only [mul_add]
+  erw [integral_add (m.integrable_mul bt) (m.integrable_mul dt),
+    integral_add (hw.pair rt) (hw.pair st),ct w hw,et w hw]
+
+theorem PairTest.sum (h : Regular f a) {ι : Type*} (s : Finset ι)
+    {U : ι → ℝ → Config R → ℝ} (k : ∀ i, PairTest f T (U i)) :
+    PairTest f T (fun t x => ∑ i ∈ s, U i t x) := by
+  classical
+  induction s using Finset.induction with
+  | empty =>
+    simp only [Finset.sum_empty]
+    exact Square.test ⟨measurable_const,ae_of_all _ fun _ => MemLp.zero,by simp⟩ h
+  | @insert i s nm ih =>
+    simp only [Finset.sum_insert nm]
+    exact (k i).add h ih
+
+end KacLandau.Hierarchy.Rows
+end
+end
+
+-- KacLandau.HierarchyDrift
+section
+/-! # The first derivatives of bounded smooth tests at the Coulomb endpoint -/
+
+noncomputable section
+open MeasureTheory Set Filter
+namespace KacLandau.Hierarchy.Rows
+variable {γ T M L A B : ℝ} {f : Curve} {a : ScalarField} {R : ℕ} {i j : Fin R}
+    {U : ℝ → Config R → ℝ}
+
+theorem close_bound (l : -3 ≤ γ) (v w : Velocity) (k : Axis) :
+    |close γ k (v-w)| ≤ 2 * major v w ∧
+    (‖v-w‖ * |close γ k (v-w)|)^2 ≤ 4 * major v w := by
+  have y : 0 ≤ major v w := add_nonneg zero_le_one (singular_nn _)
+  by_cases e : ‖v-w‖ < 1
+  · rw [close,ite_eq_left e]
+    by_cases z : v - w = 0
+    · rw [z,drift_zero,abs_zero,mul_zero]
+      constructor <;> nlinarith
+    have p := norm_ne_zero_iff.mpr z
+    have d := drift_le γ (v-w) k
+    rw [← Real.rpow_add_one p] at d
+    refine ⟨d.trans (mul_le_mul_of_nonneg_left (power_near (by linarith) e) (by norm_num)),?_⟩
+    have q := mul_le_mul_of_nonneg_left d (norm_nonneg (v-w))
+    rw [mul_left_comm,mul_comm ‖v-w‖ (‖v-w‖^(γ+1)),← Real.rpow_add_one p] at q
+    refine (pow_le_pow_left₀ (by positivity) q 2).trans ?_
+    rw [mul_pow,← Real.rpow_mul_natCast (norm_nonneg _),show (2:ℝ)^2=4 by norm_num]
+    exact mul_le_mul_of_nonneg_left (power_near (by push_cast; linarith) e) (by norm_num)
+  rw [close,ite_eq_right e,abs_zero,mul_zero]
+  constructor <;> nlinarith
+
+def EdgeLip (i j : Fin R) (U : ℝ → Config R → ℝ) (B : ℝ) :=
+  ∀ t, 0 < t → ∀ x, |U t x - U t (x ∘ Equiv.swap i j)| ≤ B * ‖x i - x j‖
+
+theorem close_test (h : Regular f a) (d : i ≠ j) (l : -3 ≤ γ) (k : Axis)
+    (m : Joint U) (p : 0 ≤ A) (b : ∀ t, 0 < t → ∀ x, |U t x| ≤ A) (lip : EdgeLip i j U B) :
+    PairTest f T (fun t x => U t x * close γ k (x i - x j)) := by
+  let J := fun t x => U t x * close γ k (x i - x j)
+  have me : Joint J := by
+    unfold Joint at *
+    exact m.mul (by fun_prop)
+  have bd (t) (ht : 0 < t) (x) : |J t x| ≤ A * 2 * major (x i) (x j) := by
+    rw [show J t x = _ from rfl,abs_mul,mul_assoc]
+    exact mul_le_mul (b t ht x) (close_bound l _ _ k).1 (abs_nonneg _) p
+  refine ⟨?_,reduces_major h d me (mul_nonneg p (by norm_num)) (sq_nonneg B) bd ?_⟩
+  · obtain ⟨C,_,cp⟩ := h.cap
+    filter_upwards [ae_restrict_mem measurableSet_Ioc] with t ht
+    exact ((major_pair (h.rap.at_time ht.1) (cp _ ht.1.le) d).1.const_mul (A*2)).mono'
+      (me.at_time ht.1).aestronglyMeasurable (ae_of_all _ fun x =>
+        (Real.norm_eq_abs _).le.trans (bd t ht.1 x))
+  intro t ht x
+  have z : close γ k (x j-x i) = -close γ k (x i-x j) := by
+    rw [← neg_sub (x i) (x j)]
+    simp only [close,norm_neg,drift_neg]
+    split <;> simp
+  simp only [sym,Function.comp_apply,Equiv.swap_apply_left,Equiv.swap_apply_right,z,mul_neg,
+    ← sub_eq_add_neg,← sub_mul,div_pow,mul_pow]
+  have g := pow_le_pow_left₀ (abs_nonneg _) (lip t ht x) 2
+  rw [sq_abs,mul_pow] at g
+  have v := (close_bound l (x i) (x j) k).2
+  rw [mul_pow,sq_abs] at v
+  rw [div_le_iff₀ (by norm_num : (0:ℝ) < 2^2)]
+  exact (mul_le_mul_of_nonneg_right g (sq_nonneg _)).trans (by
+    linarith only [mul_le_mul_of_nonneg_left v (sq_nonneg B)])
+
+theorem drift_test (h : Horizon γ T M L f a) (d : i ≠ j) (k : Axis)
+    (m : Joint U) (p : 0 ≤ A) (b : ∀ t, 0 < t → ∀ x, |U t x| ≤ A) (lip : EdgeLip i j U B) :
+    PairTest f T (fun t x => U t x * drift γ (x i - x j) k) := by
+  have r := h.ref.toRegular
+  have e (z) : drift γ z k = close γ k z + far γ k z := by
+    unfold close far
+    split <;> simp
+  simp_rw [e,mul_add]
+  exact (close_test r d h.ref.lower k m p b lip).add r (((far_square h d k).times r m b).test r)
+
+end KacLandau.Hierarchy.Rows
+end
+end
+
+-- KacLandau.HierarchyGradient
+section
+/-! # The terms where just one derivative hits the test
+
+Regularize the logarithmic derivative in the first velocity. The
+same weighted Fisher dissipation as in Proposition 2.2 controls every
+component of the diffusion matrix times this derivative. -/
+
+noncomputable section
+open MeasureTheory Set Filter
+open scoped Topology
+namespace KacLandau.Hierarchy.Rows
+variable {T γ M L : ℝ} {f : Curve} {a : ScalarField} {P : PDF Velocity}
+    {R : ℕ} {i j : Fin R}
+
+def crossCost (b : Offset) (γ : ℝ) (P : PDF Velocity) (k l : Axis) (z : Velocity × Velocity) :=
+  P z.1 * P z.2 * (diffusion γ (z.1-z.2) k l * b.p P k z.1)^2
+
+theorem cross_nn (b : Offset) (γ : ℝ) (P : PDF Velocity) (k l : Axis) (z : Velocity × Velocity) :
+    0 ≤ crossCost b γ P k l z :=
+  mul_nonneg (mul_nonneg (P.nonneg _) (P.nonneg _)) (sq_nonneg _)
+
+theorem cross_slice (s : Slice γ M L P) (d : Profile P.val) (b : Offset) (k l : Axis) :
+    Integrable (crossCost b γ P k l) ∧
+      (∫ z, crossCost b γ P k l z) ≤ (4 * powerConst M L) * b.amount γ P := by
+  obtain ⟨i,h⟩ := s.bulk_int b d
+  have m : Measurable (crossCost b γ P k l) := by
+    have y := (b.p_rap k d).cont.measurable
+    unfold crossCost
+    fun_prop
+  have e (z : Velocity × Velocity) : crossCost b γ P k l z ≤ 4 * bulk γ P (b.diss P) z := by
+    have c := pairPower_nn γ (z.1-z.2)
+    have p : b.p P k z.1 ^ 2 ≤ b.rate P z.1 :=
+      (b.p_le P z.1 k).trans (le_add_of_nonneg_left (add_nonneg (matSq_nn _) (sq_nonneg _)))
+    have g := mul_le_mul (diffusion_sq γ (z.1-z.2) k l) p (sq_nonneg _) (by positivity)
+    unfold crossCost bulk
+    rw [mul_pow]
+    linarith only [mul_le_mul_of_nonneg_left g (mul_nonneg (P.nonneg z.1) (P.nonneg z.2)),
+      mul_le_mul_of_nonneg_right (b.rate_diss P z.1) (mul_nonneg (P.nonneg z.2) c)]
+  have t := (i.const_mul 4).mono_nonneg m.aestronglyMeasurable (ae_of_all _ (cross_nn _ _ _ _ _))
+    (ae_of_all _ e)
+  refine ⟨t,(integral_mono t (i.const_mul 4) e).trans ?_⟩
+  rw [integral_const_mul,mul_assoc]
+  exact mul_le_mul_of_nonneg_left h (by norm_num)
+
+def cross (γ : ℝ) (P : PDF Velocity) (k l : Axis) (z : Velocity × Velocity) :=
+  diffusion γ (z.1-z.2) k l * (dx k P.val z.1 / P z.1)
+
+theorem cross_square (h : Horizon γ T M L f a) (p : 0 < T) (info : FiniteFisher γ (f 0))
+    (d : i ≠ j) (k l : Axis) :
+    Square f T (fun t x => cross γ (f t) k l (x i,x j)) := by
+  have r := h.ref.toRegular
+  have m : Joint (fun t => cross γ (f t) k l) := by
+    have y := joint_pdf r
+    have v := joint_of_cont (H := fun t => dx k (f t).val) (r.time_dx k).time
+      (fun _ ht => ((r.time_dx k).at_time ht).cont.measurable)
+    unfold Joint at *
+    exact (diffusion_meas γ k l |>.comp ((measurable_fst.comp measurable_snd).sub
+      (measurable_snd.comp measurable_snd))).mul
+      ((v.div y).comp (measurable_fst.prodMk (measurable_fst.comp measurable_snd)))
+  refine pull_pair d m ?_
+  obtain ⟨E,_,bnd⟩ := h.full p info
+  let b : ℕ → Offset := fun n => ⟨shrink n,shrink_pos n⟩
+  let μ := (volume : Measure ℝ).restrict (Ioc 0 T)
+  let X (n : ℕ) (z : ℝ × (Velocity × Velocity)) := crossCost (b n) γ (f z.1) k l z.2
+  have y (n) : Integrable (X n) (μ.prod volume) ∧
+      (∫ z, X n z ∂μ.prod volume) ≤ (4 * powerConst M L) * E := by
+    have c : AEStronglyMeasurable (X n) (μ.prod volume) := by
+      refine positive_meas (u := fun t => crossCost (b n) γ (f t) k l) ?_ ?_ T volume
+      · intro t ht z
+        exact ((r.rap.time _ ht _).mul (r.rap.time _ ht _)).mul
+          ((continuousAt_const.mul ((r.time_p (b n) k).time t ht z.1)).pow 2)
+      intro t ht
+      have v := ((r.time_p (b n) k).at_time ht).cont.measurable
+      unfold crossCost
+      fun_prop
+    have g := prod_bound c (fun _ => cross_nn _ _ _ _ _ _)
+      ((bnd (b n)).1.const_mul (4 * powerConst M L)) ((ae_restrict_mem measurableSet_Ioc).mono
+        fun t ht => cross_slice (h.slice ⟨ht.1.le,ht.2⟩) (r.profile ht.1) (b n) k l)
+    refine ⟨g.1,g.2.trans ?_⟩
+    rw [integral_const_mul]
+    exact mul_le_mul_of_nonneg_left (bnd _).2
+      (mul_nonneg (by norm_num) (zero_le_one.trans (powerConst_ge h.one h.mom.one)))
+  refine (integral_limit_bound (u := X) (ae_of_all _ fun z => ?_) (fun n => (y n).1)
+    (fun n => ae_of_all _ fun _ => cross_nn _ _ _ _ _ _) (fun n => (y n).2)).1
+  by_cases z' : f z.1 z.2.1 = 0
+  · simp only [X,crossCost,z',zero_mul]
+    exact tendsto_const_nhds
+  exact (((Offset.p_lim (u := b) shrink_lim z.2.1 k z').const_mul
+    (diffusion γ (z.2.1-z.2.2) k l)).pow 2).const_mul _
+
+end KacLandau.Hierarchy.Rows
+end
+end
+
+-- KacLandau.HierarchyAdjoint
+section
+/-! # The complete weighted adjoint of an interacting pair -/
+
+noncomputable section
+namespace KacLandau.Hierarchy.Rows
+variable {R : ℕ}
+
+def weightedEdge (γ : ℝ) (P : PDF Velocity) (i j : Fin R) (U : Config R → ℝ) (x : Config R) :=
+  U x * ratio γ P (x i,x j) +
+  (∑ k, (2 * relGrad i j U x k) * drift γ (x i - x j) k) +
+  ∑ k, ∑ l, (relHess i j U x k l * diffusion γ (x i - x j) k l +
+    (2 * relGrad i j U x l) * cross γ P k l (x i,x j) +
+    (-2 * relGrad i j U x l) * cross γ P k l (x j,x i))
+
+def adjoint (γ : ℝ) (f : Curve) (a : ScalarField) (p q : Fin R) (U : ℝ → Config R → ℝ) :
+    Weights R
+  | .edge i j => if i = j then fun _ _ => 0 else fun t => weightedEdge γ (f t) i j (U t)
+  | .kernel => fun t x => U t x * directedKernel γ (f t) (a t) (x p,x q)
+  | .score => fun t x => U t x * score (f t) (a t) (x p)
+
+end KacLandau.Hierarchy.Rows
+end
+end
+
+-- KacLandau.HierarchyTestDerivative
+section
+/-! # Bounded time-dependent spatial tests with two derivatives -/
+
+noncomputable section
+open MeasureTheory Set
+namespace KacLandau.Hierarchy.Rows
+variable {R : ℕ} {U : ℝ → Config R → ℝ} {i j : Fin R}
+
+structure SmoothTest (U : ℝ → Config R → ℝ) : Prop where
+  meas : Joint U
+  smooth : ∀ t, 0 < t → ContDiff ℝ 2 (U t)
+  bounded : ∃ C, ∀ t, 0 < t → ∀ x, |U t x| ≤ C
+  first : ∃ C, ∀ t, 0 < t → ∀ x, ‖fderiv ℝ (U t) x‖ ≤ C
+  second : ∃ C, ∀ t, 0 < t → ∀ x, ‖fderiv ℝ (fderiv ℝ (U t)) x‖ ≤ C
+  grad : ∀ i j k, Joint (fun t x => relGrad i j (U t) x k)
+  hess : ∀ i j k l, Joint (fun t x => relHess i j (U t) x k l)
+
+theorem SmoothTest.fixed {φ : Config R → ℝ} (h : CbTwo φ) : SmoothTest (fun _ => φ) := by
+  obtain ⟨A,b⟩ := h.bounded
+  obtain ⟨B,c⟩ := h.first
+  obtain ⟨D,e⟩ := h.second
+  have r := h.smooth.continuous_fderiv (by decide)
+  have s := (h.smooth.fderiv_right (m := 1) (by norm_num)).continuous_fderiv (by decide)
+  exact ⟨h.smooth.continuous.measurable.comp measurable_snd, fun _ _ => h.smooth,
+    ⟨A,fun _ _ x => (Real.norm_eq_abs _).symm.le.trans (b x)⟩,⟨B,fun _ _ => c⟩,⟨D,fun _ _ => e⟩,
+    fun _ _ _ => (r.clm_apply continuous_const).measurable.comp measurable_snd,
+    fun _ _ _ _ => ((s.clm_apply continuous_const).clm_apply continuous_const).measurable.comp
+      measurable_snd⟩
+
+theorem swap_bound (x : Config R) (i j : Fin R) :
+    ‖x - x ∘ Equiv.swap i j‖ ≤ ‖x i - x j‖ := by
+  refine (pi_norm_le_iff_of_nonneg (norm_nonneg _)).mpr fun k => ?_
+  by_cases hi : k = i
+  · simp [hi]
+  by_cases hj : k = j
+  · simp [hj,norm_sub_rev]
+  simp [Equiv.swap_apply_of_ne_of_ne hi hj]
+
+theorem SmoothTest.first_bound (h : SmoothTest U) (i j : Fin R) (k : Axis) (c : ℝ) :
+    ∃ A B, 0 ≤ A ∧ (∀ t, 0 < t → ∀ x, |c * relGrad i j (U t) x k| ≤ A) ∧
+      EdgeLip i j (fun t x => c * relGrad i j (U t) x k) B := by
+  obtain ⟨A,a⟩ := h.first
+  obtain ⟨B,b⟩ := h.second
+  have l : 0 ≤ A := le_trans (norm_nonneg (fderiv ℝ (U 1) 0)) (a 1 zero_lt_one 0)
+  have r : 0 ≤ B := le_trans (norm_nonneg (fderiv ℝ (fderiv ℝ (U 1)) 0)) (b 1 zero_lt_one 0)
+  let u := kick i j (basis k)
+  have e : ‖u‖ ≤ 1 := (kick_norm i j (basis k)).trans (norm_basis k).le
+  refine ⟨|c| * A,|c| * B,mul_nonneg (abs_nonneg _) l,?_,?_⟩
+  · intro t ht x
+    rw [abs_mul,← Real.norm_eq_abs (relGrad _ _ _ _ _)]
+    exact mul_le_mul_of_nonneg_left (((fderiv ℝ (U t) x).le_opNorm u).trans
+      ((mul_le_of_le_one_right (norm_nonneg _) e).trans (a t ht x))) (abs_nonneg _)
+  intro t ht x
+  let D := fderiv ℝ (U t)
+  let y := x ∘ Equiv.swap i j
+  have g : ‖D x - D y‖ ≤ B * ‖x - y‖ := (convex_univ : Convex ℝ (Set.univ : Set (Config R))).norm_image_sub_le_of_norm_fderiv_le
+    (fun z _ => ((h.smooth t ht).fderiv_right (m := 1) (by norm_num)).differentiable (by decide) z)
+    (fun z _ => b t ht z) (mem_univ y) (mem_univ x)
+  rw [← mul_sub,abs_mul,mul_assoc,← Real.norm_eq_abs (_ - _)]
+  exact mul_le_mul_of_nonneg_left (((D x - D y).le_opNorm u).trans
+    ((mul_le_of_le_one_right (norm_nonneg _) e).trans
+      (g.trans (mul_le_mul_of_nonneg_left (swap_bound x i j) r)))) (abs_nonneg _)
+
+theorem SmoothTest.second_bound (h : SmoothTest U) (i j : Fin R) (k l : Axis) :
+    ∃ C, ∀ t, 0 < t → ∀ x, |relHess i j (U t) x k l| ≤ C := by
+  obtain ⟨C,e⟩ := h.second
+  refine ⟨C,fun t ht x => ?_⟩
+  let D := fderiv ℝ (fderiv ℝ (U t)) x
+  have q (r) : ‖kick i j (basis r)‖ ≤ 1 := (kick_norm _ _ _).trans (norm_basis r).le
+  let u := kick i j (basis k)
+  rw [← Real.norm_eq_abs]
+  exact ((D u).le_opNorm _).trans ((mul_le_of_le_one_right (norm_nonneg _) (q l)).trans
+    ((D.le_opNorm u).trans ((mul_le_of_le_one_right (norm_nonneg _) (q k)).trans (e t ht x))))
+
+end KacLandau.Hierarchy.Rows
+end
+end
+
+-- KacLandau.HierarchyAdjointTests
+section
+/-! # The full adjoint test is admissible after projection
+
+This includes both terms with derivatives of the spatial test in
+the inner and mixed blocks, for every interaction exponent. -/
+
+noncomputable section
+open MeasureTheory Set
+namespace KacLandau.Hierarchy.Rows
+variable {R : ℕ} {T γ M L : ℝ} {p q i j : Fin R}
+    {f : Curve} {a : ScalarField} {U : ℝ → Config R → ℝ}
+
+theorem SmoothTest.grad_mul (u : SmoothTest U) (i j : Fin R) (k : Axis) (c : ℝ) :
+    Joint (fun t x => c * relGrad i j (U t) x k) := by
+  have m := u.grad i j k
+  unfold Joint at *
+  exact measurable_const.mul m
+
+theorem cross_test (h : Horizon γ T M L f a) (info : FiniteFisher γ (f 0)) (z : 0 < T)
+    (d : i ≠ j) (u : SmoothTest U) (p q : Fin R) (k l : Axis) (c : ℝ) :
+    PairTest f T (fun t x => (c * relGrad p q (U t) x l) * cross γ (f t) k l (x i,x j)) := by
+  have r := h.ref.toRegular
+  obtain ⟨_,_,_,b,_⟩ := u.first_bound p q l c
+  exact ((cross_square h z info d k l).times r (u.grad_mul p q l c) b).test r
+
+theorem weightedEdge_test (h : Horizon γ T M L f a) (info : FiniteFisher γ (f 0)) (z : 0 < T)
+    (d : i ≠ j) (u : SmoothTest U) :
+    PairTest f T (fun t => weightedEdge γ (f t) i j (U t)) := by
+  have r := h.ref.toRegular
+  obtain ⟨C,b⟩ := u.bounded
+  have y := pull_pair d (joint_ratio r γ) (h.cost_integrable z info)
+  unfold weightedEdge
+  refine PairTest.add r (PairTest.add r ((y.times r u.meas b).test r) ?_) ?_
+  · refine PairTest.sum r _ fun k => ?_
+    obtain ⟨_,_,p,l,e⟩ := u.first_bound i j k 2
+    exact drift_test h d k (u.grad_mul i j k 2) p l e
+  refine PairTest.sum r _ fun k => PairTest.sum r _ fun l => ?_
+  obtain ⟨_,e⟩ := u.second_bound i j k l
+  exact PairTest.add r (PairTest.add r
+    (((diffusion_square h d k l).times r (u.hess i j k l) e).test r)
+    (cross_test h info z d u i j k l 2)) (cross_test h info z d.symm u i j k l (-2))
+
+theorem adjoint_test (h : SmoothSolution γ M f a) (info : FiniteFisher γ (f 0))
+    (moment : HighMoment γ (f 0)) (z : 0 < T) (d : p ≠ q) (u : SmoothTest U) (k : Kind R) :
+    PairTest f T (adjoint γ f a p q U k) := by
+  obtain ⟨_,_,r⟩ := (h.reference moment).horizon moment T
+  have g := r.ref.toRegular
+  have y := weights h info moment z d k
+  obtain ⟨_,b⟩ := u.bounded
+  cases k with
+  | edge i j =>
+    by_cases e : i = j
+    · rw [adjoint,ite_eq_left e]
+      exact Square.test ⟨measurable_const,ae_of_all _ fun _ => MemLp.zero,by simp⟩ g
+    rw [adjoint,ite_eq_right e]
+    exact weightedEdge_test r info z e u
+  | kernel => exact (y.times g u.meas b).test g
+  | score => exact (y.times g u.meas b).test g
+
+end KacLandau.Hierarchy.Rows
+end
+end
+
+-- KacLandau.HierarchyProfile
+section
+/-! # The variational representative determined by the terminal statistic
+
+The mean at level zero is retained explicitly. For this representative
+the trace is strong in space and all the time and space derivatives
+vanish. The next step is to identify limits with this representative. -/
+
+noncomputable section
+open Filter MeasureTheory Set
+open scoped Topology ContDiff
+namespace KacLandau.Hierarchy
+
+def traceProfile (c : ℝ) : Levels := fun n _ _ => if n = 0 then c else 0
+
+variable {γ T : ℝ} {f : Curve} {a : ScalarField}
+
+theorem trace_smooth (c : ℝ) (n : ℕ) :
+    ContDiff ℝ ∞ (fun z : ℝ × Config n => traceProfile c n z.1 z.2) := contDiff_const
+
+theorem trace_gradient (c : ℝ) (n : ℕ) (t : ℝ) :
+    spatialGradient (traceProfile c n t) = 0 := by
+  funext i x j
+  unfold traceProfile
+  simp [spatialGradient,dir]
+
+theorem trace_energy (f : Curve) (c : ℝ) (n : ℕ) :
+    levelEnergy f (traceProfile c) n = fun _ => (if n = 0 then c else 0)^2 := by
+  funext t
+  simp [levelEnergy,normSq,traceProfile]
+
+theorem trace_rate (γ : ℝ) (f : Curve) (a : ScalarField) (c : ℝ) (n : ℕ) :
+    energyRate γ f a (traceProfile c) (levelGradients (traceProfile c)) n = 0 := by
+  funext t
+  cases n <;>
+    simp [energyRate,production,levelGradients,trace_gradient,gradientTerm,gradientDensity,
+      slotGradient,form,contract,outer,sameLevel,higherLevel,traceProfile]
+
+theorem trace_weakRate (γ : ℝ) (P : PDF Velocity) (b : Velocity → ℝ) (c : ℝ)
+    (n : ℕ) (t : ℝ) (ψ : Config n → ℝ) :
+    weakRate γ P b (traceProfile c n t) (traceProfile c (n+2) t) ψ = 0 := by
+  cases n <;>
+    simp [weakRate,gradientPair,trace_gradient,slotGradient,transportPair,weightVariation,
+      tensorDot,form,dot,contract,outer,samePair,higherLevel,traceProfile]
+
+theorem trace_variational (γ T : ℝ) (f : Curve) (a : ScalarField) (c : ℝ) :
+    VariationalSolution γ T f a (traceProfile c) := by
+  refine ⟨fun _ _ _ => memLp_const _,?_,?_,?_,?_,?_,?_⟩
+  · intro n t _
+    exact ⟨contDiff_const,fun _ _ => rfl,⟨‖if n = 0 then c else 0‖,fun _ => le_rfl⟩,
+      ⟨0,fun i x j => by simp [trace_gradient]⟩⟩
+  · intro n
+    refine ae_of_all _ fun t => ?_
+    rw [trace_gradient]
+    cases n with
+    | zero => exact True.intro
+    | succ n =>
+      intro i
+      have e : gradientDensity γ (slotGradient (0 : Fin (n+1) → Config (n+1) → Vec) i) = 0 := by
+        funext z
+        simp [gradientDensity,slotGradient,form,outer,contract]
+      rw [e]
+      exact integrable_zero _ _ _
+  · intro n
+    rw [trace_energy]
+    exact continuousOn_const
+  · intro n _ _
+    rw [trace_energy]
+    exact differentiableAt_const _
+  · intro n
+    rw [trace_rate]
+    exact integrableOn_zero
+  intro n ψ _ t _
+  rw [trace_weakRate]
+  cases n with
+  | zero =>
+    have e : testPair f (traceProfile c) 0 ψ = fun _ => c * ψ 0 := by
+      funext t
+      unfold testPair
+      have v (x : Config 0) : ψ x = ψ 0 := congrArg ψ (Subsingleton.elim _ _)
+      simp [traceProfile,v]
+    rw [e]
+    exact hasDerivAt_const _ _
+  | succ n =>
+    unfold testPair
+    simp only [traceProfile,Nat.succ_ne_zero,↓reduceIte,zero_mul,integral_zero]
+    exact hasDerivAt_const _ _
+
+theorem strong_trace (T : ℝ) (f : Curve) {φ : Velocity → ℝ} {B : ℝ} (k : ℕ)
+    (i : Integrable φ (f T).prob) (b : ∀ x, |φ x| ≤ B) (n : ℕ) :
+    Tendsto (fun N => ∫ x, (terminalScaled (f T).prob k φ n N x -
+      traceProfile ((∫ v, φ v ∂(f T).prob)^k) n T x)^2 ∂law n (f T).prob) atTop (𝓝 0) :=
+  terminal_l2 i b k n
+
+end KacLandau.Hierarchy
+end
+end
+
+-- KacLandau.HierarchyMeasurable
+section
+/-! # Jointly measurable versions of the collision-walk dual
+
+At fixed radius the ball average is continuous in time by duality and
+measurable in the center by Fubini. Lebesgue differentiation supplies
+a common measurable choice with the correct section at every time.
+-/
+
+noncomputable section
+open Filter MeasureTheory Set Metric
+open scoped Topology
+namespace KacLandau.Hierarchy.Version
+
+variable {N : ℕ} {γ T : ℝ} {W : ℝ → Test (Config N)} {w : Test (Config N)}
+
+def mean (W : ℝ → Test (Config N)) (T r t : ℝ) (x : Config N) :=
+  ⨍ y in closedBall x r, W (min t T) y
+
+theorem mean_meas (h : Represents γ T w W) (a : -3 ≤ γ) (b : γ ≤ 1) (r : ℝ) :
+    Measurable (Function.uncurry (mean W T r)) := by
+  apply measurable_uncurry_of_continuous_of_measurable
+  · intro x
+    let S := closedBall x r
+    have m : MeasurableSet S := isClosed_closedBall.measurableSet
+    have j : Integrable (S.indicator fun _ => (1:ℝ)) :=
+      (integrable_indicator_iff m).mpr (integrableOn_const (isCompact_closedBall x r).measure_lt_top.ne)
+    have c := (h.continuous a b j).comp_continuous (continuous_id.min (continuous_const (y := T)))
+      (fun t => mem_Iic.mpr (min_le_right (id t) T))
+    have e (t) : mean W T r t x =
+        (volume.real S)⁻¹ • pair (S.indicator fun _ => 1) (W (min t T)) := by
+      rw [mean,setAverage_eq,pair]
+      rw [← integral_indicator m]
+      congr 1
+      refine integral_congr_ae (ae_of_all _ fun y => ?_)
+      by_cases e : y ∈ S <;> simp [e]
+    simp_rw [e]
+    exact (continuous_const (y := (volume.real S)⁻¹)).smul c
+  intro t
+  let H (z : Config N × Config N) :=
+    if dist z.2 z.1 ≤ r then W (min t T) z.2 else 0
+  have m : Measurable H := Measurable.ite
+    (isClosed_le (continuous_snd.dist continuous_fst) continuous_const).measurableSet
+    ((W _).meas.comp measurable_snd) measurable_const
+  have e (x : Config N) : mean W T r t x =
+      (volume.real (closedBall (0 : Config N) r))⁻¹ • ∫ y, H (x,y) := by
+    rw [mean,setAverage_eq,← integral_indicator isClosed_closedBall.measurableSet]
+    simp only [Measure.real,Measure.addHaar_closedBall_center volume x,indicator,mem_closedBall,H]
+  rw [funext e]
+  exact (measurable_const (a := (volume.real (closedBall (0 : Config N) r))⁻¹)).smul
+    (m.stronglyMeasurable.integral_prod_right' (ν := volume)).measurable
+
+def representative (W : ℝ → Test (Config N)) (T t : ℝ) (x : Config N) :=
+  limUnder atTop fun j => mean W T (radius j) t x
+
+theorem rep_meas (h : Represents γ T w W) (a : -3 ≤ γ) (b : γ ≤ 1) :
+    Measurable (Function.uncurry (representative W T)) :=
+  (StronglyMeasurable.limUnder (l := atTop)
+    (f := fun j => Function.uncurry (mean W T (radius j)))
+    (fun j => (mean_meas h a b (radius j)).stronglyMeasurable)).measurable
+
+theorem rep_ae (W : ℝ → Test (Config N)) {t : ℝ} (e : t ≤ T) :
+    representative W T t =ᵐ[volume] (W t).val := by
+  have b : LocallyIntegrable (W t).val volume := by
+    refine locallyIntegrable_iff.mpr fun s hs => ?_
+    exact IntegrableOn.of_bound hs.measure_lt_top (W t).meas.aestronglyMeasurable 1
+      (ae_of_all _ (W t).norm_le)
+  filter_upwards [IsUnifLocDoublingMeasure.ae_tendsto_average volume b 1] with x hx
+  have v : Tendsto radius atTop (𝓝[>] 0) :=
+    tendsto_nhdsWithin_iff.mpr ⟨radius_lim,.of_forall radius_pos⟩
+  have k := hx (fun _ => x) radius v (.of_forall fun j => by
+    simpa only [mem_closedBall,dist_self,one_mul] using (radius_pos j).le)
+  unfold representative mean
+  rw [min_eq_left e]
+  exact k.limUnder_eq
+
+theorem symmetric_version (h : Represents γ T w W) (a : -3 ≤ γ) (b : γ ≤ 1)
+    (sy : ∀ t (ρ : Perm N) x, W t (x ∘ ρ) = W t x) :
+    ∃ U : ℝ → Test (Config N), Represents γ T w U ∧
+      (∀ t (ρ : Perm N) x, U t (x ∘ ρ) = U t x) ∧
+      (∀ t, (U t).val =ᵐ[volume] (W t).val) ∧
+      Measurable (fun z : ℝ × Config N => U (min z.1 T) z.2) := by
+  let D : ℝ × Config N → ℝ := fun z => min 1 (max 0 (representative W T z.1 z.2))
+  have dm : Measurable D := measurable_const.min (measurable_const.max (rep_meas h a b))
+  let V (t) : Test (Config N) := ⟨fun x => D (t,x),dm.comp measurable_prodMk_left,
+    fun _ => ⟨le_min zero_le_one (le_max_left _ _),min_le_left _ _⟩⟩
+  let U (t) := if t ≤ T then BackwardLimit.average (V t) else W t
+  have eq (t) : (U t).val =ᵐ[volume] (W t).val := by
+    by_cases p : t ≤ T
+    · have r (ρ : Perm N) : MeasurePreserving (fun x : Config N => x ∘ ρ) volume volume := by
+        rw [volume_pi]
+        exact (measurePreserving_piCongrLeft (fun _ : Fin N => (volume : Measure Velocity)) ρ).symm
+      have l : ∀ᵐ x : Config N, ∀ ρ : Perm N, V t (x ∘ ρ) = W t x := by
+        rw [ae_all_iff]
+        intro ρ
+        filter_upwards [(r ρ).quasiMeasurePreserving.ae (rep_ae W p)] with x hx
+        change min 1 (max 0 (representative W T t (x ∘ ρ))) = _
+        rw [hx,sy,max_eq_right ((W t).nonneg _),min_eq_right ((W t).le_one _)]
+      filter_upwards [l] with x hx
+      have k : (Fintype.card (Perm N) : ℝ) ≠ 0 := by positivity
+      simp only [U,ite_eq_left p,BackwardLimit.average,hx,Finset.sum_const,Finset.card_univ,
+        nsmul_eq_mul,inv_mul_cancel_left₀ k]
+    simp [U,p]
+  refine ⟨U,?_,?_,eq,?_⟩
+  · intro t g j
+    rw [h t g j]
+    exact integral_congr_ae ((eq t).mono fun x hx => congrArg (g x * ·) hx.symm)
+  · intro t ρ x
+    by_cases e : t ≤ T
+    · simpa only [U,ite_eq_left e] using BackwardLimit.average_symm (V t) ρ x
+    simpa only [U,ite_eq_right e] using sy t ρ x
+  simp only [U,ite_eq_left (min_le_right _ _),BackwardLimit.average]
+  exact measurable_const.mul (Finset.measurable_fun_sum _ fun ρ _ =>
+    dm.comp ((measurable_fst.min measurable_const).prodMk ((reindex_meas ρ).comp measurable_snd)))
+
+end KacLandau.Hierarchy.Version
+end
+end
+
+-- KacLandau.HierarchyStrongProfile
+section
+/-! # Identifying the profile of the collision-walk realization
+
+In addition to the positive levels we need the mean at level zero.
+The same centered variance controls both cases. -/
+
+noncomputable section
+open Filter MeasureTheory Set
+open scoped Topology
+namespace KacLandau.Hierarchy
+open Duality Cluster Compactness
+
+variable {N k : ℕ} {μ : Measure Velocity} [IsProbabilityMeasure μ]
+    {φ : Velocity → ℝ} {B : ℝ} {γ M T : ℝ} {f : Curve} {a : ScalarField} {F : Ensemble}
+
+def physical (k : ℕ) (B : ℝ) (W : ∀ N, ℝ → Test (Config N)) : Family :=
+  fun N t => signed k B (W N t)
+
+theorem physical_bound (k : ℕ) (bp : 0 < B) (W : Test (Config N)) (x : Config N) :
+    |signed k B W x| ≤ B^k := by
+  unfold signed
+  rw [abs_le]
+  have a₁ := mul_nonneg (pow_pos bp k).le (W.nonneg x)
+  have a₂ := mul_le_of_le_one_right (pow_pos bp k).le (W.le_one x)
+  constructor <;> linarith
+
+theorem local_mean (μ : Measure Velocity) [IsProbabilityMeasure μ] (k : ℕ)
+    (d : Continuous φ) (bp : 0 < B) (b : ∀ v, |φ v| ≤ B) :
+    2 * B^k * (∫ y, localTest k d bp b y ∂law k μ) - B^k = (∫ v, φ v ∂μ)^k := by
+  rw [← integral_const_mul]
+  have e (y : Config k) : 2 * B^k * localTest k d bp b y = (∏ i, φ (y i)) + B^k :=
+    mul_div_cancel₀ _ (by positivity : 2 * B^k ≠ 0)
+  have i : Integrable (fun y : Config k => ∏ j, φ (y j)) (law k μ) := by
+    have a := (localTest k d bp b).integrable (law k μ)
+    have l : Integrable (fun x => 2 * B^k * localTest k d bp b x - B^k) (law k μ) :=
+      (a.const_mul (2 * B^k)).sub (integrable_const (B^k))
+    simpa only [e,add_sub_cancel_right] using l
+  simp only [e,integral_add i (integrable_const _),integral_const,probReal_univ,
+    one_smul,add_sub_cancel_right]
+  unfold law iid
+  rw [integral_fintype_prod_eq_pow φ,Fintype.card_fin]
+
+theorem level_zero (μ : Measure Velocity) [IsProbabilityMeasure μ]
+    (g : Config N → ℝ) (x : Config 0) :
+    Scaling.weight N 0 * projected μ g 0 x = ∫ y, g y ∂law N μ := by
+  have a (y : Config N) : splice ∅ (Compactness.extend N x) y = y := by
+    funext i
+    simp [splice]
+  simp [Scaling.weight,projected,cumulant,contrast,marginal,a]
+
+theorem profile_bound (μ : Measure Velocity) [IsProbabilityMeasure μ]
+    {g : Config N → ℝ} (m : Measurable g) (b : ∀ x, |g x| ≤ B)
+    (sy : ∀ (ρ : Perm N) x, g (x ∘ ρ) = g x) (c : ℝ) (n : ℕ) :
+    (∫ x, (Scaling.weight N n * projected μ g n x - if n = 0 then c else 0)^2 ∂law n μ) ≤
+      ∫ y, (g y - c)^2 ∂law N μ := by
+  by_cases p : n = 0
+  · subst n
+    simp only [level_zero,↓reduceIte,integral_const,probReal_univ,one_smul]
+    have j : MemLp g 2 (law N μ) := MemLp.of_bound m.aestronglyMeasurable B
+      (ae_of_all _ fun x => (Real.norm_eq_abs _).le.trans (b x))
+    have l := j.sub (memLp_const c)
+    rw [← sq_abs,← Real.le_sqrt (abs_nonneg _) (integral_nonneg fun _ => sq_nonneg _)]
+    have a := integral_abs_le_sqrt (l.integrable (by norm_num)) l.integrable_sq
+    refine le_trans ?_ a
+    have y := abs_integral_le_integral_abs (f := fun x => g x - c) (μ := law N μ)
+    rw [integral_sub (j.integrable (by norm_num)) (integrable_const _),
+      integral_const,probReal_univ,one_smul] at y
+    exact y
+  simpa only [p,↓reduceIte,sub_zero] using projected_fluctuation (ν := μ) m b sy
+    (Nat.pos_of_ne_zero p) c
+
+def StrongProfile (f : Curve) (T : ℝ) (Φ : Family) (c : ℝ) :=
+  ∀ n, TendstoUniformlyOn (fun (N : ℕ) t =>
+    ∫ x, (Compactness.scaled f Φ n N t x - traceProfile c n t x)^2 ∂law n (f t).prob)
+      (fun _ => 0) atTop (Icc 0 T)
+
+theorem realized_profile (h : SmoothSolution γ M f a) (sys : CbFamily γ T (f 0) F)
+    (info : FiniteFisher γ (f 0)) (moment : HighMoment γ (f 0)) (p : 0 < T)
+    (hk : 0 < k) (d : Continuous φ) (bp : 0 < B) (b : ∀ v, |φ v| ≤ B) :
+    ∃ W : ∀ N, ℝ → Test (Config N), IsDual γ T (observable k d bp b) W ∧
+      (∀ N, Measurable (fun z : ℝ × Config N => W N (min z.1 T) z.2)) ∧
+      StrongProfile f T (physical k B W) ((∫ v, φ v ∂(f T).prob)^k) := by
+  let u := localTest k d bp b
+  let c := ∫ y, u y ∂law k (f T).prob
+  have hc : c ∈ Icc (0:ℝ) 1 := by
+    refine ⟨integral_nonneg u.nonneg,?_⟩
+    simpa [c] using integral_mono (u.integrable (law k (f T).prob)) (integrable_const (1:ℝ)) u.le_one
+  obtain ⟨Z,hz,v⟩ := concentration h sys info moment p (observable k d bp b)
+    (observable_symm k d bp b) hc (variance_limit (f T).prob hk d bp b)
+  choose W r s eq m using fun N => Version.symmetric_version (hz N).2 h.lower h.upper (hz N).1
+  have hw : IsDual γ T (observable k d bp b) W := fun N => ⟨s N,r N⟩
+  refine ⟨W,hw,m,fun n => uniform_zero_of_along (Set.nonempty_Icc.mpr p.le) ?_⟩
+  intro τ ht
+  have l : Tendsto (fun N => ∫ x, (W N (τ N) x - c)^2 ∂law N (f (τ N)).prob) atTop (𝓝 0) := by
+    refine Metric.tendsto_nhds.mpr fun ε he => ?_
+    filter_upwards [Metric.tendstoUniformlyOn_iff.mp v ε he] with N hn
+    rw [dist_comm]
+    have e : (∫ x, (W N (τ N) x - c)^2 ∂law N (f (τ N)).prob) =
+        ∫ x, (Z N (τ N) x - c)^2 ∂law N (f (τ N)).prob := by
+      rw [← PDF.prob_tensor]
+      refine integral_congr_ae ?_
+      filter_upwards [((f (τ N)).tensor N).ac.ae_le (eq N (τ N))] with x hx
+      rw [hx]
+    rw [e]
+    exact hn _ (ht N)
+  have L := l.const_mul ((2 * B^k)^2)
+  rw [mul_zero] at L
+  refine squeeze_zero (fun _ => integral_nonneg fun _ => sq_nonneg _) ?_ L
+  intro N
+  let U := W N (τ N)
+  have m : Measurable (signed k B U) := (measurable_const.mul U.meas).sub measurable_const
+  have sy (ρ : Perm N) (x) : signed k B U (x ∘ ρ) = signed k B U x := by
+    unfold signed U
+    rw [(hw N).1]
+  have y := profile_bound (f (τ N)).prob m (physical_bound k bp U) sy
+    ((∫ v, φ v ∂(f T).prob)^k) n
+  have e (x) : (signed k B U x - (∫ v, φ v ∂(f T).prob)^k)^2 =
+      (2 * B^k)^2 * (U x - c)^2 := by
+    rw [← local_mean (f T).prob k d bp b]
+    unfold signed c u
+    ring
+  simp only [e,integral_const_mul] at y
+  exact y
+
+end KacLandau.Hierarchy
+end
+end
+
+-- KacLandau.HierarchyJoint
+section
+/-! # Joint measurability of the actual scaled correlations -/
+
+noncomputable section
+open Filter MeasureTheory Set
+namespace KacLandau.Hierarchy.Version
+open Rows Compactness Cluster Duality
+variable {f : Curve} {a : ScalarField} {T B : ℝ} {N : ℕ}
+
+theorem joint_marginal (h : Regular f a) (k : ℕ) (B : ℝ)
+    {W : ℝ → Test (Config N)} (m : Measurable (fun z : ℝ × Config N => W (min z.1 T) z.2))
+    (s : Labels N) :
+    Joint (fun t => marginal (f t).prob (signed k B (W (min t T))) s) := by
+  have b := joint_tensor h N
+  unfold Joint at *
+  let H (z : (ℝ × Config N) × Config N) :=
+    ((f (posTime z.1.1)).tensor N) z.2 * signed k B (W (min (posTime z.1.1) T)) (splice s z.1.2 z.2)
+  have y : Measurable H := by
+    have z : Measurable (fun u : (ℝ × Config N) × Config N => splice s u.1.2 u.2) :=
+      (mp_splice (f 0).prob s).measurable.comp ((measurable_snd.comp measurable_fst).prodMk measurable_snd)
+    exact (b.comp ((measurable_fst.comp measurable_fst).prodMk measurable_snd)).mul
+      ((measurable_const.mul (m.comp ((measurable_subtype_coe.comp
+        (posTime_meas.comp (measurable_fst.comp measurable_fst))).prodMk z))).sub measurable_const)
+  simp only [marginal,← PDF.prob_tensor,PDF.expect]
+  exact y.stronglyMeasurable.integral_prod_right'.measurable
+
+theorem joint_scaled (h : Regular f a) (k : ℕ) (B : ℝ) (n N : ℕ)
+    {W : ∀ j, ℝ → Test (Config j)} (m : Measurable (fun z : ℝ × Config N => W N (min z.1 T) z.2)) :
+    Joint (Compactness.scaled f (physical k B (fun j t => W j (min t T))) n N) := by
+  unfold Joint
+  by_cases p : n ≤ N
+  · have ext : Measurable (Compactness.extend (n := n) N) := by
+      refine Measurable.of_eval fun i => ?_
+      by_cases e : i.val < n
+      · simpa only [Compactness.extend,e,↓reduceDIte] using
+          (measurable_pi_apply (X := fun _ : Fin n => Velocity) ⟨i.val,e⟩)
+      simp only [Compactness.extend,e,↓reduceDIte]
+      exact measurable_const
+    simp only [Compactness.scaled,physical,projected,dite_eq_left p,cumulant,contrast]
+    apply Measurable.mul measurable_const
+    refine Finset.measurable_fun_sum _ fun u _ => ?_
+    apply Measurable.mul measurable_const
+    have a' := joint_marginal h k B m u
+    unfold Joint at a'
+    have am : Measurable (fun z : ℝ × Config n =>
+        (z.1,Compactness.extend N z.2)) := measurable_fst.prodMk (ext.comp measurable_snd)
+    have e := a'.comp am
+    simp only [Function.comp_def] at e
+    exact e
+  simp [Compactness.scaled,projected,p]
+
+theorem lift_scaled (h : Regular f a) (k : ℕ) (B : ℝ) (n N : ℕ)
+    {W : ∀ j, ℝ → Test (Config j)} (m : Measurable (fun z : ℝ × Config N => W N (min z.1 T) z.2)) :
+    AEStronglyMeasurable (lift f (Compactness.scaled f (physical k B W) n N))
+      ((volume.restrict (Icc 0 T)).prod volume) := by
+  have j := lift_meas (T := T) h (joint_scaled h k B n N (W := W) m)
+  rw [Measure.restrict_congr_set Ioc_ae_eq_Icc] at j
+  apply j.congr
+  filter_upwards [Measure.quasiMeasurePreserving_fst.ae
+    (ae_restrict_mem (measurableSet_Icc (a := (0:ℝ)) (b := T)))] with z hz
+  simp only [lift,Compactness.scaled,physical,min_eq_left hz.2]
+
+end KacLandau.Hierarchy.Version
+end
+end
+
+-- KacLandau.HierarchyProfileLimit
+section
+/-! # From spatial convergence to regular representatives and traces
+
+The time-space tests include the difference between two candidate
+limits. This identifies a representative at the endpoint, where
+space-time convergence in isolation would impose no constraint. -/
+
+noncomputable section
+open Filter MeasureTheory Set
+open scoped Topology ContDiff
+namespace KacLandau.Hierarchy
+open Compactness Rows
+variable {n : ℕ} {T c B : ℝ} {f : Curve} {a : ScalarField} {Φ : Family} {v : Levels}
+    {σ : ℕ → ℕ}
+
+abbrev times (T : ℝ) := (volume : Measure ℝ).restrict (Icc 0 T)
+
+theorem trace_cap (h : Regular f a) (T c : ℝ) (n : ℕ) :
+    Cap (times T) volume (lift f (traceProfile c n)) c := by
+  refine ⟨?_,ae_of_all _ fun t => lift_slice f _ _ measurable_const (memLp_const _),
+    ae_of_all _ fun t => ?_⟩
+  · unfold times
+    rw [← Measure.restrict_congr_set Ioc_ae_eq_Icc]
+    exact lift_meas h measurable_const
+  rw [lift_mass]
+  by_cases hn : n = 0
+  · simp [traceProfile,hn]
+  simp [traceProfile,hn,sq_nonneg]
+
+theorem mixed_l2 {g : ℝ × Config n → ℝ} (j : MemLp g 2 ((times T).prod volume)) :
+    MixedTest (times T) volume g := by
+  refine ⟨j.aestronglyMeasurable,slices_l2 j,?_⟩
+  have k : Integrable (mass volume g) (times T) := j.integrable_sq.integral_prod_left
+  exact ((integrable_const (1:ℝ)).fun_add k).mono_nonneg
+    k.aemeasurable.sqrt.aestronglyMeasurable (ae_of_all _ fun _ => Real.sqrt_nonneg _)
+    (ae_of_all _ fun t => Real.sqrt_le_iff.mpr ⟨add_nonneg one_pos.le
+      (integral_nonneg fun _ => sq_nonneg _),by nlinarith [sq_nonneg (mass volume g t + 1/2)]⟩)
+
+theorem sub_lift (f : Curve) (u v : ℝ → Config n → ℝ) :
+    lift f (u - v) = lift f u - lift f v := by
+  funext z
+  simp only [lift,Pi.sub_apply,mul_sub]
+
+theorem sub_pair {u v g : ℝ → Config n → ℝ}
+    (i : MemLp (lift f u) 2 ((times T).prod volume))
+    (j : MemLp (lift f v) 2 ((times T).prod volume))
+    (k : MixedTest (times T) volume (lift f g)) :
+    Compactness.timePair f (u-v) g =ᵐ[times T] Compactness.timePair f u g - Compactness.timePair f v g := by
+  rw [lift_pair,sub_lift,lift_pair,lift_pair]
+  filter_upwards [slices_l2 i,slices_l2 j,k.slices] with t hu hv hg
+  simp only [pairAt,Pi.sub_apply,sub_mul]
+  exact integral_sub (hu.integrable_mul hg) (hv.integrable_mul hg)
+
+theorem StrongProfile.tests (r : StrongProfile f T Φ c) (h : Regular f a)
+    (b : ∀ n N, Cap (times T) volume (lift f (Compactness.scaled f Φ n N)) B)
+    (m : StrictMono σ) : TestsLimit f T Φ σ (traceProfile c) := by
+  intro n g hg
+  let U (N) := Compactness.scaled f Φ n N
+  let C := traceProfile c n
+  have y := trace_cap h T c n
+  let D (N) := lift f (U N - C)
+  have dm (N) : MemLp (D N) 2 ((times T).prod volume) := by
+    unfold D
+    rw [sub_lift]
+    exact (b n N).l2.sub y.l2
+  have z : WeakStarZero T (fun _ => volume) (fun N t x => D N (t,x)) := by
+    refine weak_star_of_uniform_sq (.of_forall fun N => slices_l2 (dm N)) ?_
+    have e (N t) : (∫ x, D N (t,x)^2) = ∫ x, (U N t x - C t x)^2 ∂law n (f t).prob :=
+      lift_mass f (U N - C) t
+    simp_rw [e]
+    exact r n
+  have t := (z (fun t x => lift f g (t,x)) hg.slices hg.norm (.of_forall fun N =>
+    ((dm N).aestronglyMeasurable.mul hg.meas).integral_prod_right')).2
+  have E (N) : (∫ t, pairAt volume (D N) (lift f g) t ∂times T) =
+      (∫ t, Compactness.timePair f (U N) g t ∂times T) - ∫ t, Compactness.timePair f C g t ∂times T := by
+    have i := (pairing (b n N) hg).1
+    have j := (pairing y hg).1
+    rw [← lift_pair] at i j
+    rw [← integral_sub i j]
+    unfold D
+    rw [← lift_pair]
+    exact integral_congr_ae (sub_pair (b n N).l2 y.l2 hg)
+  have e := t.add_const (∫ t, Compactness.timePair f C g t ∂times T)
+  rw [zero_add] at e
+  exact (e.congr (fun N => (congrArg (· + _) (E N)).trans (sub_add_cancel _ _))).comp
+    m.tendsto_atTop
+
+theorem TestsLimit_unique
+    (l : TestsLimit f T Φ σ v) (u : TestsLimit f T Φ σ (traceProfile c))
+    (h : Regular f a) (kv : ∀ n, Cap (times T) volume (lift f (v n)) B)
+    (sp : Rows.Spatial f T v) (n : ℕ) :
+    ∀ᵐ t ∂times T, v n t =ᵐ[law n (f t).prob] traceProfile c n t := by
+  let D := v n - traceProfile c n
+  have y := trace_cap h T c n
+  have j : MemLp (lift f D) 2 ((times T).prod volume) := by
+    unfold D
+    rw [sub_lift]
+    exact (kv n).l2.sub y.l2
+  have k := mixed_l2 j
+  have z := tendsto_nhds_unique (l n D k) (u n D k)
+  have zero : (∫ t, mass volume (lift f D) t ∂times T) = 0 := by
+    have i := (pairing (kv n) k).1
+    have m := (pairing y k).1
+    rw [← lift_pair] at i m
+    have e : Compactness.timePair f D D = mass volume (lift f D) := by
+      rw [lift_pair]
+      funext t
+      simp only [pairAt,mass,sq]
+    rw [← e,integral_congr_ae (sub_pair (kv n).l2 y.l2 k)]
+    simp only [Pi.sub_apply,integral_sub i m]
+    exact sub_eq_zero.mpr z
+  have ez := (integral_eq_zero_iff_of_nonneg
+    (f := mass volume (lift f D)) (fun _ => integral_nonneg fun _ => sq_nonneg _)
+    j.integrable_sq.integral_prod_left).mp zero
+  filter_upwards [ez,sp n] with t ht it
+  rw [lift_mass] at ht
+  have b : MemLp (D t) 2 (law n (f t).prob) := it.sub (memLp_const _)
+  have a' := (integral_eq_zero_iff_of_nonneg (fun _ => sq_nonneg _) b.integrable_sq).mp ht
+  filter_upwards [a'] with x hx
+  exact sub_eq_zero.mp (sq_eq_zero_iff.mp hx)
+
+variable {γ M A : ℝ} {F : Ensemble} {k : ℕ} {φ : Velocity → ℝ}
+open Duality
+
+theorem physical_cap (T : ℝ) (f : Curve) (k : ℕ) (bp : 0 < A)
+    {W : ∀ N, ℝ → Test (Config N)} {w : ∀ N, Test (Config N)}
+    (d : IsDual γ T w W) (n N : ℕ)
+    (m : AEStronglyMeasurable (lift f (Compactness.scaled f (physical k A W) n N))
+      ((times T).prod volume)) :
+    Cap (times T) volume (lift f (Compactness.scaled f (physical k A W) n N)) (A^k) := by
+  have aux (t : ℝ) :=
+    projected_control (ν := (f t).prob) (Φ := signed k A (W N t))
+      ((measurable_const.mul (W N t).meas).sub measurable_const)
+      (physical_bound k bp _) (fun ρ x => by unfold signed; rw [(d N).1]) n
+  refine ⟨m,ae_of_all _ fun t => lift_slice f _ _ (aux t).1 (aux t).2.1,
+    ae_of_all _ fun t => ?_⟩
+  rw [lift_mass]
+  exact (aux t).2.2
+
+/-- The limit of the constructed signed dual has a smooth representative
+and a strong terminal trace in every spatial L² space. -/
+theorem regular_limit (h : SmoothSolution γ M f a) (sys : CbFamily γ T (f 0) F)
+    (info : FiniteFisher γ (f 0)) (moment : HighMoment γ (f 0)) (p : 0 < T)
+    (hk : 0 < k) (d : Continuous φ) (bp : 0 < A) (b : ∀ v, |φ v| ≤ A) :
+    ∃ (W : ∀ N, ℝ → Test (Config N)) (C : Levels), IsDual γ T (observable k d bp b) W ∧
+      VariationalSolution γ T f a C ∧
+      (∀ n, ContDiff ℝ ∞ (fun z : ℝ × Config n => C n z.1 z.2)) ∧
+      (∀ n, Tendsto (fun N => ∫ x, (terminalScaled (f T).prob k φ n N x -
+        C n T x)^2 ∂law n (f T).prob) atTop (𝓝 0)) ∧
+      (∀ n, TendstoUniformlyOn (fun (N : ℕ) t =>
+        ∫ x, (Compactness.scaled f (physical k A W) n N t x - C n t x)^2 ∂law n (f t).prob)
+          (fun _ => 0) atTop (Icc 0 T)) ∧
+      (∀ σ, StrictMono σ →
+          TestsLimit f T (physical k A W) σ C ∧
+          ∀ v : Levels, Rows.Spatial f T v → (∀ n, Cap (times T) volume (lift f (v n)) (A^k)) →
+            TestsLimit f T (physical k A W) σ v →
+              ∀ n, ∀ᵐ t ∂times T, v n t =ᵐ[law n (f t).prob] C n t) := by
+  obtain ⟨W,y,wm,r⟩ := realized_profile h sys info moment p hk d bp b
+  have j : Integrable φ (f T).prob := (integrable_const A).mono'
+    d.measurable.aestronglyMeasurable (ae_of_all _ fun x => (Real.norm_eq_abs _).le.trans (b x))
+  have g := (h.reference moment).toRegular
+  refine ⟨W,traceProfile ((∫ v, φ v ∂(f T).prob)^k),y,trace_variational _ _ _ _ _,fun n => contDiff_const,
+    strong_trace T f k j b,r,fun σ e => ?_⟩
+  have l := r.tests g (fun n N => physical_cap T f k bp y n N
+    (Version.lift_scaled g k A n N (W := W) (wm N))) e
+  exact ⟨l,fun _ s i t => TestsLimit_unique t l g i s⟩
+
+end KacLandau.Hierarchy
+end
+end
+
+-- KacLandau.HierarchyRealized
+section
+/-! # The tested hierarchy for the signed dual realization
+
+One family works simultaneously for all levels, label sets and tests.
+The convergence is along the full sequence. -/
+
+noncomputable section
+open Filter MeasureTheory Set
+open scoped Topology
+namespace KacLandau.Hierarchy
+open Compactness Duality Rows Scaling
+
+variable {T M γ A : ℝ} {f : Curve} {a : ScalarField} {F : Ensemble} {k : ℕ} {φ : Velocity → ℝ}
+
+theorem hierarchy_limits (h : SmoothSolution γ M f a) (sys : CbFamily γ T (f 0) F)
+    (info : FiniteFisher γ (f 0)) (moment : HighMoment γ (f 0)) (z : 0 < T)
+    (hk : 0 < k) (d : Continuous φ) (bp : 0 < A) (b : ∀ v, |φ v| ≤ A) :
+    let C := traceProfile ((∫ v, φ v ∂(f T).prob)^k)
+    ∃ W : ∀ N, ℝ → Test (Config N), IsDual γ T (observable k d bp b) W ∧
+      StrongProfile f T (physical k A W) ((∫ v, φ v ∂(f T).prob)^k) ∧
+      TestsLimit f T (physical k A W) id C ∧
+      ∀ (R : ℕ) (p q : Fin R) (s : Labels R), p ∉ s → q ∉ s → p ≠ q →
+        (∀ G : Fields R, Rows.Admissible f T G → ∀ i : Term,
+          Tendsto (fun N => rescale s.card N
+            (termsOf p q s (table f T G (unscaled f (physical k A W) N))) i) atTop
+              (𝓝 (termsOf p q s (table f T G C) i))) ∧
+        (∀ U : Weights R, (∀ j, Joint (U j)) →
+          ∀ B : ℝ, (∀ j t, 0 < t → ∀ x, |U j t x| ≤ B) → ∀ i : Term,
+          let J : Weights R := fun j t x => U j t x * weightField γ f a p q j t x
+          Tendsto (fun N => rescale s.card N
+            (termsOf p q s (spatialTable f T J (unscaled f (physical k A W) N))) i) atTop
+              (𝓝 (termsOf p q s (spatialTable f T J C) i))) := by
+  intro C
+  obtain ⟨W,y,wm,r⟩ := realized_profile h sys info moment z hk d bp b
+  have g := (h.reference moment).toRegular
+  have l := r.tests g (fun n N => physical_cap T f k bp y n N
+    (Version.lift_scaled g k A n N (W := W) (wm N))) strictMono_id
+  refine ⟨W,y,r,l,fun R p q s hp hq e => ⟨fun _ adm i => term_limit hp hq e l adm i,?_⟩⟩
+  have v₂ : Rows.Spatial f T C := fun n => ae_of_all _ (fun _ => memLp_const _)
+  have m : ∀ N, Rows.Spatial f T (unscaled f (physical k A W) N) := by
+    intro N
+    refine unscaled_spatial (B := A^k) f T (ae_of_all _ fun t =>
+      ⟨(measurable_const.mul (W N t).meas).sub measurable_const,physical_bound k bp _,?_⟩)
+    intro ρ x
+    unfold physical signed
+    rw [(y N).1]
+  exact fun _ me _ bd i => singular_terms h info moment z hp hq e l v₂ m me bd i
+
+end KacLandau.Hierarchy
+end
+end
+
+-- KacLandau.HierarchyAdjointLimit
+section
+/-! # The fourteen weighted integrals, including derivatives on the test
+
+The first statement works for arbitrary mixed-test limits with bounded
+symmetric slices. The second evaluates all the limiting integrals on the
+representative of the collision-walk realization. -/
+
+noncomputable section
+open MeasureTheory Set Filter
+open scoped Topology
+namespace KacLandau.Hierarchy.Rows
+open Compactness Scaling Duality
+
+variable {R : ℕ} {T γ M c : ℝ} {p q : Fin R} {s : Labels R}
+    {f : Curve} {a : ScalarField} {U : ℝ → Config R → ℝ}
+    {Φ : Family} {σ : ℕ → ℕ} {v : Levels}
+
+theorem adjoint_terms (h : SmoothSolution γ M f a) (info : FiniteFisher γ (f 0))
+    (moment : HighMoment γ (f 0)) (z : 0 < T) (hp : p ∉ s) (hq : q ∉ s) (d : p ≠ q)
+    (w : TestsLimit f T Φ σ v) (sv : Slices T v) (m : ∀ N, Slices T (unscaled f Φ N))
+    (u : SmoothTest U) (l : Term) :
+    let J := adjoint γ f a p q U
+    Tendsto (fun b => rescale s.card (σ b)
+      (termsOf p q s (spatialTable f T J (unscaled f Φ (σ b)))) l) atTop
+        (𝓝 (termsOf p q s (spatialTable f T J v) l)) :=
+  reduced_terms (h.reference moment).toRegular hp hq d w sv m
+    (fun k => (adjoint_test h info moment z d u k).reduces) l
+
+theorem zero_table {C : Data R} (diag : ∀ i t, C (.edge i i) t = 0)
+    (van : ∀ k t, Finset.Nonempty t → C k t = 0) (p q : Fin R) (s : Labels R) (l : Term) :
+    termsOf p q s C l = 0 := by
+  have y (k : Kind R) (t : Labels R) : C k (insert p t) = 0 := van _ _ (Finset.insert_nonempty _ _)
+  have e (t : Labels R) : keep p C t = 0 :=
+    Finset.sum_eq_zero fun i hi => van _ _ ⟨i,hi⟩
+  cases l <;> simp [termsOf,outer,one,two,down,shift,e,y]
+  · exact Finset.sum_eq_zero fun i hi => Finset.sum_eq_zero fun _ _ => van _ _ ⟨i,hi⟩
+  refine Finset.sum_eq_zero fun i hi => Finset.sum_eq_zero fun j hj => ?_
+  by_cases b : i = j
+  · simp [b,diag]
+  rw [van _ _ ⟨j,Finset.mem_erase.mpr ⟨Ne.symm b,hj⟩⟩,van _ _ ⟨i,Finset.mem_erase.mpr ⟨b,hi⟩⟩,add_zero]
+
+theorem adjoint_zero (γ : ℝ) (f : Curve) (a : ScalarField) (T c : ℝ) (p q : Fin R) (s : Labels R)
+    (U : ℝ → Config R → ℝ) (l : Term) :
+    termsOf p q s (spatialTable f T (adjoint γ f a p q U) (traceProfile c)) l = 0 := by
+  refine zero_table (fun i t => ?_) (fun k t ht => ?_) p q s l
+  · simp [spatialTable,adjoint]
+  simp [spatialTable,traceProfile,(Finset.card_pos.mpr ht).ne']
+
+variable {F : Ensemble} {k : ℕ} {φ : Velocity → ℝ} {A : ℝ}
+
+theorem fourteen_limits (h : SmoothSolution γ M f a) (sys : CbFamily γ T (f 0) F)
+    (info : FiniteFisher γ (f 0)) (moment : HighMoment γ (f 0)) (z : 0 < T)
+    (hk : 0 < k) (d : Continuous φ) (bp : 0 < A) (b : ∀ v, |φ v| ≤ A) :
+    ∃ W : ∀ N, ℝ → Test (Config N), IsDual γ T (observable k d bp b) W ∧
+      StrongProfile f T (physical k A W) ((∫ v, φ v ∂(f T).prob)^k) ∧
+      TestsLimit f T (physical k A W) id (traceProfile ((∫ v, φ v ∂(f T).prob)^k)) ∧
+      ∀ (R : ℕ) (p q : Fin R) (s : Labels R), p ∉ s → q ∉ s → p ≠ q →
+        ∀ U : ℝ → Config R → ℝ, SmoothTest U → ∀ l : Term,
+          let J := adjoint γ f a p q U
+          Tendsto (fun N => rescale s.card N
+            (termsOf p q s (spatialTable f T J (unscaled f (physical k A W) N))) l) atTop (𝓝 0) := by
+  obtain ⟨W,y,r,w,_⟩ := hierarchy_limits h sys info moment z hk d bp b
+  refine ⟨W,y,r,w,fun R p q s hp hq e U u l => ?_⟩
+  have m : ∀ N, Slices T (unscaled f (physical k A W) N) := by
+    intro N n
+    refine ae_of_all _ fun t => projected_slice (f t).prob (g := signed k A (W N t))
+      ((measurable_const.mul (W N t).meas).sub measurable_const) (physical_bound k bp _) ?_ n
+    intro ρ x
+    unfold signed
+    rw [(y N).1]
+  have v (c : ℝ) : Slices T (traceProfile c) := fun n => ae_of_all _ fun _ =>
+    ⟨measurable_const,⟨|if n = 0 then c else 0|,fun _ => le_rfl⟩,fun _ _ _ => rfl⟩
+  have j := adjoint_terms h info moment z hp hq e w (v _) m u l
+  dsimp only [id] at j
+  rw [adjoint_zero] at j
+  exact j
+
+end KacLandau.Hierarchy.Rows
+end
+end
+
+-- KacLandau.HierarchyTimeTest
+section
+/-! # Bounded measurable time cutoffs of spatial tests -/
+
+noncomputable section
+open MeasureTheory
+namespace KacLandau.Hierarchy.Rows
+variable {R : ℕ} {φ : Config R → ℝ} {η : ℝ → ℝ} {B : ℝ}
+
+theorem SmoothTest.separable (d : CbTwo φ) (m : Measurable η) (b : ∀ t, |η t| ≤ B) :
+    SmoothTest (fun t x => η t * φ x) := by
+  have s := SmoothTest.fixed d
+  have y : Measurable (fun z : ℝ × Config R => η (posTime z.1)) :=
+    m.comp (measurable_subtype_coe.comp (posTime_meas.comp measurable_fst))
+  have h (t) : fderiv ℝ (fun x => η t * φ x) = fun x => η t • fderiv ℝ φ x :=
+    funext fun x => fderiv_const_mul (d.smooth.differentiable (by decide) x) _
+  have k (t x) : fderiv ℝ (fderiv ℝ (fun x => η t * φ x)) x =
+      η t • fderiv ℝ (fderiv ℝ φ) x := by
+    rw [h,fderiv_fun_const_smul
+      ((d.smooth.fderiv_right (m := 1) (by norm_num)).differentiable (by decide) x)]
+  have pos := (abs_nonneg _).trans (b 0)
+  obtain ⟨A,a⟩ := s.bounded
+  obtain ⟨C,c⟩ := d.first
+  obtain ⟨D,e⟩ := d.second
+  refine ⟨y.mul (d.smooth.continuous.measurable.comp measurable_snd),fun _ _ => contDiff_const.mul d.smooth,
+    ⟨B*A,?_⟩,⟨B*C,?_⟩,⟨B*D,?_⟩,?_,?_⟩
+  · intro t ht x
+    rw [abs_mul]
+    exact mul_le_mul (b t) (a t ht x) (abs_nonneg _) pos
+  · intro t _ x
+    rw [h,norm_smul,Real.norm_eq_abs]
+    exact mul_le_mul (b t) (c x) (norm_nonneg _) pos
+  · intro t _ x
+    rw [k]
+    let D := fderiv ℝ (fderiv ℝ φ) x
+    have ep := (norm_nonneg D).trans (e x)
+    refine ContinuousLinearMap.opNorm_le_bound _ (mul_nonneg pos ep) fun z => ?_
+    rw [_root_.smul_apply,norm_smul,Real.norm_eq_abs,mul_assoc]
+    exact mul_le_mul (b t) ((D.le_opNorm z).trans
+      (mul_le_mul_of_nonneg_right (e x) (norm_nonneg _))) (norm_nonneg _) pos
+  · intro i j l
+    have z := s.grad i j l
+    unfold Joint at *
+    simp only [relGrad,h,_root_.smul_apply,smul_eq_mul]
+    exact y.mul z
+  intro i j l r
+  have z := s.hess i j l r
+  unfold Joint at *
+  simp only [relHess,k,_root_.smul_apply,smul_eq_mul]
+  exact y.mul z
+
+end KacLandau.Hierarchy.Rows
+end
+end
+
+-- KacLandau.HierarchyAdjointProduct
+section
+/-!
+# The second-order product rule for one collision edge
+
+The relative derivatives act on both factors. Symmetry of the Landau
+matrix identifies the two mixed terms, giving the factor two in the
+weighted adjoint.
+-/
+
+noncomputable section
+open MeasureTheory Finset Filter
+namespace KacLandau.Hierarchy.Rows
+
+variable {R : ℕ} {U V : Config R → ℝ} {i j : Fin R} {P : PDF Velocity} {γ : ℝ}
+
+theorem edgeAction_mul (γ : ℝ) (d : ContDiff ℝ 2 U) (e : ContDiff ℝ 2 V)
+    (i j : Fin R) (x : Config R) :
+    edgeAction γ (fun y => U y * V y) i j x =
+      U x * edgeAction γ V i j x + V x * edgeAction γ U i j x +
+        2 * form (diffusion γ (x i - x j)) (relGrad i j V x) (relGrad i j U x) := by
+  let A := diffusion γ (x i - x j)
+  let B := drift γ (x i - x j)
+  have g (k : Axis) : relGrad i j (fun y => U y * V y) x k =
+      U x * relGrad i j V x k + V x * relGrad i j U x k :=
+    dir_mul _ _ (d.differentiable (by decide)) (e.differentiable (by decide))
+  have h (k l : Axis) : relHess i j (fun y => U y * V y) x k l =
+      U x * relHess i j V x k l + relGrad i j V x l * relGrad i j U x k +
+      (V x * relHess i j U x k l + relGrad i j U x l * relGrad i j V x k) :=
+    dd_mul _ _ _ d e
+  have p : dot B (relGrad i j (fun y => U y * V y) x) =
+      U x * dot B (relGrad i j V x) + V x * dot B (relGrad i j U x) := by
+    simp only [dot,g,mul_sum,← sum_add_distrib]
+    exact sum_congr rfl fun _ _ => by ring
+  have q : contract A (relHess i j (fun y => U y * V y) x) =
+      U x * contract A (relHess i j V x) + V x * contract A (relHess i j U x) +
+      form A (relGrad i j U x) (relGrad i j V x) +
+      form A (relGrad i j V x) (relGrad i j U x) := by
+    simp only [form,KacLandau.outer,contract,h,mul_sum,← sum_add_distrib]
+    exact sum_congr rfl fun _ _ => sum_congr rfl fun _ _ => by ring
+  unfold A at q
+  unfold B at p
+  simp only [edgeAction,pairOp,p,q,diffusion_form_symm γ (x i - x j)
+    (relGrad i j U x) (relGrad i j V x)]
+  ring
+
+theorem edgeAction_tensor (ne : i ≠ j) (d : Profile P.val) (s : SupportedPair γ P) :
+    ∀ᵐ x : Config R, edgeAction γ (P.tensor R).val i j x =
+      P.tensor R x * ratio γ P (x i,x j) := by
+  have h := pair_ae ne (p := fun z => (P z.1 * P z.2) * ratio γ P z =
+    raw γ P.val z.1 z.2) s
+  filter_upwards [h] with x hx
+  change P (x i) * P (x j) * ratio γ P (x i,x j) = raw γ P.val (x i) (x j) at hx
+  rw [edgeAction,relGrad_tensor P x ne d,relHess_tensor P x ne d,scale_pairOp,
+    tensor_split P x ne,mul_assoc,hx]
+  rfl
+
+theorem density_derivative (P : PDF Velocity) (v : Velocity) (k : Axis) :
+    P v * (dx k P.val v / P v) = grad P.val v k := by
+  by_cases h : P v = 0
+  · have m : IsLocalMin P.val v := Eventually.of_forall fun w => h.le.trans (P.nonneg w)
+    rw [h,zero_mul,grad,dir,m.fderiv_eq_zero]
+    rfl
+  exact mul_div_cancel₀ _ h
+
+theorem relative_density_derivative (ne : i ≠ j) (d : Profile P.val) (x : Config R) (k : Axis) :
+    relGrad i j (P.tensor R).val x k =
+      P.tensor R x * (dx k P.val (x i) / P (x i) - dx k P.val (x j) / P (x j)) := by
+  rw [relGrad_tensor P x ne d,tensor_split P x ne]
+  simp only [pairGrad]
+  rw [← density_derivative P (x i) k,← density_derivative P (x j) k]
+  ring
+
+open Barrier
+open scoped Topology
+
+private theorem edge_truncated (γ ε : ℝ) (χ : ℝ → ℝ)
+    {V : Config R → ℝ} (e : ContDiff ℝ 2 V)
+    (i j : Fin R) (a : ∀ l : Label R,
+      Integrable (fun x => Barrier.rate γ ε χ l x * U x * angular l V x)) :
+    (∫ x, χ (‖x i - x j‖ / ε) * (U x * edgeAction γ V i j x)) / (2 * R) =
+      ∑ k, ∑ l, ∫ x, Barrier.rate γ ε χ (i,j,k,l) x * U x * angular (i,j,k,l) V x := by
+  have r (x : Config R) : χ (‖x i - x j‖ / ε) * (U x * edgeAction γ V i j x) / (2 * R) =
+      ∑ k, ∑ l, Barrier.rate γ ε χ (i,j,k,l) x * U x * angular (i,j,k,l) V x := by
+    have z (k l : Axis) : angular (i,j,k,l) V x =
+        jet (x i - x j) k l (relGrad i j V x) (relHess i j V x) := by
+      rw [angular_eq _ _ _ e]
+      exact jet_eval (kick i j) (fderiv ℝ V x) (fderiv ℝ (fderiv ℝ V) x) _ _ _
+    have q := jet_sum γ (x i - x j) (relGrad i j V x) (relHess i j V x)
+    simp only [← mul_sum] at q
+    simp only [z,Barrier.rate,rel,← mul_sum,edgeAction]
+    rw [show pairOp γ (x i - x j) (relGrad i j V x) (relHess i j V x) =
+      2 * (‖x i - x j‖ ^ γ * ∑ k, ∑ l, jet (x i - x j) k l (relGrad i j V x)
+      (relHess i j V x)) by linarith]
+    ring
+  rw [← integral_div]
+  simp_rw [r]
+  rw [integral_finsetSum _ (fun k _ => integrable_finsetSum _ (fun l _ => a (i,j,k,l)))]
+  exact sum_congr rfl fun k _ => integral_finsetSum _ (fun l _ => a (i,j,k,l))
+
+private theorem edge_limit {χ : ℝ → ℝ} (h : Truncation χ) {V : Config R → ℝ}
+    (u : Integrable (fun x => U x * edgeAction γ V i j x)) :
+    Tendsto (fun m => ∫ x, χ (‖x i - x j‖ / radius m) * (U x * edgeAction γ V i j x))
+      atTop (𝓝 (∫ x, U x * edgeAction γ V i j x)) := by
+  refine tendsto_integral_of_dominated_convergence _ (fun m =>
+    (h.meas.comp (((measurable_pi_apply i).sub (measurable_pi_apply j)).norm.div_const
+      (radius m))).aestronglyMeasurable.mul u.1) u.norm (fun m => ae_of_all _ fun x => ?_)
+      (ae_of_all _ fun x => ?_)
+  · rw [norm_mul,Real.norm_of_nonneg (h.unit _).1]
+    exact mul_le_of_le_one_left (norm_nonneg _) (h.unit _).2
+  exact ((truncate_edge (γ := γ) (φ := V) h i j x).const_mul (U x)).congr fun m =>
+    mul_left_comm _ _ _
+
+/-- Integration by parts for a single singular edge with one compact factor. -/
+theorem edge_symmetry {V : Config R → ℝ} (d : ContDiff ℝ 2 U) (e : ContDiff ℝ 2 V)
+    (k : HasCompactSupport U)
+    (u : Integrable (fun x => U x * edgeAction γ V i j x))
+    (v : Integrable (fun x => V x * edgeAction γ U i j x)) :
+    (∫ x, U x * edgeAction γ V i j x) = ∫ x, V x * edgeAction γ U i j x := by
+  let χ (r : ℝ) := max 0 (min 1 (r-1))
+  have h : Truncation χ := by
+    refine ⟨by unfold χ; fun_prop,fun r => ⟨le_max_left _ _,max_le zero_le_one
+      (min_le_left _ _)⟩,fun r hr => ?_⟩
+    simp [χ,min_eq_left (show 1 ≤ r - 1 by linarith)]
+  have s : (2 : ℝ) * R ≠ 0 := mul_ne_zero (by norm_num)
+    (Nat.cast_ne_zero.mpr (Nat.ne_of_gt (Fin.pos i)))
+  apply tendsto_nhds_unique (edge_limit h u)
+  refine (edge_limit h v).congr fun m => ?_
+  have c := rate_cont (n := R) γ (radius_pos m) (χ := χ) (by unfold χ; fun_prop)
+    (fun r hr _ => max_eq_left ((min_le_right _ _).trans (sub_nonpos.mpr hr)))
+  apply (div_left_inj' s).mp
+  rw [edge_truncated (U := V) γ _ _ d i j (fun l =>
+    (((c l).mul e.continuous).mul (angular_cont l d)).integrable_of_hasCompactSupport
+      (angular_compact l d k).mul_left),
+    edge_truncated (U := U) γ _ _ e i j (fun l =>
+    (((c l).mul d.continuous).mul (angular_cont l e)).integrable_of_hasCompactSupport
+      k.mul_left.mul_right)]
+  exact sum_congr rfl fun a _ => sum_congr rfl fun b _ =>
+    (rate_symmetry (i,j,a,b) (c _) d e k).symm
+
+end KacLandau.Hierarchy.Rows
+end
+end
+
+-- KacLandau.HierarchyAdjointIdentity
+section
+/-!
+# Identification of the weighted hierarchy adjoint on each collision edge
+
+The second-order term with both derivatives on the reference density
+uses the supported pair identity. In the two mixed terms it is enough that
+the first derivative of a nonnegative density vanishes at every zero.
+The identity therefore holds almost everywhere for Lebesgue measure, even
+when the reference law has a nontrivial zero set.
+-/
+
+noncomputable section
+open MeasureTheory Finset Filter
+namespace KacLandau.Hierarchy.Rows
+
+variable {R : ℕ} {U : Config R → ℝ} {i j : Fin R} {P : PDF Velocity}
+    {γ t : ℝ} {f : Curve} {a : ScalarField}
+
+theorem weightedEdge_expand (γ : ℝ) (P : PDF Velocity) (i j : Fin R)
+    (U : Config R → ℝ) (x : Config R) :
+    weightedEdge γ P i j U x =
+      U x * ratio γ P (x i,x j) + edgeAction γ U i j x +
+        2 * form (diffusion γ (x i - x j))
+          (fun k => dx k P.val (x i) / P (x i) - dx k P.val (x j) / P (x j))
+          (relGrad i j U x) := by
+  have b : (∑ k, (2 * relGrad i j U x k) * drift γ (x i - x j) k) =
+      2 * dot (drift γ (x i - x j)) (relGrad i j U x) := by
+    rw [dot,mul_sum]
+    exact sum_congr rfl fun _ _ => by ring
+  rw [weightedEdge,b,edgeAction,pairOp]
+  rw [add_assoc (U x * _) _ _,add_assoc (U x * _) _ _]
+  congr 1
+  rw [add_comm (contract _ _),add_assoc]
+  congr 1
+  simp only [form,KacLandau.outer,contract,mul_sum,← sum_add_distrib]
+  refine sum_congr rfl fun k _ => sum_congr rfl fun l _ => ?_
+  simp only [cross]
+  rw [← neg_sub (x i) (x j),diffusion_neg]
+  ring
+
+theorem weightedEdge_identity (ne : i ≠ j) (d : Profile P.val) (s : SupportedPair γ P)
+    (c : ContDiff ℝ 2 U) :
+    ∀ᵐ x : Config R, edgeAction γ (fun y => U y * P.tensor R y) i j x =
+      P.tensor R x * weightedEdge γ P i j U x := by
+  filter_upwards [edgeAction_tensor ne d s] with x hx
+  have r : form (diffusion γ (x i - x j)) (relGrad i j (P.tensor R).val x) (relGrad i j U x) =
+      P.tensor R x * form (diffusion γ (x i - x j))
+        (fun k => dx k P.val (x i) / P (x i) - dx k P.val (x j) / P (x j))
+        (relGrad i j U x) := by
+    simp only [form,contract,KacLandau.outer,relative_density_derivative ne d,mul_sum]
+    exact sum_congr rfl fun _ _ => sum_congr rfl fun _ _ => by ring
+  rw [edgeAction_mul γ c (d.tensor_smooth R),hx,weightedEdge_expand,r]
+  ring
+
+theorem weightedEdge_reference (h : Reference γ f a) (ht : 0 < t)
+    (ne : i ≠ j) (c : ContDiff ℝ 2 U) :
+    ∀ᵐ x : Config R, edgeAction γ (fun y => U y * (f t).tensor R y) i j x =
+      (f t).tensor R x * weightedEdge γ (f t) i j U x :=
+  weightedEdge_identity ne (h.profile ht) (h.support ht) c
+
+theorem adjoint_edge (h : Reference γ f a) (ht : 0 < t) (p q : Fin R)
+    {W : ℝ → Config R → ℝ} (c : ContDiff ℝ 2 (W t)) (i j : Fin R) :
+    ∀ᵐ x : Config R, edgeAction γ (fun y => W t y * (f t).tensor R y) i j x =
+      (f t).tensor R x * adjoint γ f a p q W (.edge i j) t x := by
+  by_cases e : i = j
+  · subst j
+    exact ae_of_all _ fun x => by simp [adjoint,edgeAction,pairOp,contract,dot]
+  simpa only [adjoint,ite_eq_right e] using weightedEdge_reference h ht e c
+
+/-- Pairing with any spatial multiplier uses precisely the reference
+product measure from the hierarchy. -/
+theorem weightedEdge_integral (h : Reference γ f a) (ht : 0 < t)
+    (ne : i ≠ j) (c : ContDiff ℝ 2 U) (V : Config R → ℝ) :
+    (∫ x, V x * edgeAction γ (fun y => U y * (f t).tensor R y) i j x) =
+      ∫ x, V x * weightedEdge γ (f t) i j U x ∂law R (f t).prob := by
+  rw [← PDF.prob_tensor,PDF.expect]
+  apply integral_congr_ae
+  filter_upwards [weightedEdge_reference h ht ne c] with x hx
+  rw [hx,mul_left_comm]
+
+/-- Summing the edge formula recovers the master operator, including
+the diagonal convention and the ordered-pair normalization. -/
+theorem adjoint_master (h : Reference γ f a) (ht : 0 < t) (p q : Fin R)
+    {W : ℝ → Config R → ℝ} (c : ContDiff ℝ 2 (W t)) :
+    ∀ᵐ x : Config R, landauMaster γ R (fun y => W t y * (f t).tensor R y) x =
+      (f t).tensor R x * ((∑ i, ∑ j, adjoint γ f a p q W (.edge i j) t x) / (2 * R)) := by
+  have b : ∀ᵐ x : Config R, ∀ i j,
+      edgeAction γ (fun y => W t y * (f t).tensor R y) i j x =
+      (f t).tensor R x * adjoint γ f a p q W (.edge i j) t x :=
+    ae_all_iff.mpr fun i => ae_all_iff.mpr fun j => adjoint_edge h ht p q c i j
+  filter_upwards [b] with x hx
+  rw [← mul_div_assoc,mul_sum]
+  refine congrArg (· / (2 * (R : ℝ))) (sum_congr rfl fun i _ => ?_)
+  rw [mul_sum]
+  exact sum_congr rfl fun j _ => hx i j
+
+/-- The differential entries of the fourteen-integral table agree with
+the corresponding unweighted collision integrals over space and time. -/
+theorem adjoint_edge_table (h : Reference γ f a) (p q : Fin R)
+    {W : ℝ → Config R → ℝ} {T : ℝ} (c : ∀ t ∈ Set.Ioc 0 T, ContDiff ℝ 2 (W t))
+    (v : Levels) (s : Labels R) (i j : Fin R) :
+    spatialTable f T (adjoint γ f a p q W) v (.edge i j) s =
+      ∫ t in Set.Icc 0 T, ∫ x, v s.card t (x ∘ slot s) *
+        edgeAction γ (fun y => W t y * (f t).tensor R y) i j x := by
+  unfold spatialTable
+  rw [← restrict_Ioc_eq_restrict_Icc]
+  apply integral_congr_ae
+  filter_upwards [ae_restrict_mem measurableSet_Ioc] with t ht
+  rw [← PDF.prob_tensor,PDF.expect]
+  apply integral_congr_ae
+  filter_upwards [adjoint_edge h ht.1 p q (c t ht) i j] with x hx
+  rw [hx,mul_left_comm]
+
+/-- Genuine integration by parts for a single edge of the hierarchy.
+Compact spatial tests require no extra integrability conditions, including
+at the Coulomb endpoint. -/
+theorem weightedEdge_ibp (h : Reference γ f a) (ht : 0 < t)
+    (lo : -3 ≤ γ) (hi : γ ≤ 1) (ne : i ≠ j)
+    {V : Config R → ℝ} (d : ContDiff ℝ 2 U) (e : ContDiff ℝ 2 V)
+    (k : HasCompactSupport U) (l : HasCompactSupport V) :
+    (∫ x, U x * edgeAction γ V i j x ∂law R (f t).prob) =
+      ∫ x, V x * weightedEdge γ (f t) i j U x ∂law R (f t).prob := by
+  let W (x : Config R) := U x * (f t).tensor R x
+  have c : ContDiff ℝ 2 W := d.mul ((h.profile ht).tensor_smooth R)
+  have b : HasCompactSupport W := k.mul_right
+  have m {A B : Config R → ℝ} (da : ContDiff ℝ 2 A) (db : ContDiff ℝ 2 B)
+      (ka : HasCompactSupport A) (kb : HasCompactSupport B) :
+      Integrable (fun x => A x * edgeAction γ B i j x) := by
+    have dom := domain_of_orbits lo hi (db.continuous.integrable_of_hasCompactSupport kb)
+      (fun r => compact_orbit r B db kb)
+    obtain ⟨C,y⟩ := ka.exists_bound_of_continuous da.continuous
+    exact (dom.edge_integrable db i j).bdd_mul da.continuous.aestronglyMeasurable (ae_of_all _ y)
+  rw [← weightedEdge_integral h ht ne d V,← PDF.prob_tensor,PDF.expect]
+  refine Eq.trans ?_ (edge_symmetry c e b (m c e b l) (m e c l b))
+  exact integral_congr_ae (ae_of_all _ fun x => by dsimp only [W]; ring)
+
+end KacLandau.Hierarchy.Rows
+end
+end
+
+-- KacLandau.HierarchyTrace
+section
+/-!
+# Recovering time traces from integrated tests
+
+For a spatial test fixed throughout, use the ramp t ↦ t-s on [s,T].
+Its terminal value is T-s. These tests recover every tail integral of
+the limit pairing and hence determine its absolutely continuous version.
+The version, and in particular its endpoint, are constructed here.
+-/
+
+noncomputable section
+open MeasureTheory Filter Set
+open scoped Topology
+namespace KacLandau.Hierarchy.Trace
+
+variable {T b s : ℝ} {y z : ℝ → ℝ}
+
+/-- Integrated identity with a free terminal value of the test. -/
+def Ramps (T : ℝ) (y z : ℝ → ℝ) (b : ℝ) : Prop :=
+  ∀ s ∈ Ioo 0 T, (∫ t in s..T, y t) =
+    (T-s)*b - ∫ t in s..T, (t-s)*z t
+
+def version (T b : ℝ) (z : ℝ → ℝ) (t : ℝ) := b + ∫ r in T..t, z r
+
+@[simp] theorem version_end : version T b z T = b := by simp [version]
+
+theorem version_ac (b : ℝ) (h : IntervalIntegrable z volume 0 T) :
+    AbsolutelyContinuousOnInterval (version T b z) 0 T :=
+  (contDiffOn_const (c := b)).absolutelyContinuousOnInterval.add
+    (h.absolutelyContinuousOnInterval_intervalIntegral (by simp))
+
+theorem version_deriv (b : ℝ) (h : IntervalIntegrable z volume 0 T) :
+    ∀ᵐ t : ℝ, t ∈ uIcc 0 T → HasDerivAt (version T b z) (z t) t := by
+  filter_upwards [h.ae_hasDerivAt_integral] with t ht it
+  exact (ht it T (by simp)).const_add _
+
+theorem version_ramps (b : ℝ) (h : IntervalIntegrable z volume 0 T) :
+    Ramps T (version T b z) z b := by
+  intro s hs
+  have sub : uIcc s T ⊆ uIcc 0 T := uIcc_subset_uIcc
+    (by rw [uIcc_of_le (hs.1.trans hs.2).le]; exact Ioo_subset_Icc_self hs) (by simp)
+  have a : AbsolutelyContinuousOnInterval (fun t => t-s) s T :=
+    (contDiffOn_id.sub contDiffOn_const).absolutelyContinuousOnInterval
+  have e := a.integral_mul_deriv_eq_deriv_mul ((version_ac b h).mono sub)
+  have d : deriv (fun t => t-s) = fun _ => 1 :=
+    funext fun t => ((hasDerivAt_id' t).sub_const s).deriv
+  have i : (∫ t in s..T, (t-s) * deriv (version T b z) t) =
+      ∫ t in s..T, (t-s) * z t := by
+    apply intervalIntegral.integral_congr_ae
+    filter_upwards [version_deriv b h] with t ht u
+    rw [(ht (sub (uIoc_subset_uIcc u))).deriv]
+  simp only [version_end,sub_self,zero_mul,sub_zero,d,one_mul,i] at e
+  linarith only [e]
+
+theorem Ramps.recover (e : Ramps T y z b) (p : 0 < T)
+    (i : IntervalIntegrable y volume 0 T) (h : IntervalIntegrable z volume 0 T) :
+    y =ᵐ[volume.restrict (Icc 0 T)] version T b z := by
+  have j : IntervalIntegrable (version T b z) volume 0 T := (version_ac b h).continuousOn.intervalIntegrable
+  rw [← Measure.restrict_congr_set Ioo_ae_eq_Icc,EventuallyEq,ae_restrict_iff' measurableSet_Ioo]
+  filter_upwards [i.ae_hasDerivAt_integral,j.ae_hasDerivAt_integral] with t ht dt u
+  have it : t ∈ uIcc 0 T := by rw [uIcc_of_le p.le]; exact Ioo_subset_Icc_self u
+  apply (ht it T (by simp)).unique
+  refine (dt it T (by simp)).congr_of_eventuallyEq ?_
+  filter_upwards [Ioo_mem_nhds u.1 u.2] with s hs
+  rw [intervalIntegral.integral_symm,intervalIntegral.integral_symm s T (f := version T b z),
+    e s hs,version_ramps b h s hs]
+
+/-- A continuous pairing has only one representative. Its endpoint is
+therefore forced, even though weak convergence ignored null time sets. -/
+theorem Ramps.pointwise (e : Ramps T y z b) (p : 0 < T)
+    (c : ContinuousOn y (Icc 0 T)) (h : IntervalIntegrable z volume 0 T) :
+    EqOn y (version T b z) (Icc 0 T) := by
+  have k := (version_ac b h).continuousOn
+  rw [uIcc_of_le p.le] at k
+  exact Measure.eqOn_of_ae_eq
+    (e.recover p (c.intervalIntegrable_of_Icc p.le) h) c k
+    (by rw [interior_Icc,closure_Ioo p.ne])
+
+/-- Integration by parts on an interval meeting T. Only interior
+derivatives are used. -/
+theorem ramp_finite (hs : s < T) (c : ContinuousOn y (Icc s T))
+    (d : ∀ t ∈ Ioo s T, HasDerivAt y (z t) t)
+    (i : IntervalIntegrable z volume s T) :
+    (∫ t in s..T, y t) = (T-s)*y T - ∫ t in s..T, (t-s)*z t := by
+  have e := intervalIntegral.integral_mul_deriv_eq_deriv_mul_of_hasDerivAt
+    (u := fun t => t-s) (u' := fun _ => 1) (continuous_id.sub continuous_const).continuousOn
+    (by rw [uIcc_of_le hs.le]; exact c)
+    (fun t _ => (hasDerivAt_id' t).sub_const s)
+    (by rw [min_eq_left hs.le,max_eq_right hs.le]; exact d)
+    intervalIntegrable_const i
+  simp only [sub_self,zero_mul,sub_zero,one_mul] at e
+  linarith only [e]
+
+end KacLandau.Hierarchy.Trace
+end
+end
+
+-- KacLandau.HierarchyTracePartition
+section
+/-!
+# The weak–strong test by freezing the spatial profile on subintervals
+
+At time s freeze the spatial test and write D s t for the resulting
+scalar rate at time t. If the integrated rate bounds the increment of E
+from below, bisecting the time interval gives a lower bound with the
+diagonal rate D t t. No derivative, continuity, or even measurability
+of E is assumed. We also apply the argument to -E with right endpoints.
+-/
+
+noncomputable section
+open MeasureTheory Filter Set
+open scoped Topology
+namespace KacLandau.Hierarchy.Trace
+
+variable {T x y : ℝ} {E : ℝ → ℝ} {D : ℝ → ℝ → ℝ}
+
+def Lower (T : ℝ) (E : ℝ → ℝ) (D : ℝ → ℝ → ℝ) :=
+  ∀ x y : ℝ, 0 ≤ x → x ≤ y → y ≤ T →
+    ∃ s ∈ Icc x y, IntervalIntegrable (D s) volume x y ∧
+      (∫ t in x..y, D s t) ≤ E y - E x
+
+/-- Only continuity as the frozen time approaches the observation
+time is used. The domination is uniform in the frozen time. -/
+def Diagonal (T : ℝ) (D : ℝ → ℝ → ℝ) :=
+  ∃ H : ℝ → ℝ, IntegrableOn H (Ioc 0 T) ∧ ∀ᵐ t ∂volume.restrict (Ioc 0 T),
+    ContinuousWithinAt (fun s => D s t) (Icc 0 T) t ∧ ∀ s ∈ Icc 0 T, ‖D s t‖ ≤ H t
+
+theorem Diagonal.neg (h : Diagonal T D) : Diagonal T (fun s t => -D s t) := by
+  obtain ⟨H,i,b⟩ := h
+  refine ⟨H,i,?_⟩
+  filter_upwards [b] with t ht
+  exact ⟨ht.1.neg,fun s hs => (norm_neg _).trans_le (ht.2 s hs)⟩
+
+theorem Lower.partition (h : Lower T E D) (m : ℕ) (hx : 0 ≤ x) (hxy : x ≤ y) (hy : y ≤ T) :
+    ∃ G : ℝ → ℝ, IntervalIntegrable G volume x y ∧
+      (∫ t in x..y, G t) ≤ E y - E x ∧
+      ∀ t ∈ Ioc x y, ∃ s ∈ Icc 0 T,
+        dist s t ≤ (y-x)*(1/2:ℝ)^m ∧ G t = D s t := by
+  induction m generalizing x y with
+  | zero =>
+    obtain ⟨s,hs,i,l⟩ := h x y hx hxy hy
+    refine ⟨_,i,l,fun t ht => ⟨s,Icc_subset_Icc hx hy hs,?_,rfl⟩⟩
+    rw [pow_zero,mul_one,Real.dist_eq,abs_le]
+    constructor <;> linarith [hs.1,hs.2,ht.1,ht.2]
+  | succ m ih =>
+    let z := (x+y)/2
+    have a : x ≤ z := by unfold z; linarith
+    have b : z ≤ y := by unfold z; linarith
+    obtain ⟨F,i,u,k⟩ := ih hx a (b.trans hy)
+    obtain ⟨G,j,v,l⟩ := ih (hx.trans a) b hy
+    let U (t) := if t ≤ z then F t else G t
+    have r : EqOn F U (uIoc x z) := by
+      rw [uIoc_of_le a]
+      exact fun _ ht => (ite_eq_left ht.2).symm
+    have q : EqOn G U (uIoc z y) := by
+      rw [uIoc_of_le b]
+      exact fun _ ht => (ite_eq_right ht.1.not_ge).symm
+    have ri := IntervalIntegrable.congr r i
+    have qj := IntervalIntegrable.congr q j
+    refine ⟨U,ri.trans qj,?_,?_⟩
+    · rw [← intervalIntegral.integral_add_adjacent_intervals ri qj,
+        ← intervalIntegral.integral_congr_ae (.of_forall fun _ ht => r ht),
+        ← intervalIntegral.integral_congr_ae (.of_forall fun _ ht => q ht)]
+      linarith only [u,v]
+    intro t ht
+    by_cases w : t ≤ z
+    · obtain ⟨s,hs,d,e⟩ := k t ⟨ht.1,w⟩
+      exact ⟨s,hs,d.trans_eq (by rw [pow_succ]; unfold z; ring),(ite_eq_left w).trans e⟩
+    obtain ⟨s,hs,d,e⟩ := l t ⟨lt_of_not_ge w,ht.2⟩
+    exact ⟨s,hs,d.trans_eq (by rw [pow_succ]; unfold z; ring),(ite_eq_right w).trans e⟩
+
+theorem Lower.integrate (h : Lower T E D) (v : Diagonal T D)
+    (hx : 0 ≤ x) (hxy : x ≤ y) (hy : y ≤ T) :
+    IntegrableOn (fun t => D t t) (Ioc x y) ∧
+      (∫ t in Ioc x y, D t t) ≤ E y - E x := by
+  obtain ⟨H,i,b⟩ := v
+  have sub := Ioc_subset_Ioc hx hy
+  have bd := ae_restrict_of_ae_restrict_of_subset sub b
+  choose G j u k using fun m => h.partition m hx hxy hy
+  have meas (m) : AEStronglyMeasurable (G m) (volume.restrict (Ioc x y)) :=
+    ((intervalIntegrable_iff_integrableOn_Ioc_of_le hxy).mp (j m)).1
+  have lim : ∀ᵐ t ∂volume.restrict (Ioc x y), Tendsto (fun m => G m t) atTop (𝓝 (D t t)) := by
+    filter_upwards [bd,ae_restrict_mem measurableSet_Ioc] with t ht it
+    choose s a d e using fun m => k m t it
+    have r : Tendsto s atTop (𝓝[Icc 0 T] t) := by
+      refine tendsto_nhdsWithin_iff.mpr ⟨tendsto_iff_dist_tendsto_zero.mpr ?_,.of_forall a⟩
+      have z := (tendsto_pow_atTop_nhds_zero_of_lt_one (by norm_num : (0:ℝ) ≤ 1/2)
+        (by norm_num)).const_mul (y-x)
+      rw [mul_zero] at z
+      exact squeeze_zero (fun _ => dist_nonneg) d z
+    exact (ht.1.tendsto.comp r).congr fun m => (e m).symm
+  constructor
+  · refine (i.mono_set sub).mono' (aestronglyMeasurable_of_tendsto_ae _ meas lim) ?_
+    filter_upwards [bd,ae_restrict_mem measurableSet_Ioc] with t ht it
+    exact ht.2 t (Ioc_subset_Icc_self (sub it))
+  have w (m) : ∀ᵐ t ∂volume.restrict (Ioc x y), ‖G m t‖ ≤ H t := by
+    filter_upwards [bd,ae_restrict_mem measurableSet_Ioc] with t ht it
+    obtain ⟨s,hs,_,e⟩ := k m t it
+    rw [e]
+    exact ht.2 s hs
+  refine le_of_tendsto (tendsto_integral_of_dominated_convergence H meas (i.mono_set sub) w lim)
+    (.of_forall fun m => ?_)
+  rw [← intervalIntegral.integral_of_le hxy]
+  exact u m
+
+theorem diagonal_balance (v : Diagonal T D) (l : Lower T E D)
+    (r : Lower T (fun t => -E t) (fun s t => -D s t)) (hy : y ∈ Icc 0 T) :
+    IntegrableOn (fun t => D t t) (Ioc 0 y) ∧
+      E y = E 0 + ∫ t in Ioc 0 y, D t t := by
+  obtain ⟨i,h⟩ := l.integrate v le_rfl hy.1 hy.2
+  have q := (r.integrate v.neg le_rfl hy.1 hy.2).2
+  rw [integral_neg] at q
+  exact ⟨i,by linarith only [h,q]⟩
+
+end KacLandau.Hierarchy.Trace
+end
+end
+
+-- KacLandau.HierarchyTraceEnergy
+section
+/-!
+# Section 4. The energy identity from fixed scalar time tests
+
+The frozen test may be merely measurable, provided it lies in each of
+the spatial L² spaces involved. Its pairing and the mass of its square
+have separate time rates. At the diagonal both the weight derivative and
+the skew part cancel. The dyadic argument recovers absolute continuity
+and the exact energy identity without taking a pointwise time derivative
+of a moving test.
+-/
+
+noncomputable section
+open MeasureTheory Set Filter
+open scoped Topology
+namespace KacLandau.Hierarchy.Trace
+
+variable {T γ : ℝ} {f : Curve} {C : Levels} {n : ℕ} {a : ScalarField}
+  {x y : ℝ} {G : Gradients} {D : ℕ → ℝ → ℝ → ℝ}
+
+def touch (f : Curve) (C : Levels) (n : ℕ) (s t : ℝ) :=
+  2 * testPair f C n (C n s) t - normSq (f t).prob (C n s)
+
+theorem touch_self (f : Curve) (C : Levels) (n : ℕ) (s : ℝ) :
+    touch f C n s s = levelEnergy f C n s := by
+  simp only [touch,testPair,levelEnergy,normSq,sq]
+  ring
+
+theorem touch_le {s t : ℝ} (i : MemLp (C n t) 2 (law n (f t).prob))
+    (j : MemLp (C n s) 2 (law n (f t).prob)) :
+    touch f C n s t ≤ levelEnergy f C n t := by
+  have k : Integrable (fun x => C n t x * C n s x) (law n (f t).prob) := i.integrable_mul j
+  unfold touch testPair levelEnergy normSq
+  rw [← integral_const_mul,← integral_sub (k.const_mul _) j.integrable_sq]
+  refine integral_mono ((k.const_mul _).sub' j.integrable_sq) i.integrable_sq fun x => ?_
+  nlinarith only [sq_nonneg (C n t x - C n s x)]
+
+/-- Time tests for each fixed spatial profile, not an equation for the
+energy. The scalar boundary constants need not be prescribed. -/
+structure Frozen (T : ℝ) (f : Curve) (C : Levels) (D : ℕ → ℝ → ℝ → ℝ) : Prop where
+  spatial : ∀ n, ∀ s ∈ Icc 0 T, ∀ t ∈ Icc 0 T, MemLp (C n s) 2 (law n (f t).prob)
+  continuous : ∀ n, ∀ s ∈ Icc 0 T, ContinuousOn (touch f C n s) (Icc 0 T)
+  time : ∀ n, ∀ s ∈ Icc 0 T, IntervalIntegrable (D n s) volume 0 T
+  tested : ∀ n, ∀ s ∈ Icc 0 T, ∃ b, Ramps T (touch f C n s) (D n s) b
+  diagonal : ∀ n, Diagonal T (D n)
+
+theorem Frozen.change (h : Frozen T f C D) (p : 0 < T) (n : ℕ)
+    {s : ℝ} (hs : s ∈ Icc 0 T) (hx : 0 ≤ x) (hxy : x ≤ y) (hy : y ≤ T) :
+    IntervalIntegrable (D n s) volume x y ∧
+    (∫ t in x..y, D n s t) = touch f C n s y - touch f C n s x := by
+  have i := h.time n s hs
+  obtain ⟨b,r⟩ := h.tested n s hs
+  have e := r.pointwise p (h.continuous n s hs) i
+  have u : x ∈ Icc 0 T := ⟨hx,hxy.trans hy⟩
+  have v : y ∈ Icc 0 T := ⟨hx.trans hxy,hy⟩
+  rw [e u,e v,version,version,add_sub_add_left_eq_sub]
+  rw [← uIcc_of_le p.le] at u v
+  exact ⟨i.mono_set (uIcc_subset_uIcc u v),
+    (intervalIntegral.integral_interval_sub_left
+      (i.mono_set (uIcc_subset_uIcc (by simp) v))
+      (i.mono_set (uIcc_subset_uIcc (by simp) u))).symm⟩
+
+theorem Frozen.increment (h : Frozen T f C D) (p : 0 < T) (n : ℕ) (hy : y ∈ Icc 0 T) :
+    IntegrableOn (fun t => D n t t) (Ioc 0 y) ∧
+      levelEnergy f C n y = levelEnergy f C n 0 + ∫ t in Ioc 0 y, D n t t := by
+  refine diagonal_balance (h.diagonal n) ?_ ?_ hy
+  · intro x z hx hxz hz
+    have u : x ∈ Icc 0 T := ⟨hx,hxz.trans hz⟩
+    have v : z ∈ Icc 0 T := ⟨hx.trans hxz,hz⟩
+    obtain ⟨i,e⟩ := h.change p n u hx hxz hz
+    refine ⟨x,⟨le_rfl,hxz⟩,i,?_⟩
+    rw [e,touch_self]
+    exact sub_le_sub (touch_le (h.spatial n z v z v) (h.spatial n x u z v)) le_rfl
+  intro x z hx hxz hz
+  have u : x ∈ Icc 0 T := ⟨hx,hxz.trans hz⟩
+  have v : z ∈ Icc 0 T := ⟨hx.trans hxz,hz⟩
+  obtain ⟨i,e⟩ := h.change p n v hx hxz hz
+  refine ⟨z,⟨hxz,le_rfl⟩,i.neg,?_⟩
+  rw [intervalIntegral.integral_neg,e,touch_self]
+  linarith only [touch_le (h.spatial n x u x u) (h.spatial n z v x u)]
+
+theorem Frozen.absolute (h : Frozen T f C D) (p : 0 < T) (n : ℕ) :
+    AbsolutelyContinuousOnInterval (levelEnergy f C n) 0 T := by
+  have i := (intervalIntegrable_iff_integrableOn_Ioc_of_le p.le).mpr
+    (h.increment p n (right_mem_Icc.mpr p.le)).1
+  have c : AbsolutelyContinuousOnInterval (fun _ => levelEnergy f C n 0) 0 T :=
+    contDiffOn_const.absolutelyContinuousOnInterval
+  refine (c.add (i.absolutelyContinuousOnInterval_intervalIntegral (c := 0) (by simp))).congr ?_
+  rw [uIcc_of_le p.le]
+  intro t ht
+  simp only [Pi.add_apply,intervalIntegral.integral_of_le ht.1]
+  exact (h.increment p n ht).2.symm
+
+/-- The rate on the diagonal is a spatial identity. In the classical
+gradient case it is the previously proved test_cancellation. -/
+theorem Frozen.balance (h : Frozen T f C D) (p : 0 < T)
+    (grad : ∀ n, ∀ᵐ t ∂volume.restrict (Ioc 0 T), FiniteGradient γ (f t).prob (G n t))
+    (cancel : ∀ n, ∀ᵐ t ∂volume.restrict (Ioc 0 T), D n t t = energyRate γ f a C G n t) :
+    EnergyBalance γ T f a C G := by
+  refine ⟨fun n t ht => h.spatial n t ht t ht,grad,?_,?_⟩
+  · intro n
+    rw [integrableOn_Icc_iff_integrableOn_Ioc]
+    exact (h.increment p n (right_mem_Icc.mpr p.le)).1.congr (cancel n)
+  intro n t ht
+  rw [(h.increment p n ht).2]
+  exact congrArg (_ + ·) (integral_congr_ae
+    (ae_restrict_of_ae_restrict_of_subset (Ioc_subset_Ioc le_rfl ht.2) (cancel n)))
+
+end KacLandau.Hierarchy.Trace
+end
+end
+
+-- KacLandau.HierarchyTraceVariational
+section
+/-!
+# From the integrated variational equation to the energy class
+
+All equations are tested on fixed spatial slices. Only time integrals
+of the weak rate and the variation of the reference measure appear.
+In particular no pointwise in time equation, no differentiability of
+the energy and no integrability of its production are postulated.
+-/
+
+noncomputable section
+open MeasureTheory Filter Set
+open scoped Topology
+namespace KacLandau.Hierarchy.Trace
+
+variable {γ T M B : ℝ} {f : Curve} {C : Levels} {n : ℕ} {a : ScalarField}
+
+theorem fixed_cont (h : Regular f a) {ψ : Config n → ℝ} (m : Measurable ψ)
+    (b : ∀ x, ‖ψ x‖ ≤ B) :
+    ContinuousOn (fun t => normSq (f t).prob ψ) (Icc 0 T) := by
+  have v : ∀ x, ‖ψ x ^ 2‖ ≤ B^2 := fun x => by
+    rw [norm_pow]
+    exact pow_le_pow_left₀ (norm_nonneg _) (b x) 2
+  have i (t : ℝ) : Integrable (fun x => (f t).tensor n x * ψ x ^ 2) :=
+    ((f t).tensor n).int.mul_bdd (m.pow_const 2).aestronglyMeasurable (ae_of_all _ v)
+  intro t ht
+  have k := ((tensor_cont h.cont n t ht.1).mono_left
+    (nhdsWithin_mono t (Icc_subset_Ici_self : Icc 0 T ⊆ Ici 0))).mul_const (B^2)
+  rw [zero_mul] at k
+  apply tendsto_iff_norm_sub_tendsto_zero.mpr
+  refine squeeze_zero (fun _ => norm_nonneg _) (fun s => ?_) k
+  simp only [normSq,← PDF.prob_tensor,PDF.expect,← integral_sub (i s) (i t),lOne,
+    ← integral_mul_const]
+  have j := (((f s).tensor n).int.sub ((f t).tensor n).int).abs
+  refine norm_integral_le_of_norm_le (j.mul_const _) (ae_of_all _ fun x => ?_)
+  simp only [Pi.sub_apply,← sub_mul,norm_mul,Real.norm_eq_abs]
+  exact mul_le_mul_of_nonneg_left ((Real.norm_eq_abs _).symm.le.trans (v x)) (abs_nonneg _)
+
+def frozenRate (γ : ℝ) (f : Curve) (a : ScalarField) (C : Levels) (n : ℕ) (s t : ℝ) :=
+  weakRate γ (f t) (a t) (C n t) (C (n+2) t) (C n s)
+
+def variation (f : Curve) (a : ScalarField) (C : Levels) (n : ℕ) (s t : ℝ) :=
+  weightVariation (f t) (a t) (C n s) (C n s)
+
+def corrected (γ : ℝ) (f : Curve) (a : ScalarField) (C : Levels) (n : ℕ) (s t : ℝ) :=
+  2 * frozenRate γ f a C n s t - variation f a C n s t
+
+/-- The equation can use absolutely continuous scalar versions, uniquely
+fixed by the integrated tests. The bound in Diagonal concerns the
+two-time pairing, before evaluating at coincident times. -/
+structure Integrated (γ T : ℝ) (f : Curve) (a : ScalarField) (C : Levels) : Prop where
+  slices : ∀ n, ∀ s ∈ Icc 0 T, Measurable (C n s) ∧ ∃ B : ℝ, ∀ x, ‖C n s x‖ ≤ B
+  gradients : ∀ n, ∀ᵐ t ∂volume.restrict (Ioc 0 T),
+    FiniteGradient γ (f t).prob (levelGradients C n t)
+  weak : ∀ n, ∀ s ∈ Icc 0 T, ContinuousOn (testPair f C n (C n s)) (Icc 0 T)
+  rate : ∀ n, ∀ s ∈ Icc 0 T, IntervalIntegrable (frozenRate γ f a C n s) volume 0 T
+  weight : ∀ n, ∀ s ∈ Icc 0 T, IntervalIntegrable (variation f a C n s) volume 0 T
+  test : ∀ n, ∀ s ∈ Icc 0 T, ∃ b, Ramps T (testPair f C n (C n s))
+    (frozenRate γ f a C n s) b
+  diagonal : ∀ n, Diagonal T (corrected γ f a C n)
+
+theorem Integrated.frozen (u : Integrated γ T f a C) (h : Regular f a) :
+    Frozen T f C (corrected γ f a C) := by
+  refine ⟨?_,?_,fun n s hs => ((u.rate n s hs).const_mul 2).sub (u.weight n s hs),?_,u.diagonal⟩
+  · intro n s hs t _
+    obtain ⟨m,B,b⟩ := u.slices n s hs
+    exact MemLp.of_bound m.aestronglyMeasurable B (ae_of_all _ b)
+  · intro n s hs
+    obtain ⟨m,_,b⟩ := u.slices n s hs
+    exact (continuousOn_const.mul (u.weak n s hs)).sub (fixed_cont h m b)
+  intro n s hs
+  obtain ⟨m,_,b⟩ := u.slices n s hs
+  obtain ⟨c,r⟩ := u.test n s hs
+  refine ⟨2*c - normSq (f T).prob (C n s),?_⟩
+  intro x hx
+  have p := hx.1.trans hx.2
+  have sub : uIcc x T ⊆ uIcc 0 T := uIcc_subset_uIcc
+    (by rw [uIcc_of_le p.le]; exact Ioo_subset_Icc_self hx) (by simp)
+  have i := (u.weight n s hs).mono_set sub
+  have y := (fixed_cont (T := T) h m b).mono (Icc_subset_Icc_left hx.1.le)
+  have w := ramp_finite hx.2 y
+    (fun t ht => fixed_square h (hx.1.trans ht.1) m b) i
+  have l : ContinuousOn (fun t => t-x) (uIcc x T) := (continuous_id.sub continuous_const).continuousOn
+  have q := ((u.rate n s hs).mono_set sub).continuousOn_mul l
+  have j : IntervalIntegrable (testPair f C n (C n s)) volume x T := ((u.weak n s hs).intervalIntegrable_of_Icc p.le).mono_set sub
+  simp only [touch,corrected,mul_sub,mul_left_comm (_ - x) (2:ℝ),
+    intervalIntegral.integral_sub (j.const_mul _) (y.intervalIntegrable_of_Icc hx.2.le),
+    intervalIntegral.integral_sub (q.const_mul _) (i.continuousOn_mul l),
+    intervalIntegral.integral_const_mul,r x hx,w]
+  unfold variation
+  ring
+
+theorem Integrated.balance (u : Integrated γ T f a C) (h : Regular f a) (p : 0 < T) :
+    EnergyBalance γ T f a C (levelGradients C) :=
+  (u.frozen h).balance p u.gradients fun _ => ae_of_all _ fun _ => test_cancellation _ _ _ _ _
+
+theorem Integrated.absolute (u : Integrated γ T f a C) (h : Regular f a) (p : 0 < T)
+    (n : ℕ) : AbsolutelyContinuousOnInterval (levelEnergy f C n) 0 T :=
+  (u.frozen h).absolute p n
+
+/-- Positive levels need only the terminal test against the last
+spatial slice. The trace follows from integrated time data. -/
+theorem Integrated.zero_end (u : Integrated γ T f a C) (h : Regular f a) (p : 0 < T)
+    (r : Ramps T (testPair f C n (C n T)) (frozenRate γ f a C n T) 0) :
+    C n T =ᵐ[law n (f T).prob] 0 := by
+  have m := right_mem_Icc.mpr p.le
+  have z := r.pointwise p (u.weak n T m) (u.rate n T m) m
+  simp only [testPair,← sq,version_end] at z
+  have j := ((u.balance h p).spatial n T m).integrable_sq
+  filter_upwards [(integral_eq_zero_iff_of_nonneg (fun _ => sq_nonneg _) j).mp z] with x hx
+  exact sq_eq_zero_iff.mp hx
+
+end KacLandau.Hierarchy.Trace
+end
+end
+
+-- KacLandau.HierarchyTraceFinite
+section
+/-!
+# Finite time traces for the actual backward evolution
+
+All spatial tests are product probability laws. The weak continuity of
+the dual at T is combined with L¹ continuity of each mixed product.
+Terminal convergence is uniform in the product test and the active labels.
+-/
+
+noncomputable section
+open MeasureTheory Filter Set Finset
+open scoped Topology
+namespace KacLandau.Hierarchy.Trace
+open Cluster Scaling
+
+variable {N n k : ℕ} {γ T A : ℝ} {f : Curve} {d : ScalarField}
+  {g : Factors N} {W : ℝ → Test (Config N)} {w : Test (Config N)} {φ : Velocity → ℝ}
+
+theorem mixed_cont (h : Regular f d) (g : Factors N) (s : Labels N) {t : ℝ} (p : 0 < t) :
+    Tendsto (fun r => lOne ((product (mix g s (f r))).val -
+      (product (mix g s (f t))).val)) (𝓝 t) (𝓝 0) := by
+  let P (r) := product (mix g s (f r))
+  have v (x : Config N) : Tendsto (fun r => P r x) (𝓝 t) (𝓝 (P t x)) := by
+    refine tendsto_finsetProd (f := fun i r => mix g s (f r) i (x i)) univ fun i _ => ?_
+    by_cases hi : i ∈ s
+    · simpa only [mix,hi,↓reduceIte] using
+        (tendsto_const_nhds (x := g i (x i)) (f := 𝓝 t))
+    simpa only [mix,hi,↓reduceIte] using (h.deriv t p (x i)).continuousAt.tendsto
+  have j : Tendsto (fun r => ∫ x, min (P r x) (P t x)) (𝓝 t)
+      (𝓝 (∫ x, min (P t x) (P t x))) := by
+    refine tendsto_integral_filter_of_dominated_convergence (P t).val
+      (.of_forall fun r => ((P r).int.inf (P t).int).1)
+      (.of_forall fun r => ae_of_all _ fun x => ?_) (P t).int
+      (ae_of_all _ fun x => (v x).min tendsto_const_nhds)
+    rw [Real.norm_of_nonneg (le_min ((P r).nonneg x) ((P t).nonneg x))]
+    exact min_le_right _ _
+  simp only [min_self,PDF.mass] at j
+  have u := (j.const_sub 1).const_mul 2
+  rw [sub_self,mul_zero] at u
+  exact u.congr fun r => by rw [PDF.overlap]; unfold P; ring
+
+theorem cumulant_pair (g : Factors N) (P : PDF Velocity) (w : Test (Config N)) (s : Labels N) :
+    (∫ x, cumulant P.prob w.val s x ∂(product g).prob) =
+      contrast (fun z => pair (product (mix g z P)).val w) s := by
+  have j (z : Labels N) : Integrable (marginal P.prob w.val z) (product g).prob := by
+    refine (integrable_const (1:ℝ)).mono'
+      (marginal_meas _ w.meas z).aestronglyMeasurable (ae_of_all _ fun x => ?_)
+    rw [Real.norm_eq_abs]
+    exact marginal_bound _ w.meas (fun x =>
+      (Real.norm_eq_abs _).symm.le.trans (w.norm_le x)) z x
+  simp only [cumulant,contrast,integral_finsetSum _ fun z _ => (j z).const_mul _,
+    integral_const_mul,marginal_test]
+
+theorem finite_cont (h : Regular f d) (lo : -3 ≤ γ) (hi : γ ≤ 1)
+    (r : Represents γ T w W) (g : Factors N) (s : Labels N) {a : ℝ} (p : 0 < a) :
+    ContinuousOn (testedCumulant g W f s) (Icc a T) := by
+  unfold testedCumulant
+  simp only [cumulant_pair,contrast]
+  apply continuousOn_finsetSum
+  intro z _
+  apply continuousOn_const.mul
+  intro t ht
+  simp only [← r _ _ (product _).int]
+  exact (master_consistent lo hi N).dense.joint
+    (b := fun u => (product (mix g z (f u))).val) (r := fun u => T-u)
+    w (product _).int (.of_forall fun _ => (product _).int)
+    (tendsto_nhdsWithin_iff.mpr
+      ⟨(continuous_const.sub continuous_id).continuousWithinAt,
+        (eventually_mem_nhdsWithin).mono fun _ he => sub_nonneg.mpr he.2⟩)
+    (sub_nonneg.mpr ht.2) ((mixed_cont h g z (p.trans_le ht.1)).mono_left nhdsWithin_le_nhds)
+
+theorem finite_end (f : Curve) (r : Represents γ T w W) (g : Factors N) (s : Labels N) :
+    testedCumulant g W f s T = ∫ x, cumulant (f T).prob w.val s x ∂(product g).prob := by
+  rw [testedCumulant,cumulant_pair,cumulant_pair]
+  refine congrArg (fun u => contrast u s) (funext fun z => ?_)
+  rw [← r T _ (product _).int,sub_self,Scheme.zero _ (product _).int]
+
+theorem end_point (P : PDF Velocity) (s : Labels N) (hs : s.card = n)
+    (test : Integrable φ P.prob) (hk : k ≤ N) (x : Config N) :
+    Scaling.weight N n * cumulant P.prob (Duality.terminal k φ) s x =
+      terminalScaled P.prob k φ n N (fun i => x ((equivFinOfCardEq hs).symm i)) := by
+  have hn : n ≤ N := hs ▸ (show s.card ≤ N by simpa using card_le_univ s)
+  simp only [Scaling.weight,cumulant_terminal test hk,hs,terminalScaled,
+    terminalProjection_eq test hk hn]
+  have e := (equivFinOfCardEq hs).symm.prod_comp (fun i : s => φ (x i) - ∫ v, φ v ∂P.prob)
+  rw [e,prod_coe_sort s (fun i => φ (x i) - ∫ v, φ v ∂P.prob)]
+
+theorem end_limit {ι : Type*} {l : Filter ι} {K : ι → ℕ}
+    (growth : Tendsto K l atTop) (n : ℕ)
+    (g : ∀ j, Factors (K j)) (W : ∀ j, ℝ → Test (Config (K j)))
+    (w : ∀ j, Test (Config (K j))) (r : ∀ j, Represents γ T (w j) (W j))
+    (s : ∀ j, Labels (K j)) (hs : ∀ᶠ j in l, (s j).card = n)
+    (hw : ∀ᶠ j in l, (w j).val = Duality.terminal k φ)
+    (test : Integrable φ (f T).prob) (bd : ∀ x, |φ x| ≤ A) :
+    Tendsto (fun j => Scaling.weight (K j) n * testedCumulant (g j) (W j) f (s j) T)
+      l (𝓝 (finalData (f T).prob k φ n)) := by
+  refine Metric.tendsto_nhds.mpr fun ε he => ?_
+  filter_upwards [growth.eventually (eventually_ge_atTop k),hs,hw,
+    growth.eventually (Metric.tendstoUniformly_iff.mp (lemma_4_4 test bd k n) _ (half_pos he))]
+      with j hj sj wj lj
+  have i : Integrable (fun x => Scaling.weight (K j) n *
+      cumulant (f T).prob (w j).val (s j) x) (product (g j)).prob := by
+    apply Integrable.const_mul
+    refine (integrable_const ((s j).powerset.card * (1:ℝ))).mono'
+      (cumulant_meas _ (w j).meas _).aestronglyMeasurable (ae_of_all _ fun x => ?_)
+    rw [Real.norm_eq_abs]
+    exact cumulant_bound _ (w j).meas (fun x =>
+      (Real.norm_eq_abs _).symm.le.trans ((w j).norm_le x)) _ _
+  rw [finite_end f (r j),← integral_const_mul,dist_eq_norm]
+  let c := finalData (f T).prob k φ n
+  have e : (∫ _ : Config (K j), c ∂(product (g j)).prob) = c := by simp
+  change ‖_ - c‖ < _
+  rw [← e,← integral_sub i (integrable_const _)]
+  refine (norm_integral_le_of_norm_le_const (C := ε / 2) (ae_of_all _ fun x => ?_)).trans_lt ?_
+  · have d := (lj (fun i => x ((equivFinOfCardEq sj).symm i))).le
+    rw [dist_comm,dist_eq_norm] at d
+    rw [wj,end_point _ _ sj test hj]
+    exact d
+  rw [probReal_univ,mul_one]
+  exact half_lt_self he
+
+end KacLandau.Hierarchy.Trace
+end
+end
+
+-- KacLandau.HierarchyTraceLimit
+section
+/-!
+# The terminal term in Corollary 4.3
+
+The temporal tests on each of the fourteen contractions now reach the
+right endpoint. The same subsequence gives the distributional equation,
+an absolutely continuous scalar version, and the trace of Lemma 4.4.
+-/
+
+noncomputable section
+open MeasureTheory Filter Set Finset
+open scoped Topology
+namespace KacLandau.Hierarchy.Trace
+open Scaling
+
+variable {n N k : ℕ} {γ T A : ℝ} {f : Curve} {d : ScalarField}
+  {φ : Velocity → ℝ} {ι : Type*} {l : Filter ι} [l.NeBot] {K : ι → ℕ}
+
+def ramp (s T : ℝ) (u : ℝ → Term → ℝ) (i : Term) : ℝ :=
+  ∫ t in s..T, (t-s)*u t i
+
+theorem integrate_tested {s : ℝ} {u : ℝ → Term → ℝ}
+    (i : ∀ j, IntervalIntegrable (fun t => u t j) volume s T) :
+    (∫ t in s..T, (t-s)*tested n N (u t)) = tested n N (ramp s T u) := by
+  simp only [tested,ramp,mul_sum,mul_left_comm (_-s) (coefficient _ _ _)]
+  have c : ContinuousOn (fun t => t-s) (uIcc s T) := (continuous_id.sub continuous_const).continuousOn
+  rw [intervalIntegral.integral_finsetSum (fun j _ => ((i j).continuousOn_mul c).const_mul _)]
+  simp only [intervalIntegral.integral_const_mul]
+
+/-- It suffices that the tested time integrals of the normalized
+contractions converge. The formula for the limiting contraction is
+required only after integration, allowing changes of variables in space. -/
+theorem ramp_limit (growth : Tendsto K l atTop) (n : ℕ)
+    {Y : ι → ℝ → ℝ} {b : ℝ} {y z : ℝ → ℝ} (u : ι → ℝ → Term → ℝ)
+    (endp : Tendsto (fun j => Scaling.weight (K j) n * Y j T) l (𝓝 b))
+    (cont : ∀ s ∈ Ioo 0 T, ∀ᶠ j in l, ContinuousOn (Y j) (Icc s T))
+    (eq : ∀ s ∈ Ioo 0 T, ∀ᶠ j in l, ∀ t ∈ Ioo s T,
+      HasDerivAt (Y j) (tested n (K j) (u j t)) t)
+    (int : ∀ s ∈ Ioo 0 T, ∀ᶠ j in l, ∀ i, IntervalIntegrable (fun t => u j t i) volume s T)
+    (cx : ∀ s ∈ Ioo 0 T, Tendsto (fun j =>
+      Scaling.weight (K j) n * ∫ t in s..T, Y j t) l (𝓝 (∫ t in s..T, y t)))
+    (con : ∀ s ∈ Ioo 0 T, ∃ v : Term → ℝ, (∀ i, Tendsto
+      (fun j => rescale n (K j) (ramp s T (u j)) i) l (𝓝 (v i))) ∧
+      limiting n v = ∫ t in s..T, (t-s)*z t) :
+    Ramps T y z b := by
+  intro s hs
+  obtain ⟨v,hv,e⟩ := con s hs
+  rw [← e]
+  refine tendsto_nhds_unique (cx s hs) (((endp.const_mul (T-s)).sub
+    (tested_limit growth n (u := fun j => ramp s T (u j)) hv)).congr' ?_)
+  filter_upwards [cont s hs,eq s hs,int s hs] with j cj ej ij
+  have k : IntervalIntegrable (fun t => tested n (K j) (u j t)) volume s T :=
+    IntervalIntegrable.sum terms fun i _ => (ij i).const_mul _
+  rw [ramp_finite hs.2 cj ej k,integrate_tested ij]
+  ring
+
+/-- The finite hierarchy and its actual terminal statistic imply the
+trace of the distributional limit. No limit at a single time is assumed. -/
+theorem distributional_trace (growth : Tendsto K l atTop) (n : ℕ)
+    (p : 0 < T) (h : Regular f d) (lo : -3 ≤ γ) (hi : γ ≤ 1)
+    (g : ∀ j, Factors (K j)) (profile : ∀ j i, Profile (g j i).val)
+    (W : ∀ j, ℝ → Test (Config (K j))) (w : ∀ j, Test (Config (K j)))
+    (r : ∀ j, Represents γ T (w j) (W j))
+    (s : ∀ j, Labels (K j)) (hs : ∀ᶠ j in l, (s j).card = n)
+    (hw : ∀ᶠ j in l, (w j).val = Duality.terminal k φ)
+    (test : Integrable φ (f T).prob) (bd : ∀ x, |φ x| ≤ A)
+    (u : ι → ℝ → Term → ℝ)
+    (split : ∀ a ∈ Ioo 0 T, ∀ᶠ j in l, ∀ t ∈ Ioo a T,
+      Contractions γ (g j) (W j) f d (s j) t (u j t))
+    (int : ∀ a ∈ Ioo 0 T, ∀ᶠ j in l, ∀ i, IntervalIntegrable (fun t => u j t i) volume a T)
+    {y z : ℝ → ℝ} (i : IntervalIntegrable y volume 0 T) (jz : IntervalIntegrable z volume 0 T)
+    (cx : ∀ a ∈ Ioo 0 T, Tendsto (fun j => Scaling.weight (K j) n *
+      ∫ t in a..T, testedCumulant (g j) (W j) f (s j) t) l (𝓝 (∫ t in a..T, y t)))
+    (con : ∀ a ∈ Ioo 0 T, ∃ v : Term → ℝ, (∀ i, Tendsto
+      (fun j => rescale n (K j) (ramp a T (u j)) i) l (𝓝 (v i))) ∧
+      limiting n v = ∫ t in a..T, (t-a)*z t) :
+    ∃ Y : ℝ → ℝ, AbsolutelyContinuousOnInterval Y 0 T ∧
+      y =ᵐ[volume.restrict (Icc 0 T)] Y ∧
+      (∀ᵐ t : ℝ, t ∈ Icc 0 T → HasDerivAt Y (z t) t) ∧
+      Y T = finalData (f T).prob k φ n := by
+  have e := end_limit growth n g W w r s hs hw test bd
+  have b : Ramps T y z (finalData (f T).prob k φ n) := by
+    refine ramp_limit growth n (Y := fun j => testedCumulant (g j) (W j) f (s j)) u e
+      (fun _ ha => .of_forall fun j => finite_cont h lo hi (r j) _ _ ha.1) ?_ int cx con
+    intro a ha
+    filter_upwards [growth.eventually (eventually_ge_atTop 1),hs,split a ha] with j hj sj dj t ht
+    have dt := dj t ht
+    unfold Contractions at dt
+    rw [← sj,dt.tested_eq]
+    exact (finite_hierarchy hj (profile j) h lo hi (r j) ⟨ha.1.trans ht.1,ht.2⟩ (s j)).2
+  refine ⟨_,version_ac _ jz,b.recover p i jz,?_,version_end⟩
+  rw [← uIcc_of_le p.le]
+  exact version_deriv _ jz
+
+end KacLandau.Hierarchy.Trace
+end
+end
+
+-- KacLandau.HierarchyTraceSeparation
+section
+/-!
+# Separation of spatial traces by the product tests of Section 4
+
+Approximate the indicator of a closed ball in the configuration space
+by products of one-particle smooth cutoffs. This uses the sup metric
+on the finite product. Lebesgue differentiation then recovers a locally
+integrable spatial trace without assuming pointwise continuity in space.
+-/
+
+noncomputable section
+open MeasureTheory Filter Set Metric
+open scoped Topology
+namespace KacLandau.Hierarchy.Trace
+
+variable {n : ℕ} {u : Config n → ℝ}
+
+theorem rapid_compact {E : Type*} [NormedAddCommGroup E] {g : Velocity → E}
+    (c : Continuous g) (k : HasCompactSupport g) : Rapid g := by
+  refine ⟨c,fun m => ?_⟩
+  have d : Continuous (fun x => ‖g x‖ * size x ^ m) := c.norm.mul (size_cont.pow _)
+  have a : HasCompactSupport (fun x => ‖g x‖ * size x ^ m) := k.norm.mul_right
+  obtain ⟨B,b⟩ := a.exists_bound_of_continuous d
+  refine ⟨B,(norm_nonneg _).trans (b 0),fun x => (le_div_iff₀ (pow_pos (size_pos _) _)).mpr ?_⟩
+  exact (le_abs_self _).trans ((Real.norm_eq_abs _).symm.le.trans (b x))
+
+theorem profile_compact {g : Velocity → ℝ} (d : ContDiff ℝ 2 g) (k : HasCompactSupport g) :
+    Profile g := by
+  have q : ContDiff ℝ 1 (fderiv ℝ g) := d.fderiv_right (by norm_num)
+  exact ⟨d,rapid_compact d.continuous k,rapid_compact q.continuous (k.fderiv ℝ),
+    rapid_compact (q.continuous_fderiv (by norm_num)) ((k.fderiv ℝ).fderiv ℝ)⟩
+
+theorem normalize {c : Velocity} (b : ContDiffBump c) :
+    ∃ P : PDF Velocity, Profile P.val ∧ HasCompactSupport P.val ∧
+      ∃ R : ℝ, 0 < R ∧ ∀ v, b v = R * P v := by
+  have i : Integrable (fun x => b x) :=
+    b.continuous.integrable_of_hasCompactSupport b.hasCompactSupport
+  have p : 0 < ∫ x, b x := by
+    refine (integral_pos_iff_support_of_nonneg b.nonneg' i).mpr ?_
+    rw [b.support_eq]
+    exact measure_ball_pos _ _ b.rOut_pos
+  let z := ∫ x, b x
+  let P : PDF Velocity := {
+    val := fun x => b x * z⁻¹
+    meas := b.continuous.measurable.mul_const _
+    nonneg := fun x => mul_nonneg b.nonneg (inv_nonneg.mpr p.le)
+    int := i.mul_const _
+    mass := by rw [integral_mul_const]; exact mul_inv_cancel₀ p.ne' }
+  have a : HasCompactSupport P.val := b.hasCompactSupport.mul_right
+  refine ⟨P, profile_compact (b.contDiff.mul contDiff_const) a,a,z,p,fun v => ?_⟩
+  change _ = z * (b v * z⁻¹)
+  rw [mul_left_comm, mul_inv_cancel₀ (show z ≠ 0 from p.ne'),mul_one]
+
+/-- Tests need only smooth, compactly supported one-coordinate densities. -/
+def ProductZero (u : Config n → ℝ) : Prop :=
+  ∀ g : Factors n, (∀ i, Profile (g i).val) → (∀ i, HasCompactSupport (g i).val) →
+    (∫ x, u x ∂(product g).prob) = 0
+
+theorem ProductZero.cutoff (h : ProductZero u) {x : Config n}
+    (b : ∀ i, ContDiffBump (x i)) :
+    (∫ y : Config n, (∏ i, b i (y i)) * u y) = 0 := by
+  choose g p k R _ e using fun i => normalize (b i)
+  have z := h g p k
+  rw [PDF.expect] at z
+  simp only [e,Finset.prod_mul_distrib,mul_assoc,integral_const_mul]
+  exact mul_eq_zero_of_right _ z
+
+def shells (x : Config n) {r : ℝ} (p : 0 < r) (m : ℕ) (j : Fin n) :
+    ContDiffBump (x j) :=
+  ⟨r,r + 1 / ((m:ℝ)+1),p,lt_add_of_pos_right _ (by positivity)⟩
+
+theorem ball_of_eventually (i : LocallyIntegrable u volume)
+    (x : Config n) {r : ℝ} (p : 0 < r)
+    (h : ∀ᶠ m in atTop, (∫ y : Config n, (∏ j, shells x p m j (y j)) * u y) = 0) :
+    (∫ y in closedBall x r, u y) = 0 := by
+  let b := shells x p
+  let F (m : ℕ) (y : Config n) := (∏ j, b m j (y j)) * u y
+  have zero (m : ℕ) (y : Config n) (q : r + 1 / ((m:ℝ)+1) < dist y x) : F m y = 0 := by
+    have w : ¬ ∀ j, dist (y j) (x j) ≤ r + 1 / ((m:ℝ)+1) :=
+      fun z => q.not_ge ((dist_pi_le_iff (by positivity)).mpr z)
+    obtain ⟨j,hj⟩ := not_forall.mp w
+    exact mul_eq_zero_of_left (Finset.prod_eq_zero (Finset.mem_univ j)
+      ((b m j).zero_of_le_dist (lt_of_not_ge hj).le)) _
+  have l (y) : Tendsto (fun m => F m y) atTop (𝓝 ((closedBall x r).indicator u y)) := by
+    by_cases e : y ∈ closedBall x r
+    · rw [indicator_of_mem e]
+      refine tendsto_const_nhds.congr fun m => ?_
+      have d (j) : b m j (y j) = 1 :=
+        (b m j).one_of_mem_closedBall ((dist_pi_le_iff p.le).mp (mem_closedBall.mp e) j)
+      simp [F,d]
+    rw [indicator_of_notMem e]
+    have k : r < dist y x := lt_of_not_ge (mt mem_closedBall.mpr e)
+    have a := (tendsto_one_div_add_atTop_nhds_zero_nat (𝕜 := ℝ)).const_add r
+    rw [add_zero] at a
+    refine tendsto_const_nhds.congr' ?_
+    filter_upwards [a.eventually (gt_mem_nhds k)] with m hm using (zero m y hm).symm
+  let S := closedBall x (r+1)
+  have j : Integrable (S.indicator (fun y => ‖u y‖)) :=
+    (integrable_indicator_iff isClosed_closedBall.measurableSet).mpr
+      (i.integrableOn_isCompact (isCompact_closedBall _ _)).norm
+  have m (a) : AEStronglyMeasurable (F a) volume := by
+    have d : Continuous (fun y : Config n => ∏ j, b a j (y j)) :=
+      continuous_finsetProd _ fun j _ => (b a j).continuous.comp (continuous_apply _)
+    exact d.aestronglyMeasurable.mul i.aestronglyMeasurable
+  have d (a) : ∀ᵐ y, ‖F a y‖ ≤ S.indicator (fun z => ‖u z‖) y := by
+    refine ae_of_all _ fun y => ?_
+    by_cases e : y ∈ S
+    · unfold F
+      rw [indicator_of_mem e,norm_mul,Real.norm_of_nonneg
+        (Finset.prod_nonneg fun j _ => (b a j).nonneg)]
+      exact mul_le_of_le_one_left (norm_nonneg _) (Finset.prod_le_one
+        (fun j _ => (b a j).nonneg) (fun j _ => (b a j).le_one))
+    have k : r+1 < dist y x := lt_of_not_ge (mt mem_closedBall.mpr e)
+    have q : 1 / ((a:ℝ)+1) ≤ 1 := (div_le_iff₀ (by positivity)).mpr (by simp)
+    rw [indicator_of_notMem e,zero _ _ (by linarith),norm_zero]
+  have t := tendsto_integral_of_dominated_convergence _ m j d (ae_of_all _ l)
+  rw [integral_indicator isClosed_closedBall.measurableSet] at t
+  exact tendsto_nhds_unique t (tendsto_const_nhds.congr' (h.mono fun _ ha => ha.symm))
+
+theorem ProductZero.ball (h : ProductZero u) (i : LocallyIntegrable u volume)
+    (x : Config n) {r : ℝ} (p : 0 < r) :
+    (∫ y in closedBall x r, u y) = 0 :=
+  ball_of_eventually i x p (.of_forall fun m => h.cutoff (shells x p m))
+
+theorem ProductZero.ae_zero (h : ProductZero u) (i : LocallyIntegrable u volume) :
+    u =ᵐ[volume] 0 := by
+  filter_upwards [IsUnifLocDoublingMeasure.ae_tendsto_average volume i 1] with x hx
+  have a := hx (fun _ : ℝ => x) id (l := 𝓝[>] (0:ℝ)) tendsto_id (by
+    filter_upwards [self_mem_nhdsWithin] with t ht
+    simpa only [id_eq,one_mul,mem_closedBall,dist_self] using (show 0 < t from ht).le)
+  refine tendsto_nhds_unique a (tendsto_const_nhds.congr' ?_)
+  filter_upwards [self_mem_nhdsWithin] with t ht
+  simp only [id_eq,MeasureTheory.setAverage_eq,h.ball i x (show 0 < t from ht),smul_zero,Pi.zero_apply]
+
+end KacLandau.Hierarchy.Trace
+end
+end
+
+-- KacLandau.HierarchyTraceSigned
+section
+/-!
+# Passing the terminal term for the signed backward observable
+
+The collision semigroup acts on tests with values in [0,1]. On positive
+levels its affine normalization reduces to multiplication by 2 B^k.
+This allows the scalar time trace to be obtained for the test actually
+used to construct the dual.
+-/
+
+noncomputable section
+open MeasureTheory Filter Set
+open scoped Topology
+namespace KacLandau.Hierarchy.Trace
+open Cluster Duality Scaling
+
+variable {γ T B : ℝ} {f : Curve} {d : ScalarField} {k n N : ℕ}
+  {φ : Velocity → ℝ} {ι : Type*} {l : Filter ι} [l.NeBot] {K : ι → ℕ}
+
+theorem signed_cumulant (P : PDF Velocity) (w : Test (Config N))
+    {s : Labels N} (hs : s.Nonempty) (B : ℝ) (k : ℕ) (x : Config N) :
+    cumulant P.prob (signed k B w) s x = 2 * B^k * cumulant P.prob w.val s x := by
+  have v (y : Config N) : |2 * B^k * w y| ≤ |2 * B^k| := by
+    rw [abs_mul]
+    exact mul_le_of_le_one_right (abs_nonneg _) ((Real.norm_eq_abs _).symm.le.trans (w.norm_le y))
+  unfold signed
+  rw [shift (Φ := fun y => 2 * B^k * w y) _ (measurable_const.mul w.meas) v hs]
+  simp only [cumulant,contrast,marginal,integral_const_mul,Finset.mul_sum]
+  exact Finset.sum_congr rfl fun _ _ => mul_left_comm _ _ _
+
+omit [l.NeBot] in
+theorem signed_end_limit (growth : Tendsto K l atTop) (pn : 0 < n)
+    (c : Continuous φ) (bp : 0 < B) (bd : ∀ v, |φ v| ≤ B) (k : ℕ)
+    (g : ∀ j, Factors (K j)) (W : ∀ j, ℝ → Test (Config (K j)))
+    (r : ∀ j, Represents γ T (observable k c bp bd (K j)) (W j))
+    (s : ∀ j, Labels (K j)) (hs : ∀ᶠ j in l, (s j).card = n) (f : Curve) :
+    Tendsto (fun j => Scaling.weight (K j) n *
+      (2 * B^k * testedCumulant (g j) (W j) f (s j) T)) l (𝓝 0) := by
+  have test : Integrable φ (f T).prob := (integrable_const B).mono' c.aestronglyMeasurable
+    (ae_of_all _ fun x => (Real.norm_eq_abs _).le.trans (bd x))
+  have v : TendstoUniformly (terminalScaled (f T).prob k φ n) (fun _ => 0) atTop := by
+    simpa only [finalData,pn.ne',↓reduceIte] using lemma_4_4 test bd k n
+  refine Metric.tendsto_nhds.mpr fun ε he => ?_
+  filter_upwards [growth.eventually (eventually_ge_atTop k),hs,
+    growth.eventually (Metric.tendstoUniformly_iff.mp v _ (half_pos he))]
+      with j hj sj lj
+  have ne := Finset.card_pos.mp (sj.trans_gt pn)
+  rw [finite_end f (r j),← integral_const_mul,← integral_const_mul,dist_zero_right]
+  refine (norm_integral_le_of_norm_le_const (C := ε / 2) (ae_of_all _ fun x => ?_)).trans_lt ?_
+  · rw [← signed_cumulant _ _ ne,funext (signed_terminal hj c bp bd),end_point _ _ sj test hj]
+    simpa only [dist_zero_left] using (lj (fun i => x ((Finset.equivFinOfCardEq sj).symm i))).le
+  rw [probReal_univ,mul_one]
+  exact half_lt_self he
+
+/-- Scalar convergence data for a product test of a positive level.
+Only finite equations and integrated contractions enter. The split
+is that of the unscaled positive dual before undoing its normalization. -/
+def SignedTests (γ T : ℝ) (f : Curve) (d : ScalarField)
+    (K : ι → ℕ) (l : Filter ι) (W : ∀ j, ℝ → Test (Config (K j)))
+    (B : ℝ) (k n : ℕ) (y z : ℝ → ℝ) : Prop :=
+  ∃ (g : ∀ j, Factors (K j)) (s : ∀ j, Labels (K j)) (u : ι → ℝ → Term → ℝ),
+    (∀ j i, Profile (g j i).val) ∧ (∀ᶠ j in l, (s j).card = n) ∧
+    (∀ a ∈ Ioo 0 T, ∀ᶠ j in l, ∀ t ∈ Ioo a T,
+      Contractions γ (g j) (W j) f d (s j) t (u j t)) ∧
+    (∀ a ∈ Ioo 0 T, ∀ᶠ j in l, ∀ i, IntervalIntegrable (fun t => u j t i) volume a T) ∧
+    (∀ a ∈ Ioo 0 T, Tendsto (fun j => Scaling.weight (K j) n *
+      ∫ t in a..T, 2 * B^k * testedCumulant (g j) (W j) f (s j) t)
+      l (𝓝 (∫ t in a..T, y t))) ∧
+    (∀ a ∈ Ioo 0 T, ∃ v : Term → ℝ, (∀ i, Tendsto
+      (fun j => rescale n (K j) (ramp a T (fun t i => 2 * B^k * u j t i)) i)
+        l (𝓝 (v i))) ∧ limiting n v = ∫ t in a..T, (t-a)*z t)
+
+theorem SignedTests.ramps (growth : Tendsto K l atTop) (pn : 0 < n)
+    (h : Regular f d) (lo : -3 ≤ γ) (hi : γ ≤ 1)
+    (c : Continuous φ) (bp : 0 < B) (bd : ∀ v, |φ v| ≤ B)
+    {W : ∀ j, ℝ → Test (Config (K j))}
+    (r : ∀ j, Represents γ T (observable k c bp bd (K j)) (W j))
+    {y z : ℝ → ℝ} (tests : SignedTests γ T f d K l W B k n y z) :
+    Ramps T y z 0 := by
+  obtain ⟨g,s,u,p,hs,split,int,cx,con⟩ := tests
+  have e := signed_end_limit growth pn c bp bd k g W r s hs f
+  refine ramp_limit growth n
+    (Y := fun j t => 2 * B^k * testedCumulant (g j) (W j) f (s j) t)
+    (fun j t i => 2 * B^k * u j t i) e
+    (fun _ ha => .of_forall fun j =>
+      continuousOn_const.mul (finite_cont h lo hi (r j) _ _ ha.1)) ?_ ?_ cx con
+  · intro a ha
+    filter_upwards [growth.eventually (eventually_ge_atTop 1),hs,split a ha] with j hj sj dj t ht
+    have dt := dj t ht
+    unfold Contractions at dt
+    have m : tested n (K j) (fun i => 2 * B^k * u j t i) = 2 * B^k * tested n (K j) (u j t) := by
+      rw [tested,tested,Finset.mul_sum]
+      exact Finset.sum_congr rfl fun _ _ => mul_left_comm _ _ _
+    rw [m,← sj,dt.tested_eq]
+    exact ((finite_hierarchy hj (p j) h lo hi (r j) ⟨ha.1.trans ht.1,ht.2⟩ (s j)).2).const_mul _
+  intro a ha
+  filter_upwards [int a ha] with j hj i
+  exact (hj i).const_mul _
+
+end KacLandau.Hierarchy.Trace
+end
+end
+
+-- KacLandau.HierarchyTraceFinal
+section
+/-!
+# Combining the signed terminal passage with the energy argument
+
+The tested finite equations use time-independent product densities. A
+representative continuous against those tests has a unique spatial trace
+by Lebesgue differentiation. This recovers the zero terminal data needed
+for all positive levels, without assuming a terminal pairing identity.
+-/
+
+noncomputable section
+open MeasureTheory Filter Set
+open scoped Topology
+namespace KacLandau.Hierarchy.Trace
+open Duality
+
+variable {γ T M B : ℝ} {f : Curve} {a : ScalarField} {k n : ℕ}
+    {C : Levels} {φ : Velocity → ℝ} {ι : Type*} {l : Filter ι} [l.NeBot]
+    {K : ι → ℕ} {W : ∀ j, ℝ → Test (Config (K j))}
+
+def productPair (C : Levels) {n : ℕ} (g : Factors n) (t : ℝ) :=
+  ∫ x, C n t x ∂(product g).prob
+
+def ProductTests (γ T : ℝ) (f : Curve) (a : ScalarField) (K : ι → ℕ)
+    (l : Filter ι) (W : ∀ j, ℝ → Test (Config (K j))) (B : ℝ) (k n : ℕ) (C : Levels) :=
+  ∀ g : Factors n, (∀ i, Profile (g i).val) → (∀ i, HasCompactSupport (g i).val) →
+    ContinuousOn (productPair C g) (Icc 0 T) ∧
+    ∃ z, IntervalIntegrable z volume 0 T ∧ SignedTests γ T f a K l W B k n (productPair C g) z
+
+theorem ProductTests.trace (tests : ProductTests γ T f a K l W B k n C)
+    (growth : Tendsto K l atTop) (pn : 0 < n) (p : 0 < T)
+    (h : Regular f a) (lo : -3 ≤ γ) (hi : γ ≤ 1)
+    (c : Continuous φ) (bp : 0 < B) (bd : ∀ v, |φ v| ≤ B)
+    (r : ∀ j, Represents γ T (observable k c bp bd (K j)) (W j))
+    (i : LocallyIntegrable (C n T) volume) :
+    C n T =ᵐ[law n (f T).prob] 0 := by
+  have z : ProductZero (C n T) := by
+    intro g j m
+    obtain ⟨q,_,a',b⟩ := tests g j m
+    have u := b.ramps growth pn h lo hi c bp bd r
+    exact (u.pointwise p q a' (right_mem_Icc.mpr p.le)).trans version_end
+  rw [← PDF.prob_tensor]
+  exact ((f T).tensor n).ac.ae_le (z.ae_zero i)
+
+/-- The original hierarchy route under integrated testing and spatial
+regularity. No concentration or endpoint convergence is used. -/
+theorem positive_limit (h : SmoothSolution γ M f a) (info : FiniteFisher γ (f 0))
+    (moment : HighMoment γ (f 0)) (p : 0 < T)
+    (growth : Tendsto K l atTop) (c : Continuous φ) (bp : 0 < B) (bd : ∀ v, |φ v| ≤ B)
+    (r : ∀ j, Represents γ T (observable k c bp bd (K j)) (W j))
+    (v : Integrated γ T f a C)
+    (bound : ∃ A : ℝ, ∀ n, ∀ᵐ t ∂volume.restrict (Icc 0 T), levelEnergy f C n t ≤ A)
+    (tests : ∀ n, 0 < n → ProductTests γ T f a K l W B k n C) :
+    ∀ t ∈ Icc 0 T, ∀ n, 0 < n → C n t =ᵐ[law n (f t).prob] 0 := by
+  have q := (h.reference moment).toRegular
+  apply positive_levels h info moment p (v.balance q p) bound
+  intro n pn
+  refine (tests n pn).trace growth pn p q h.lower h.upper c bp bd r ?_
+  obtain ⟨m,A,b⟩ := v.slices n T (right_mem_Icc.mpr p.le)
+  exact locallyIntegrable_iff.mpr fun s hs =>
+    (integrableOn_const hs.measure_lt_top.ne).mono' m.aestronglyMeasurable (ae_of_all _ b)
+
+end KacLandau.Hierarchy.Trace
+end
+end
+
+-- KacLandau.HierarchyTraceStrong
+section
+/-!
+# Strong time regularity and identification at the right endpoint
+
+Continuity of frozen tests suffices for strong convergence in the
+moving weighted L² space. A product density dominated by the moving
+density need only satisfy this comparison near T. Thus for these
+spatial tests continuity of the unweighted pairing follows from the
+energy calculation.
+-/
+
+noncomputable section
+open MeasureTheory Filter Set
+open scoped Topology
+namespace KacLandau.Hierarchy.Trace
+
+variable {T γ s b δ : ℝ} {f : Curve} {C : Levels} {n : ℕ} {a : ScalarField}
+    {D : ℕ → ℝ → ℝ → ℝ}
+
+def gap (f : Curve) (C : Levels) (n : ℕ) (s t : ℝ) :=
+  ∫ x, (C n t x - C n s x)^2 ∂law n (f t).prob
+
+theorem Frozen.gap_eq (u : Frozen T f C D) (n : ℕ)
+    (hs : s ∈ Icc 0 T) {t : ℝ} (ht : t ∈ Icc 0 T) :
+    gap f C n s t = levelEnergy f C n t - touch f C n s t := by
+  have i := u.spatial n t ht t ht
+  have j := u.spatial n s hs t ht
+  have k : Integrable (fun x => C n t x * C n s x) (law n (f t).prob) := i.integrable_mul j
+  unfold gap touch testPair levelEnergy normSq
+  rw [← integral_const_mul,← integral_sub (k.const_mul _) j.integrable_sq,
+    ← integral_sub i.integrable_sq ((k.const_mul _).sub' j.integrable_sq)]
+  exact integral_congr_ae (ae_of_all _ fun _ => by ring)
+
+theorem Frozen.strong (u : Frozen T f C D) (p : 0 < T) (n : ℕ) (hs : s ∈ Icc 0 T) :
+    Tendsto (gap f C n s) (𝓝[Icc 0 T] s) (𝓝 0) := by
+  have c := (u.absolute p n).continuousOn
+  rw [uIcc_of_le p.le] at c
+  have d := (c s hs).tendsto.sub (u.continuous n s hs s hs).tendsto
+  rw [touch_self,sub_self] at d
+  exact d.congr' (eventually_mem_nhdsWithin.mono fun _ ht => (u.gap_eq _ hs ht).symm)
+
+theorem Integrated.strong (u : Integrated γ T f a C) (h : Regular f a)
+    (p : 0 < T) (n : ℕ) (hs : s ∈ Icc 0 T) :
+    Tendsto (gap f C n s) (𝓝[Icc 0 T] s) (𝓝 0) :=
+  (u.frozen h).strong p n hs
+
+private theorem average_le {ν : Measure (Config n)} [IsProbabilityMeasure ν] {g : Config n → ℝ}
+    (h : MemLp g 2 ν) : ‖∫ x, g x ∂ν‖ ≤ √(∫ x, g x^2 ∂ν) := by
+  have q := integral_mul_norm_le_Lp_mul_Lq Real.HolderConjugate.two_two (μ := ν)
+    (f := g) (g := fun _ => (1:ℝ))
+    (by simpa only [ENNReal.ofReal_ofNat] using h) (memLp_const _)
+  refine (norm_integral_le_integral_norm _).trans ?_
+  simpa [Real.rpow_two, Real.sqrt_eq_rpow,sq_abs] using q
+
+theorem Integrated.product_cont (u : Integrated γ T f a C) (h : Regular f a)
+    (p : 0 < T) (g : Factors n) (l : 0 ≤ δ) {A : ℝ}
+    (b : ∀ t ∈ Icc δ T, ∀ x, product g x ≤ A * ((f t).tensor n) x) :
+    ContinuousOn (productPair C g) (Icc δ T) := by
+  have sub : Icc δ T ⊆ Icc 0 T := Icc_subset_Icc_left l
+  have j (t) (ht : t ∈ Icc 0 T) : MemLp (C n t) 2 (product g).prob := by
+    obtain ⟨m,L,r⟩ := u.slices n t ht
+    exact MemLp.of_bound m.aestronglyMeasurable L (ae_of_all _ r)
+  intro t ht
+  have k := (((u.strong h p n (sub ht)).mono_left (nhdsWithin_mono t sub)).const_mul A).sqrt
+  rw [mul_zero,Real.sqrt_zero] at k
+  apply tendsto_iff_norm_sub_tendsto_zero.mpr
+  refine squeeze_zero' (.of_forall fun _ => norm_nonneg _) ?_ k
+  filter_upwards [eventually_mem_nhdsWithin] with r hr
+  have jt := j t (sub ht)
+  have jr := j r (sub hr)
+  rw [productPair,productPair,← integral_sub (jr.integrable (by norm_num)) (jt.integrable (by norm_num))]
+  refine (average_le (jr.sub jt)).trans (Real.sqrt_le_sqrt ?_)
+  have v := u.frozen h
+  have y := ((v.spatial n r (sub hr) r (sub hr)).sub
+    (v.spatial n t (sub ht) r (sub hr))).integrable_sq
+  rw [← PDF.prob_tensor,PDF.expect_int] at y
+  have z := (jr.sub jt).integrable_sq
+  rw [PDF.expect_int] at z
+  rw [gap,← PDF.prob_tensor,PDF.expect,PDF.expect,← integral_const_mul]
+  refine integral_mono z (y.const_mul _) fun x => ?_
+  simp only [Pi.sub_apply,← mul_assoc]
+  exact mul_le_mul_of_nonneg_right (b r hr x) (sq_nonneg _)
+
+/-- Endpoint identification only needs a local time interval on which
+the representative is continuous. -/
+theorem Ramps.ending {y z : ℝ → ℝ} (e : Ramps T y z b) (l : 0 ≤ δ) (d : δ < T)
+    (c : ContinuousOn y (Icc δ T)) (h : IntervalIntegrable z volume 0 T) :
+    y T = b := by
+  have p := l.trans_lt d
+  have k := (version_ac b h).continuousOn
+  rw [uIcc_of_le p.le] at k
+  have v := k.mono (Icc_subset_Icc_left l)
+  have i : IntervalIntegrable y volume δ T := c.intervalIntegrable_of_Icc d.le
+  have j : IntervalIntegrable (version T b z) volume δ T := v.intervalIntegrable_of_Icc d.le
+  have q : y =ᵐ[volume.restrict (Icc δ T)] version T b z := by
+    rw [← Measure.restrict_congr_set Ioo_ae_eq_Icc,EventuallyEq,ae_restrict_iff' measurableSet_Ioo]
+    filter_upwards [i.ae_hasDerivAt_integral,j.ae_hasDerivAt_integral] with t ht dt u
+    have it : t ∈ uIcc δ T := by rw [uIcc_of_le d.le]; exact Ioo_subset_Icc_self u
+    apply (ht it T (by simp)).unique
+    refine (dt it T (by simp)).congr_of_eventuallyEq ?_
+    filter_upwards [Ioo_mem_nhds (l.trans_lt u.1) u.2] with s hs
+    rw [intervalIntegral.integral_symm,intervalIntegral.integral_symm s T (f := version T b z),
+      e s hs,version_ramps b h s hs]
+  exact (Measure.eqOn_of_ae_eq q c v (by rw [interior_Icc,closure_Ioo d.ne])
+    (right_mem_Icc.mpr d.le)).trans version_end
+
+end KacLandau.Hierarchy.Trace
+end
+end
+
+-- KacLandau.HierarchyTraceLocal
+section
+/-!
+# Local terminal tests without an unweighted continuity assumption
+
+Near points of positive terminal density the moving tensor has a
+uniform positive lower bound in a space-time neighborhood. Smooth
+product tests supported there are covered by the moving L² estimate.
+No global positive lower bound is needed.
+-/
+
+noncomputable section
+open MeasureTheory Set Filter Metric
+open scoped Topology
+namespace KacLandau.Hierarchy.Trace
+open Duality
+
+variable {T γ B : ℝ} {f : Curve} {a : ScalarField} {n k : ℕ}
+    {C : Levels} {φ : Velocity → ℝ} {ι : Type*} {l : Filter ι} [l.NeBot]
+    {K : ι → ℕ} {W : ∀ j, ℝ → Test (Config (K j))}
+
+theorem tensor_joint (h : Regular f a) (p : 0 < T) (x : Config n) :
+    ContinuousAt (fun z : ℝ × Config n => (f z.1).tensor n z.2) (T,x) := by
+  obtain ⟨A,_,e⟩ := h.dt.bound 0 (T/2) (half_pos p) (T+1)
+  simp only [PDF.tensor_apply]
+  refine tendsto_finsetProd (f := fun i (z : ℝ × Config n) => f z.1 (z.2 i)) Finset.univ fun i _ => ?_
+  have u : ContinuousAt (fun z : ℝ × Config n => f T (z.2 i)) (T,x) :=
+    ((h.rap.space _ p).comp (show Continuous (fun z : ℝ × Config n => z.2 i) by fun_prop)).continuousAt
+  have j : Tendsto (fun z : ℝ × Config n => f z.1 (z.2 i) - f T (z.2 i)) (𝓝 (T,x)) (𝓝 0) := by
+    apply tendsto_zero_iff_norm_tendsto_zero.mpr
+    have d := (((continuous_fst (X := ℝ) (Y := Config n)).continuousAt
+      (x := (T,x))).tendsto.sub_const T).norm.const_mul A
+    simp only [sub_self,norm_zero,mul_zero] at d
+    refine squeeze_zero' (.of_forall fun _ => norm_nonneg _) ?_ d
+    have j : Icc (T/2) (T+1) ∈ 𝓝 T := Icc_mem_nhds (by linarith) (by linarith)
+    filter_upwards [(continuous_fst.continuousAt (x := (T,x))).preimage_mem_nhds j] with z hz
+    exact (convex_Icc _ _).norm_image_sub_le_of_norm_hasDerivWithin_le
+      (fun t ht => (h.deriv t ((half_pos p).trans_le ht.1) (z.2 i)).hasDerivWithinAt)
+      (fun t ht => by simpa using e t ht (z.2 i)) (mem_of_mem_nhds j) hz
+  simpa only [sub_add_cancel,zero_add] using j.add u.tendsto
+
+/-- Scalar assumptions concern finite integrated contractions only.
+No continuity of product pairings or endpoint convergence is imposed. -/
+def LocalTests (γ T : ℝ) (f : Curve) (a : ScalarField) (K : ι → ℕ)
+    (l : Filter ι) (W : ∀ j, ℝ → Test (Config (K j))) (B : ℝ) (k n : ℕ) (C : Levels) :=
+  ∀ g : Factors n, (∀ i, Profile (g i).val) → (∀ i, HasCompactSupport (g i).val) →
+    (∃ δ A, 0 ≤ δ ∧ δ < T ∧ ∀ t ∈ Icc δ T, ∀ x, product g x ≤ A * ((f t).tensor n) x) →
+    ∃ z, IntervalIntegrable z volume 0 T ∧ SignedTests γ T f a K l W B k n (productPair C g) z
+
+theorem LocalTests.trace (tests : LocalTests γ T f a K l W B k n C)
+    (growth : Tendsto K l atTop) (pn : 0 < n) (p : 0 < T)
+    (h : Regular f a) (lo : -3 ≤ γ) (hi : γ ≤ 1)
+    (c : Continuous φ) (bp : 0 < B) (bd : ∀ v, |φ v| ≤ B)
+    (r : ∀ j, Represents γ T (observable k c bp bd (K j)) (W j))
+    (u : Integrated γ T f a C) :
+    C n T =ᵐ[law n (f T).prob] 0 := by
+  have i : LocallyIntegrable (C n T) volume := by
+    obtain ⟨m,A,b⟩ := u.slices n T (right_mem_Icc.mpr p.le)
+    exact locallyIntegrable_iff.mpr fun s hs =>
+      (integrableOn_const hs.measure_lt_top.ne).mono' m.aestronglyMeasurable (ae_of_all _ b)
+  let P := (f T).tensor n
+  rw [← PDF.prob_tensor]
+  filter_upwards [P.prob_pos,P.ac.ae_le
+    (IsUnifLocDoublingMeasure.ae_tendsto_average volume i 1)] with x px hx
+  have a' := hx (fun _ : ℝ => x) id (l := 𝓝[>] (0:ℝ)) tendsto_id (by
+    filter_upwards [self_mem_nhdsWithin] with t ht
+    simpa only [id_eq,one_mul,mem_closedBall,dist_self] using (show 0 < t from ht).le)
+  let L := P x / 2
+  have lp : 0 < L := half_pos px
+  obtain ⟨U,hu,V,hv,m⟩ := mem_nhds_prod_iff.mp
+    ((tensor_joint h p x).preimage_mem_nhds (lt_mem_nhds (half_lt_self px)))
+  obtain ⟨ε,ep,ue⟩ := nhds_basis_closedBall.mem_iff.mp hu
+  obtain ⟨ρ,hρ,ve⟩ := nhds_basis_closedBall.mem_iff.mp hv
+  let δ := max 0 (T-ε)
+  have dp : 0 ≤ δ := le_max_left _ _
+  have dt : δ < T := max_lt p (by linarith)
+  have lower (t) (ht : t ∈ Icc δ T) (y) (hy : dist y x ≤ ρ) :
+      L ≤ (f t).tensor n y := by
+    have it : dist t T ≤ ε := by
+      rw [Real.dist_eq,abs_of_nonpos (sub_nonpos.mpr ht.2)]
+      linarith [(le_max_right 0 (T-ε)).trans ht.1]
+    exact le_of_lt (m (show (t,y) ∈ U ×ˢ V from ⟨ue it,ve hy⟩))
+  refine tendsto_nhds_unique a' (tendsto_const_nhds.congr' ?_)
+  filter_upwards [self_mem_nhdsWithin,mem_nhdsWithin_of_mem_nhds (gt_mem_nhds hρ)] with s sp hs
+  have pos : 0 < s := sp
+  have z : (∫ y in closedBall x s, C n T y) = 0 := by
+    refine ball_of_eventually i x pos ?_
+    have j := (tendsto_one_div_add_atTop_nhds_zero_nat (𝕜 := ℝ)).const_add s
+    rw [add_zero] at j
+    filter_upwards [j.eventually (gt_mem_nhds (show s < ρ from hs))] with d hd
+    let b := shells x pos d
+    choose g q compact R rp e using fun j => normalize (b j)
+    let H := ∏ j, R j
+    have hp : 0 < H := Finset.prod_pos fun j _ => rp j
+    have identity (y : Config n) : (∏ j, b j (y j)) = H * product g y := by
+      simp only [e,Finset.prod_mul_distrib,H,product]
+    have bound (t) (ht : t ∈ Icc δ T) (y) : product g y ≤ (H * L)⁻¹ * (f t).tensor n y := by
+      rw [inv_mul_eq_div,le_div_iff₀ (mul_pos hp lp),← mul_assoc,mul_comm _ H,← identity]
+      by_cases d' : dist y x ≤ ρ
+      · exact (mul_le_of_le_one_left lp.le (Finset.prod_le_one (fun j _ => (b j).nonneg)
+          (fun j _ => (b j).le_one))).trans (lower t ht y d')
+      have v : ¬ ∀ j, dist (y j) (x j) ≤ ρ := fun q => d' ((dist_pi_le_iff hρ.le).mpr q)
+      obtain ⟨j,hj⟩ := not_forall.mp v
+      have w : b j (y j) = 0 := (b j).zero_of_le_dist
+        (le_trans (show (b j).rOut ≤ ρ from hd.le) (lt_of_not_ge hj).le)
+      rw [Finset.prod_eq_zero (Finset.mem_univ j) w,zero_mul]
+      exact ((f t).tensor n).nonneg y
+    obtain ⟨z,iz,e'⟩ := tests g q compact ⟨δ,_,dp,dt,bound⟩
+    have fin := (e'.ramps growth pn h lo hi c bp bd r).ending dp dt
+      (u.product_cont h p g dp bound) iz
+    rw [productPair, PDF.expect] at fin
+    change (∫ y, (∏ j, b j (y j)) * C n T y) = 0
+    simp only [identity,mul_assoc,integral_const_mul,fin,mul_zero]
+  simp only [id_eq,MeasureTheory.setAverage_eq,z,smul_zero,Pi.zero_apply]
+
+end KacLandau.Hierarchy.Trace
+end
+end
+
+-- KacLandau.HierarchyTraceSequence
+section
+/-!
+# Closing the hierarchy with time-integrated tests
+
+The hypotheses on a subsequential representative are integrated tests
+and regularity as in Trace.Integrated. They include neither endpoint
+convergence nor a pointwise energy derivative. In the compactness step
+we retain the essential L² bound along with the convergence of tests.
+-/
+
+noncomputable section
+open MeasureTheory Filter Set
+open scoped Topology
+namespace KacLandau.Hierarchy.Trace
+open Duality Compactness
+
+variable {γ T M B A : ℝ} {f : Curve} {a : ScalarField} {k n : ℕ}
+  {φ : Velocity → ℝ} {W : ∀ N, ℝ → Test (Config N)}
+
+abbrev family (k : ℕ) (B : ℝ) (W : ∀ N, ℝ → Test (Config N)) : Family :=
+  fun N t => signed k B (W N t)
+
+abbrev period (T : ℝ) := (volume : Measure ℝ).restrict (Icc 0 T)
+
+def Admissible (γ T : ℝ) (f : Curve) (a : ScalarField)
+    (W : ∀ N, ℝ → Test (Config N)) (B A : ℝ) (k : ℕ) :=
+  ∀ σ : ℕ → ℕ, StrictMono σ → ∀ v : Levels,
+    (∀ n, ∀ᵐ t ∂period T, MemLp (v n t) 2 (law n (f t).prob) ∧
+      levelEnergy f v n t ≤ A^2) →
+    TestsLimit f T (family k B W) σ v →
+    ∃ C : Levels, Integrated γ T f a C ∧
+      (∀ n, ∀ᵐ t ∂period T, C n t =ᵐ[law n (f t).prob] v n t) ∧
+      ∀ n, 0 < n → LocalTests γ T f a σ atTop (fun j => W (σ j)) B k n C
+
+/-- In every positive level the full sequence converges on each mixed
+test. The only compactness hypothesis on the finite profiles is the
+joint measurability and bound in Cap. -/
+theorem hierarchy_sequence (h : SmoothSolution γ M f a) (info : FiniteFisher γ (f 0))
+    (moment : HighMoment γ (f 0)) (p : 0 < T)
+    (c : Continuous φ) (bp : 0 < B) (bd : ∀ v, |φ v| ≤ B)
+    (r : ∀ N, Represents γ T (observable k c bp bd N) (W N))
+    (cap : ∀ m N, Cap (period T) volume (lift f (Compactness.scaled f (family k B W) m N)) A)
+    (tests : Admissible γ T f a W B A k) (pn : 0 < n)
+    (g : ℝ → Config n → ℝ) (i : MixedTest (period T) volume (lift f g)) :
+    Tendsto (fun N => ∫ t, Compactness.timePair f (Compactness.scaled f (family k B W) n N) g t ∂period T)
+      atTop (𝓝 0) := by
+  by_contra bad
+  obtain ⟨s,hs,j⟩ := not_tendsto_iff_exists_frequently_notMem.mp bad
+  obtain ⟨ψ,e,y⟩ := extraction_of_frequently_atTop j
+  obtain ⟨θ,v,q,d⟩ := weighted (fun m l => Compactness.scaled f (family k B W) m (ψ l))
+    (fun m l => cap m (ψ l))
+  obtain ⟨C,u,eq,z⟩ := tests (ψ ∘ θ) (e.comp q) v (fun m => (d m).1)
+    fun m w a' => ((d m).2 w a').2
+  have b : ∃ D : ℝ, ∀ m, ∀ᵐ t ∂period T, levelEnergy f C m t ≤ D := by
+    refine ⟨A^2,fun m => ?_⟩
+    filter_upwards [(d m).1,eq m] with t ht et
+    exact (integral_congr_ae (et.pow_const 2)).trans_le ht.2
+  have reg := (h.reference moment).toRegular
+  have zero := positive_levels h info moment p (u.balance reg p) b
+    (fun m pm => (z m pm).trace (e.comp q).tendsto_atTop pm p reg h.lower h.upper c bp bd
+      (fun j => r (ψ (θ j))) u)
+  have a0 : (∫ t, Compactness.timePair f (v n) g t ∂period T) = 0 := by
+    conv_rhs => rw [← integral_zero ℝ ℝ (μ := period T)]
+    refine integral_congr_ae ?_
+    filter_upwards [ae_restrict_mem measurableSet_Icc,eq n] with t ht et
+    unfold Compactness.timePair
+    rw [← integral_zero (Config n) ℝ (μ := law n (f t).prob)]
+    refine integral_congr_ae ?_
+    filter_upwards [et.symm.trans (zero t ht n pn)] with x hx
+    rw [hx,Pi.zero_apply,zero_mul]
+  have a' := ((d n).2 g i).2
+  rw [a0] at a'
+  obtain ⟨l,hl⟩ := (a'.eventually_mem hs).exists
+  exact y (θ l) hl
+
+end KacLandau.Hierarchy.Trace
+end
+end
+
+-- KacLandau.HierarchyBridge
+section
+/-!
+# Product tests for the time-integrated signed hierarchy
+
+Embed the test densities in the first n slots, allowing unrelated
+densities on the hidden labels. On each tail of the time interval use
+the ratio to the moving density as a mixed test. Domination is required
+only on that tail, and the ratio is set to zero off it.
+-/
+
+noncomputable section
+open MeasureTheory Filter Set
+open scoped Topology
+namespace KacLandau.Hierarchy.Bridge
+open Compactness Duality Cluster
+
+variable {s T A B : ℝ} {n N k : ℕ} {f : Curve} {a : ScalarField}
+    {g : Factors n} {W : ∀ N, ℝ → Test (Config N)} {σ : ℕ → ℕ} {v : Levels}
+
+def prefixSet (n N : ℕ) : Labels N :=
+  if h : n ≤ N then Finset.univ.image (Fin.castLE h) else ∅
+
+def extend (g : Factors n) (P : PDF Velocity) (N : ℕ) : Factors N :=
+  fun i => if h : i.val < n then g ⟨i.val,h⟩ else P
+
+theorem prefix_card (h : n ≤ N) : (prefixSet n N).card = n := by
+  simp [prefixSet,h,Finset.card_image_of_injective _ (Fin.castLE_injective h)]
+
+theorem project_law (h : n ≤ N) (g : Factors n) (P : PDF Velocity) :
+    MeasurePreserving (fun x : Config N => x ∘ Fin.castLE h)
+      (product (extend g P N)).prob (product g).prob := by
+  classical
+  rw [product_law,product_law]
+  let e := Fin.castLE h
+  let p : Fin N → Prop := fun i => i ∈ Set.range e
+  let : Fintype (Subtype p) := Subtype.fintype p
+  let b : Fin n ≃ Subtype p := Equiv.ofInjective e (Fin.castLE_injective h)
+  let G (i : Fin N) := (extend g P N i).prob
+  have m := measurePreserving_piEquivPiSubtypeProd G p
+  have a' := (measurePreserving_piCongrLeft (fun i : Subtype p => G i) b).symm
+  have u : (fun i => G (b i)) = fun i => (g i).prob := by
+    funext i
+    change (extend g P N (Fin.castLE h i)).prob = _
+    simp [extend]
+  rw [← u]
+  exact a'.comp (measurePreserving_fst.comp m)
+
+theorem prefix_pair (h : n ≤ N) (hn : 0 < n)
+    (g : Factors n) (P : PDF Velocity) (f : Curve) (k : ℕ) (B : ℝ)
+    (W : ∀ N, ℝ → Test (Config N)) (t : ℝ) :
+    (∫ x, Compactness.scaled f (Trace.family k B W) n N t x ∂(product g).prob) =
+      Scaling.weight N n * (2 * B^k * testedCumulant (extend g P N) (W N) f (prefixSet n N) t) := by
+  have m : Measurable (Compactness.scaled f (Trace.family k B W) n N t) := by
+    have r : Measurable (signed k B (W N t)) :=
+      (measurable_const.mul (W N t).meas).sub measurable_const
+    have ext : Measurable (Compactness.extend (n := n) N) := by
+      refine Measurable.of_eval fun i => ?_
+      by_cases e : i.val < n
+      · simpa only [Compactness.extend,e,↓reduceDIte] using
+          (measurable_pi_apply (X := fun _ : Fin n => Velocity) ⟨i.val,e⟩)
+      simp only [Compactness.extend,e,↓reduceDIte]
+      exact measurable_const
+    unfold Compactness.scaled
+    simp only [projected,dite_eq_left h]
+    exact measurable_const.mul ((cumulant_meas _ r _).comp ext)
+  have ne := Finset.card_pos.mp ((prefix_card h).trans_gt hn)
+  rw [← int_mp (project_law h g P) m,testedCumulant,← integral_const_mul,← integral_const_mul]
+  refine integral_congr_ae (ae_of_all _ fun x => ?_)
+  simp only [Compactness.scaled]
+  rw [projected_comp _ h,← Trace.signed_cumulant _ _ ne]
+  simp only [Trace.family,prefixSet,h,↓reduceDIte]
+
+def ratioTest (f : Curve) (g : Factors n) (s T : ℝ) (t : ℝ) (x : Config n) :=
+  if t ∈ Ioc s T then product g x / (f t).tensor n x else 0
+
+theorem ratio_square (h : Regular f a) (g : Factors n)
+    (d : ∀ t ∈ Ioc s T, ∀ x, product g x ≤ A * (f t).tensor n x) :
+    Rows.Square f T (ratioTest f g s T) := by
+  have m : Rows.Joint (ratioTest f g s T) := by
+    have y := Rows.joint_tensor h n
+    unfold Rows.Joint at *
+    exact Measurable.ite (measurableSet_Ioc.preimage (measurable_subtype_coe.comp (posTime_meas.comp measurable_fst)))
+      (((product g).meas.comp measurable_snd).div y) measurable_const
+  have k (t x) : ‖ratioTest f g s T t x‖ ≤ |A| := by
+    by_cases e : t ∈ Ioc s T
+    · rw [ratioTest,ite_eq_left e,Real.norm_of_nonneg
+        (div_nonneg ((product g).nonneg _) (((f t).tensor n).nonneg _))]
+      rcases (((f t).tensor n).nonneg x).eq_or_lt with u|u
+      · rw [← u,div_zero]; exact abs_nonneg _
+      exact ((div_le_iff₀ u).mpr (d t e x)).trans (le_abs_self _)
+    simp [ratioTest,e]
+  have i (t) (ht : 0 < t) : MemLp (ratioTest f g s T t) 2 (law n (f t).prob) :=
+    MemLp.of_bound (m.at_time ht).aestronglyMeasurable |A| (ae_of_all _ (k t))
+  refine Rows.square_of_bound h m ((ae_restrict_mem measurableSet_Ioc).mono
+    fun _ ht => i _ ht.1) (B := fun _ => |A|^2) (integrableOn_const measure_Ioc_lt_top.ne) ?_
+  filter_upwards [ae_restrict_mem measurableSet_Ioc] with t ht
+  simpa using integral_mono (i t ht.1).integrable_sq (integrable_const (A^2))
+    (fun x => by simpa only [Real.norm_eq_abs,sq_abs] using
+      pow_le_pow_left₀ (norm_nonneg _) (k t x) 2)
+
+theorem ratio_integral (f : Curve) (g : Factors n) (hs : s ∈ Ioo 0 T)
+    (d : ∀ t ∈ Ioc s T, ∀ x, product g x ≤ A * (f t).tensor n x)
+    (u : ℝ → Config n → ℝ) :
+    (∫ t in Icc 0 T, Compactness.timePair f u (ratioTest f g s T) t) =
+      ∫ t in s..T, ∫ x, u t x ∂(product g).prob := by
+  rw [intervalIntegral.integral_of_le hs.2.le]
+  have sub : Ioc s T ⊆ Icc 0 T := Ioc_subset_Icc_self.trans (Icc_subset_Icc_left hs.1.le)
+  rw [← Set.inter_eq_left.mpr sub,← Measure.restrict_restrict measurableSet_Ioc,
+    ← integral_indicator measurableSet_Ioc]
+  refine integral_congr_ae (ae_of_all _ fun t => ?_)
+  by_cases e : t ∈ Ioc s T
+  · rw [indicator_of_mem e,Compactness.timePair,← PDF.prob_tensor,PDF.expect,PDF.expect]
+    refine integral_congr_ae (ae_of_all _ fun x => ?_)
+    simp only [ratioTest,e,↓reduceIte]
+    rcases (((f t).tensor n).nonneg x).eq_or_lt with a'|a'
+    · have z := d t e x
+      rw [← a',mul_zero] at z
+      rw [← a',le_antisymm z ((product g).nonneg _),zero_mul,zero_mul]
+    field_simp
+  simp [Compactness.timePair,ratioTest,e]
+
+theorem prefix_limit (h : Regular f a)
+    (w : TestsLimit f T (Trace.family k B W) σ v) (growth : StrictMono σ)
+    (hn : 0 < n) (P : PDF Velocity) (hs : s ∈ Ioo 0 T)
+    (d : ∀ t ∈ Ioc s T, ∀ x, product g x ≤ A * (f t).tensor n x) :
+    Tendsto (fun j => Scaling.weight (σ j) n * ∫ t in s..T, 2 * B^k *
+      testedCumulant (extend g P (σ j)) (W (σ j)) f (prefixSet n (σ j)) t) atTop
+      (𝓝 (∫ t in s..T, Trace.productPair v g t)) := by
+  have y := w n _ ((ratio_square h g d).mixed h)
+  simp only [ratio_integral f g hs d] at y
+  refine y.congr' ?_
+  filter_upwards [growth.tendsto_atTop.eventually (eventually_ge_atTop n)] with j hj
+  simp only [prefix_pair hj hn g P,intervalIntegral.integral_const_mul]
+
+theorem tests_congr {Φ : Family} {C : Levels} (w : TestsLimit f T Φ σ v)
+    (e : ∀ n, ∀ᵐ t ∂Trace.period T, C n t =ᵐ[law n (f t).prob] v n t) :
+    TestsLimit f T Φ σ C := by
+  intro n g q
+  have d := w n g q
+  have h : (∫ t in Icc 0 T, Compactness.timePair f (C n) g t) =
+      ∫ t in Icc 0 T, Compactness.timePair f (v n) g t := by
+    refine integral_congr_ae ?_
+    filter_upwards [e n] with t ht
+    exact integral_congr_ae (ht.mul (EventuallyEq.refl _ (g t)))
+  rw [h]
+  exact d
+
+end KacLandau.Hierarchy.Bridge
+end
+end
+
+-- KacLandau.HierarchyBridgeRows
+section
+/-!
+# Commutation of the fourteen rows with the endpoint time test
+
+Every sum, including the two ordered deletions with the factor 1/2,
+commutes with the scalar time integral. This transfers identities of the
+spatial rows at a single time to identities of the integrated table.
+-/
+
+noncomputable section
+open MeasureTheory Filter Set Finset
+open scoped Topology
+namespace KacLandau.Hierarchy.Bridge
+open Scaling
+
+variable {s T : ℝ} {R : ℕ} {u v : ℝ → ℝ} {b c : ℝ}
+
+structure Computes (s T : ℝ) (u : ℝ → ℝ) (b : ℝ) : Prop where
+  time : IntervalIntegrable u volume s T
+  eval : (∫ t in s..T, (t-s) * u t) = b
+
+theorem Computes.weight (h : Computes s T u b) :
+    IntervalIntegrable (fun t => (t-s)*u t) volume s T :=
+  h.time.continuousOn_mul (continuous_id.sub continuous_const).continuousOn
+
+theorem Computes.add (h : Computes s T u b) (j : Computes s T v c) :
+    Computes s T (fun t => u t + v t) (b+c) := by
+  refine ⟨h.time.add j.time,?_⟩
+  simp only [mul_add,intervalIntegral.integral_add h.weight j.weight,h.eval,j.eval]
+
+theorem Computes.times (A : ℝ) (h : Computes s T u b) :
+    Computes s T (fun t => A*u t) (A*b) := by
+  refine ⟨h.time.const_mul _,?_⟩
+  simp only [mul_left_comm (_-s) A,intervalIntegral.integral_const_mul,h.eval]
+
+theorem Computes.half (h : Computes s T u b) :
+    Computes s T (fun t => u t / 2) (b/2) := by
+  refine ⟨h.time.div_const _,?_⟩
+  simp only [← mul_div_assoc,intervalIntegral.integral_div,h.eval]
+
+theorem Computes.sum {ι : Type*} (I : Finset ι) {U : ℝ → ι → ℝ} {B : ι → ℝ}
+    (h : ∀ i ∈ I, Computes s T (fun t => U t i) (B i)) :
+    Computes s T (fun t => ∑ i ∈ I, U t i) (∑ i ∈ I, B i) := by
+  refine ⟨?_,?_⟩
+  · have e : (fun t => ∑ i ∈ I, U t i) = ∑ i ∈ I, fun t => U t i := by
+      funext t
+      simp only [Finset.sum_apply]
+    rw [e]
+    exact IntervalIntegrable.sum I (fun i hi => (h i hi).time)
+  simp only [mul_sum]
+  rw [intervalIntegral.integral_finsetSum (fun i hi => (h i hi).weight)]
+  exact sum_congr rfl fun i hi => (h i hi).eval
+
+open Rows in
+theorem rows (p q : Fin R) (S : Labels R) {M : ℝ → Data R} {D : Data R}
+    (e : ∀ k u, Computes s T (fun t => M t k u) (D k u)) (i : Term) :
+    Computes s T (fun t => termsOf p q S (M t) i) (termsOf p q S D i) := by
+  cases i <;> simp only [termsOf,Rows.inner,Rows.outer,Rows.keep,Rows.drop,Rows.shift,
+    Rows.one,Rows.two,down]
+  all_goals
+    repeat' first
+      | exact e _ _
+      | apply Computes.half
+      | apply Computes.add
+      | apply Computes.sum; intro _ _
+
+theorem Computes.sub (h : Computes s T u b) (j : Computes s T v c) :
+    Computes s T (fun t => u t - v t) (b-c) := by
+  refine ⟨h.time.sub j.time,?_⟩
+  simp only [mul_sub,intervalIntegral.integral_sub h.weight j.weight,h.eval,j.eval]
+
+theorem limiting_eval (n : ℕ) {U : ℝ → Term → ℝ} {B : Term → ℝ}
+    (h : ∀ i, Computes s T (fun t => U t i) (B i)) :
+    Computes s T (fun t => limiting n (U t)) (limiting n B) := by
+  unfold limiting
+  have e := Computes.times (-1) (h Term.outerExchange)
+  simp only [neg_one_mul] at e
+  exact ((e.sub (h _)).add (Computes.times _ (h _))).add (h _)
+
+end KacLandau.Hierarchy.Bridge
+end
+end
+
+-- KacLandau.HierarchyBridgeTable
+section
+/-!
+# Mixed tests with a ramp weight
+
+The ramp acts on the test fields before taking the weak limit. Spatial
+pairings may be given directly on the active variables, or through
+conditional projection of a field on an ambient configuration.
+-/
+
+noncomputable section
+open MeasureTheory Filter Set
+open scoped Topology
+namespace KacLandau.Hierarchy.Bridge
+open Compactness Scaling
+
+variable {R n N : ℕ} {s T B : ℝ} {f : Curve} {v : Levels}
+    {G : Rows.Fields R} {Φ : Family}
+
+def rampWeight (s T : ℝ) := (Ioc s T).indicator (fun t => t-s)
+
+def rampFields (s T : ℝ) (G : Rows.Fields R) : Rows.Fields R :=
+  fun k u t x => rampWeight s T t * G k u t x
+
+theorem ramp_admissible (hs : s ∈ Ioo 0 T) (g : Rows.Admissible f T G) :
+    Rows.Admissible f T (rampFields s T G) := by
+  intro k u
+  let F := lift f (G k u)
+  let w := rampWeight s T
+  have m : Measurable w := (measurable_id.sub measurable_const).indicator measurableSet_Ioc
+  have l : lift f (rampFields s T G k u) = fun z => w z.1 * F z := by
+    funext z
+    simp only [lift,rampFields,F,w]
+    ring
+  rw [l]
+  have i := g k u
+  refine ⟨(m.comp measurable_fst).aestronglyMeasurable.mul i.meas,?_,?_⟩
+  · filter_upwards [i.slices] with t ht using ht.const_mul _
+  have e : (fun t => √(mass volume (fun z => w z.1 * F z) t)) =
+      fun t => |w t| * √(mass volume F t) := by
+    funext t
+    simp only [mass,mul_pow,integral_const_mul,Real.sqrt_mul (sq_nonneg _),
+      Real.sqrt_sq_eq_abs]
+  rw [e]
+  refine i.norm.bdd_mul (continuous_abs.measurable.comp m).aestronglyMeasurable (c := T) (ae_of_all _ fun t => ?_)
+  rw [Real.norm_eq_abs,abs_abs]
+  by_cases a : t ∈ Ioc s T
+  · simp only [w,rampWeight,indicator_of_mem a,abs_of_pos (sub_pos.mpr a.1)]
+    linarith [hs.1,a.2]
+  simpa [w,rampWeight,a] using (hs.1.trans hs.2).le
+
+def slice (f : Curve) (G : Rows.Fields R) (v : Levels) (t : ℝ) : Rows.Data R :=
+  fun k u => Compactness.timePair f (v u.card) (G k u) t
+
+def bounded (f : Curve) (T : ℝ) (v : Levels) :=
+  ∀ n, ∃ C : ℝ, Cap (Trace.period T) volume (lift f (v n)) C
+
+theorem entry_int (b : bounded f T v) (g : Rows.Admissible f T G) (k u) :
+    IntegrableOn (fun t => slice f G v t k u) (Icc 0 T) := by
+  obtain ⟨_,j⟩ := b u.card
+  simp only [slice,lift_pair]
+  exact (pairing j (g k u)).1
+
+theorem entry (hs : s ∈ Ioo 0 T) (b : bounded f T v)
+    (g : Rows.Admissible f T G) (k u) :
+    Computes s T (fun t => slice f G v t k u) (Rows.table f T (rampFields s T G) v k u) := by
+  have sub : Ioc s T ⊆ Icc 0 T := Ioc_subset_Icc_self.trans (Icc_subset_Icc_left hs.1.le)
+  refine ⟨(intervalIntegrable_iff_integrableOn_Ioc_of_le hs.2.le).mpr
+    ((entry_int b g _ _).mono_set sub),?_⟩
+  rw [intervalIntegral.integral_of_le hs.2.le,← Set.inter_eq_left.mpr sub,
+    ← Measure.restrict_restrict measurableSet_Ioc,← integral_indicator measurableSet_Ioc,Rows.table]
+  refine integral_congr_ae (ae_of_all _ fun t => ?_)
+  by_cases e : t ∈ Ioc s T
+  · simp only [indicator_of_mem e,slice,Compactness.timePair,rampFields,rampWeight,
+      mul_left_comm _ (t-s),integral_const_mul]
+  simp [Compactness.timePair,rampFields,rampWeight,e]
+
+theorem bounded_unscaled
+    (cap : ∀ m, Cap (Trace.period T) volume (lift f (Compactness.scaled f Φ m N)) B) :
+    bounded f T (Rows.unscaled f Φ N) := by
+  intro m
+  by_cases h : m ≤ N
+  · let w := Scaling.weight N m
+    have w' : w ≠ 0 := (weight_pos h).ne'
+    have e : lift f (Rows.unscaled f Φ N m) =
+        fun z => w⁻¹ * lift f (Compactness.scaled f Φ m N) z := by
+      funext z
+      simp only [lift,Compactness.scaled,Rows.unscaled]
+      change _ = w⁻¹ * (_ * (w * _))
+      rw [mul_left_comm w⁻¹,← mul_assoc w⁻¹,inv_mul_cancel₀ w',one_mul]
+    refine ⟨w⁻¹ * B,?_⟩
+    rw [e]
+    refine ⟨(cap m).meas.const_mul _,?_,?_⟩
+    · filter_upwards [(cap m).slices] with t ht using ht.const_mul _
+    filter_upwards [(cap m).bound] with t ht
+    simp only [mass,mul_pow,integral_const_mul]
+    exact mul_le_mul_of_nonneg_left ht (sq_nonneg _)
+  have e : lift f (Rows.unscaled f Φ N m) = 0 := by
+    funext z
+    simp [Rows.unscaled,lift,projected,h]
+  rw [e]
+  exact ⟨0,aestronglyMeasurable_zero,ae_of_all _ fun _ => MemLp.zero,
+    ae_of_all _ fun t => by simp [mass]⟩
+
+end KacLandau.Hierarchy.Bridge
+end
+end
+
+-- KacLandau.HierarchyBridgeLimit
+section
+/-!
+# Deriving SignedTests from a finite spatial representation
+
+For an active set S and two distinct exterior slots, build the signed
+row in every time slice from the actual restricted cumulants. The
+remaining finite hypothesis is the algebraic splitting of the generator
+against those fields. Every convergence and time integrability assertion
+in SignedTests is obtained below from compactness and the field bounds.
+-/
+
+noncomputable section
+open MeasureTheory Filter Set
+open scoped Topology
+namespace KacLandau.Hierarchy.Bridge
+open Compactness Scaling
+
+variable {R n k : ℕ} {s T γ B A : ℝ} {f : Curve} {a : ScalarField} {v : Levels}
+    {G : Rows.Fields R} {Φ : Family} {p q : Fin R} {S : Labels R}
+    {σ : ℕ → ℕ} {W : ∀ N, ℝ → Test (Config N)}
+
+def row (f : Curve) (G : Rows.Fields R) (p q : Fin R) (S : Labels R)
+    (v : Levels) (t : ℝ) : Term → ℝ :=
+  Rows.termsOf p q S (slice f G v t)
+
+theorem integrated (hs : s ∈ Ioo 0 T) (b : bounded f T v)
+    (g : Rows.Admissible f T G) (p q : Fin R) (S : Labels R) (i : Term) :
+    Computes s T (fun t => row f G p q S v t i)
+      (Rows.termsOf p q S (Rows.table f T (rampFields s T G) v) i) :=
+  rows p q S (M := slice f G v) (entry hs b g) i
+
+theorem ramp_convergence (hp : p ∉ S) (hq : q ∉ S) (d : p ≠ q) (hs : s ∈ Ioo 0 T)
+    (w : TestsLimit f T Φ σ v) (b : bounded f T v)
+    (cap : ∀ m N, Cap (Trace.period T) volume (lift f (Compactness.scaled f Φ m N)) A)
+    (g : Rows.Admissible f T G) :
+    ∃ L : Term → ℝ, (∀ i, Tendsto (fun j => rescale S.card (σ j)
+      (Trace.ramp s T (row f G p q S (Rows.unscaled f Φ (σ j)))) i) atTop (𝓝 (L i))) ∧
+      limiting S.card L = ∫ t in s..T, (t-s) * limiting S.card (row f G p q S v t) := by
+  refine ⟨Rows.termsOf p q S (Rows.table f T (rampFields s T G) v),fun i => ?_,
+    (limiting_eval S.card (U := row f G p q S v) (integrated hs b g p q S)).eval.symm⟩
+  refine (Rows.term_limit hp hq d w (ramp_admissible hs g) i).congr fun j => ?_
+  have e := (integrated hs (bounded_unscaled (Φ := Φ) (fun m => cap m (σ j))) g p q S i).eval
+  simp only [rescale,Trace.ramp,e]
+
+def unnormalize (k : ℕ) (B : ℝ) (u : ℝ → Term → ℝ) (t : ℝ) (i : Term) :=
+  (2 * B^k)⁻¹ * u t i
+
+def finiteRow (f : Curve) (G : Rows.Fields R) (p q : Fin R) (S : Labels R)
+    (W : ∀ N, ℝ → Test (Config N)) (k : ℕ) (B : ℝ) (N : ℕ) :=
+  unnormalize k B (row f G p q S (Rows.unscaled f (Trace.family k B W) N))
+
+def source (f : Curve) (G : Rows.Fields R) (p q : Fin R) (S : Labels R)
+    (v : Levels) (t : ℝ) :=
+  limiting S.card (row f G p q S v t)
+
+theorem source_time (g : Rows.Admissible f T G) (b : bounded f T v)
+    (p q : Fin R) (S : Labels R) (h : 0 < T) :
+    IntervalIntegrable (source f G p q S v) volume 0 T := by
+  let M := slice f G v
+  let D : Rows.Data R := fun k u => ∫ t in (0:ℝ)..T, (t-0)*M t k u
+  have i (k u) : Computes 0 T (fun t => M t k u) (D k u) :=
+    ⟨(intervalIntegrable_iff_integrableOn_Icc_of_le h.le).mpr (entry_int b g _ _),rfl⟩
+  exact (limiting_eval S.card (U := row f G p q S v) (rows p q S i)).time
+
+def RepresentsRows (γ T : ℝ) (f : Curve) (a : ScalarField)
+    (G : Rows.Fields R) (p q : Fin R) (S : Labels R)
+    (W : ∀ N, ℝ → Test (Config N)) (k : ℕ) (B : ℝ) (σ : ℕ → ℕ)
+    (g : Factors S.card) (P : PDF Velocity) :=
+  ∀ s ∈ Ioo 0 T, ∀ᶠ j in atTop, ∀ t ∈ Ioo s T,
+    Contractions γ (extend g P (σ j)) (W (σ j)) f a (prefixSet S.card (σ j)) t
+      (finiteRow f G p q S W k B (σ j) t)
+
+/-- An exact bridge to the finite time tests, with no convergence
+hypothesis beyond mixed-test convergence of the correlation functions. -/
+theorem signed_tests (h : Regular f a) (bp : 0 < B) (hn : 0 < S.card)
+    (hp : p ∉ S) (hq : q ∉ S) (d : p ≠ q)
+    (growth : StrictMono σ) (w : TestsLimit f T (Trace.family k B W) σ v)
+    (b : bounded f T v) (cap : ∀ m N, Cap (Trace.period T) volume
+      (lift f (Compactness.scaled f (Trace.family k B W) m N)) A)
+    (g : Factors S.card) (m : ∀ i, Profile (g i).val)
+    (dom : ∀ s ∈ Ioo 0 T, ∃ C : ℝ, ∀ t ∈ Ioc s T, ∀ x, product g x ≤ C * (f t).tensor S.card x)
+    (P : PDF Velocity) (j : Profile P.val) (ad : Rows.Admissible f T G)
+    (repr : RepresentsRows γ T f a G p q S W k B σ g P) :
+    Trace.SignedTests γ T f a σ atTop (fun i => W (σ i)) B k S.card
+      (Trace.productPair v g) (source f G p q S v) := by
+  refine ⟨fun i => extend g P (σ i),fun i => prefixSet S.card (σ i),
+    fun i => finiteRow f G p q S W k B (σ i),?_,?_,repr,?_,?_,?_⟩
+  · intro i l
+    simp only [extend]
+    split
+    · exact m _
+    exact j
+  · filter_upwards [growth.tendsto_atTop.eventually (eventually_ge_atTop S.card)]
+      with i hi using prefix_card hi
+  · intro s hs
+    refine .of_forall fun i l => ?_
+    have u := bounded_unscaled (Φ := Trace.family k B W) (fun r => cap r (σ i))
+    exact (integrated hs u ad p q S l).time.const_mul _
+  · intro s hs
+    obtain ⟨_,y⟩ := dom s hs
+    exact prefix_limit h w growth hn P hs y
+  intro s hs
+  have ne : 2 * B^k ≠ 0 := by positivity
+  simp only [finiteRow,unnormalize,← mul_assoc,mul_inv_cancel₀ ne,one_mul]
+  exact ramp_convergence hp hq d hs w b cap ad
+
+end KacLandau.Hierarchy.Bridge
+end
+end
+
+-- KacLandau.HierarchyBridgeLocal
+section
+/-!
+# Local tests from the finite rows
+
+For a positive reference density, compact spatial supports imply all
+the required tail comparisons. No lower bound uniform as time tends to
+zero is needed. The finite representation can use distinct test fields
+for each spatial test, with the label set kept fixed as N tends to infinity.
+-/
+
+noncomputable section
+open MeasureTheory Filter Set
+open scoped Topology
+namespace KacLandau.Hierarchy.Bridge
+open Compactness Scaling
+
+variable {R n k : ℕ} {s T γ B A : ℝ} {f : Curve} {a : ScalarField} {v : Levels}
+    {G : Rows.Fields R} {Φ : Family} {p q : Fin R} {S : Labels R}
+    {σ : ℕ → ℕ} {W : ∀ N, ℝ → Test (Config N)}
+
+theorem product_domination (h : Regular f a)
+    (pos : ∀ t ∈ Ioc 0 T, ∀ x, 0 < f t x)
+    (g : Factors n) (m : ∀ i, Profile (g i).val)
+    (c : ∀ i, HasCompactSupport (g i).val) (hs : s ∈ Ioo 0 T) :
+    ∃ C : ℝ, ∀ t ∈ Ioc s T, ∀ x, product g x ≤ C * (f t).tensor n x := by
+  let K : Set (Config n) := Set.univ.pi (fun i => tsupport (g i).val)
+  have compact : IsCompact K := isCompact_univ_pi fun i => (c i).isCompact
+  have p (t) (ht : t ∈ Icc s T) (x : Config n) : 0 < (f t).tensor n x  :=
+    by rw [PDF.tensor_apply]; exact Finset.prod_pos fun i _ => pos _ ⟨hs.1.trans_le ht.1,ht.2⟩ (x i)
+  have j : ContinuousOn (fun z : ℝ × Config n =>
+      product g z.2 / (f z.1).tensor n z.2) (Icc s T ×ˢ K) := by
+    intro z hz
+    exact ((((product_smooth g m).continuous.comp continuous_snd).continuousAt).div
+      (Trace.tensor_joint h (hs.1.trans_le hz.1.1) z.2) (p z.1 hz.1 z.2).ne').continuousWithinAt
+  obtain ⟨C,b⟩ := (isCompact_Icc.prod compact).exists_bound_of_continuousOn j
+  refine ⟨|C|,fun t ht x => ?_⟩
+  have d := p t (Ioc_subset_Icc_self ht) x
+  by_cases hx : x ∈ K
+  · have q := b (t,x) ⟨Ioc_subset_Icc_self ht,hx⟩
+    rw [Real.norm_eq_abs] at q
+    exact (div_le_iff₀ d).mp ((le_abs_self _).trans (q.trans (le_abs_self _)))
+  have z : product g x = 0 := by
+    by_contra ne
+    exact hx fun i _ => subset_tsupport _ (fun e =>
+      ne (Finset.prod_eq_zero (Finset.mem_univ i) e))
+  rw [z]
+  exact mul_nonneg (abs_nonneg _) d.le
+
+def FieldsFor (γ T : ℝ) (f : Curve) (a : ScalarField)
+    (W : ∀ N, ℝ → Test (Config N)) (k : ℕ) (B : ℝ) (σ : ℕ → ℕ) (n : ℕ) :=
+  ∃ (R : ℕ) (p q : Fin R) (S : Labels R), S.card = n ∧ p ∉ S ∧ q ∉ S ∧ p ≠ q ∧
+    ∀ g : Factors S.card, (∀ i, Profile (g i).val) → (∀ i, HasCompactSupport (g i).val) →
+      ∃ (P : PDF Velocity) (G : Rows.Fields R), Profile P.val ∧ Rows.Admissible f T G ∧
+        RepresentsRows γ T f a G p q S W k B σ g P
+
+theorem local_tests (h : Regular f a) (t : 0 < T)
+    (pos : ∀ t ∈ Ioc 0 T, ∀ x, 0 < f t x)
+    (bp : 0 < B) (hn : 0 < n) (growth : StrictMono σ)
+    (w : TestsLimit f T (Trace.family k B W) σ v)
+    (b : bounded f T v) (cap : ∀ m N, Cap (Trace.period T) volume
+      (lift f (Compactness.scaled f (Trace.family k B W) m N)) A)
+    (fields : FieldsFor γ T f a W k B σ n) :
+    Trace.LocalTests γ T f a σ atTop (fun j => W (σ j)) B k n v := by
+  obtain ⟨R,p,q,S,rfl,hp,hq,d,e⟩ := fields
+  intro g m c _
+  obtain ⟨P,G,j,ad,r⟩ := e g m c
+  exact ⟨_,source_time ad b p q S t,signed_tests h bp hn hp hq d growth w b cap g m
+    (fun _ => product_domination h pos g m c) P j ad r⟩
+
+theorem projected_admissible (h : Regular f a) {J : Rows.Weights R}
+    (j : ∀ i, Rows.Square f T (J i)) :
+    Rows.Admissible f T (Rows.projectedFields f J) :=
+  fun i u => ((j i).avg h u).mixed h
+
+theorem projected_slice (f : Curve) (v : Levels) (J : Rows.Weights R) (t : ℝ)
+    (i : ∀ k, MemLp (J k t) 2 (law R (f t).prob))
+    (l : ∀ n, MemLp (v n t) 2 (law n (f t).prob)) :
+    slice f (Rows.projectedFields f J) v t =
+      fun k u => ∫ x, v u.card t (x ∘ Rows.slot u) * J k t x ∂law R (f t).prob := by
+  funext k u
+  exact Rows.project_pair u (i k) (l _)
+
+end KacLandau.Hierarchy.Bridge
+end
+end
+
+-- KacLandau.HierarchyBridgeSequence
+section
+/-!
+# Subsequence identification using spatial data only
+
+The finite spatial decomposition is independent of the weakly convergent
+subsequence. On a candidate limiting representative we need regularity
+and the integrated weak equation, but neither a boundary condition nor
+scalar convergence for a different testing law.
+-/
+
+noncomputable section
+open MeasureTheory Filter Set
+open scoped Topology
+namespace KacLandau.Hierarchy.Bridge
+open Compactness Duality
+
+variable {T γ B A M : ℝ} {k n : ℕ} {f : Curve} {a : ScalarField} {φ : Velocity → ℝ}
+    {v C : Levels} {σ : ℕ → ℕ} {W : ∀ N, ℝ → Test (Config N)}
+
+theorem bounded_of_representative (h : Regular f a) (u : Trace.Integrated γ T f a C)
+    (joint : ∀ n, Rows.Joint (C n))
+    (b : ∀ n, ∀ᵐ t ∂Trace.period T, MemLp (v n t) 2 (law n (f t).prob) ∧
+      levelEnergy f v n t ≤ A^2)
+    (e : ∀ n, ∀ᵐ t ∂Trace.period T, C n t =ᵐ[law n (f t).prob] v n t) :
+    bounded f T C := by
+  intro n
+  refine ⟨A,?_,?_,?_⟩
+  · unfold Trace.period
+    rw [← Measure.restrict_congr_set Ioc_ae_eq_Icc]
+    exact Rows.lift_meas h (joint n)
+  · filter_upwards [ae_restrict_mem measurableSet_Icc] with t ht
+    obtain ⟨m,L,r⟩ := u.slices n t ht
+    exact lift_slice _ _ _ m (MemLp.of_bound m.aestronglyMeasurable L (ae_of_all _ r))
+  filter_upwards [b n,e n] with t bt et
+  rw [lift_mass]
+  exact (integral_congr_ae (et.pow_const 2)).trans_le bt.2
+
+def Representatives (γ T : ℝ) (f : Curve) (a : ScalarField)
+    (W : ∀ N, ℝ → Test (Config N)) (k : ℕ) (B A : ℝ) :=
+  ∀ σ : ℕ → ℕ, StrictMono σ → ∀ v : Levels,
+    (∀ n, ∀ᵐ t ∂Trace.period T, MemLp (v n t) 2 (law n (f t).prob) ∧
+      levelEnergy f v n t ≤ A^2) →
+    TestsLimit f T (Trace.family k B W) σ v →
+    ∃ C : Levels, Trace.Integrated γ T f a C ∧ (∀ n, Rows.Joint (C n)) ∧
+      ∀ n, ∀ᵐ t ∂Trace.period T, C n t =ᵐ[law n (f t).prob] v n t
+
+theorem admissible (h : Regular f a) (t : 0 < T)
+    (pos : ∀ t ∈ Ioc 0 T, ∀ x, 0 < f t x)
+    (bp : 0 < B) (cap : ∀ m N, Cap (Trace.period T) volume
+      (lift f (Compactness.scaled f (Trace.family k B W) m N)) A)
+    (fields : ∀ n, 0 < n → FieldsFor γ T f a W k B id n)
+    (reps : Representatives γ T f a W k B A) :
+    Trace.Admissible γ T f a W B A k := by
+  intro σ growth v b w
+  obtain ⟨C,u,j,e⟩ := reps σ growth v b w
+  refine ⟨C,u,e,fun n hn => ?_⟩
+  refine local_tests h t pos bp hn growth (tests_congr w e)
+    (bounded_of_representative h u j b e) cap ?_
+  obtain ⟨R,p,q,S,eq,hp,hq,d,field⟩ := fields n hn
+  refine ⟨R,p,q,S,eq,hp,hq,d,fun g m c => ?_⟩
+  obtain ⟨P,G,l,ad,r⟩ := field g m c
+  exact ⟨P,G,l,ad,fun s hs => growth.tendsto_atTop.eventually (r s hs)⟩
+
+theorem sequence (h : SmoothSolution γ M f a) (info : FiniteFisher γ (f 0))
+    (moment : HighMoment γ (f 0)) (t : 0 < T)
+    (pos : ∀ t ∈ Ioc 0 T, ∀ x, 0 < f t x)
+    (c : Continuous φ) (bp : 0 < B) (bd : ∀ v, |φ v| ≤ B)
+    (r : ∀ N, Represents γ T (observable k c bp bd N) (W N))
+    (cap : ∀ m N, Cap (Trace.period T) volume
+      (lift f (Compactness.scaled f (Trace.family k B W) m N)) A)
+    (fields : ∀ m, 0 < m → FieldsFor γ T f a W k B id m)
+    (reps : Representatives γ T f a W k B A) (pn : 0 < n)
+    (g : ℝ → Config n → ℝ) (i : MixedTest (Trace.period T) volume (lift f g)) :
+    Tendsto (fun N => ∫ t, Compactness.timePair f
+      (Compactness.scaled f (Trace.family k B W) n N) g t ∂Trace.period T) atTop (𝓝 0) :=
+  Trace.hierarchy_sequence h info moment t c bp bd r cap
+    (admissible (h.reference moment).toRegular t pos bp cap fields reps) pn g i
+
+end KacLandau.Hierarchy.Bridge
+end
+end
+
+-- KacLandau.HierarchyRegular
+section
+/-!
+# Jointly measurable representatives of the hierarchy
+
+Keep the joint measurable version selected by Hilbert-space compactness
+while passing from Lebesgue to moving weighted spaces. This allows the
+difference of two limits to be used as a mixed test. The profile of the
+realized signed dual satisfies the integrated variational equation at
+every level, including the nonzero mean at level zero.
+-/
+
+noncomputable section
+open MeasureTheory Filter Set
+open scoped Topology
+namespace KacLandau.Hierarchy
+open Compactness Duality
+
+variable {γ T B c : ℝ} {f : Curve} {a : ScalarField} {Φ : Family}
+    {W : ∀ N, ℝ → Test (Config N)} {k : ℕ} {σ : ℕ → ℕ}
+
+theorem trace_integrated (γ T : ℝ) (f : Curve) (a : ScalarField) (c : ℝ) :
+    Trace.Integrated γ T f a (traceProfile c) := by
+  have r (n s) : Trace.frozenRate γ f a (traceProfile c) n s = 0 :=
+    funext fun _ => trace_weakRate _ _ _ _ _ _ _
+  have e (n s) : Trace.variation f a (traceProfile c) n s = 0 := by
+    funext t
+    cases n <;> simp [Trace.variation,weightVariation,traceProfile,tensorDot]
+  have q (n s) : testPair f (traceProfile c) n (traceProfile c n s) =
+      fun _ => (if n = 0 then c else 0)^2 := by
+    funext t
+    by_cases h : n = 0 <;> simp [testPair,traceProfile,sq,h]
+  refine ⟨fun n _ _ => ⟨measurable_const,‖if n = 0 then c else 0‖,fun _ => le_rfl⟩,
+    (trace_variational γ T f a c).gradients,?_,?_,?_,?_,?_⟩
+  · intro n s _
+    rw [q]
+    exact continuousOn_const
+  · intro n s _
+    rw [r]
+    exact intervalIntegrable_const
+  · intro n s _
+    rw [e]
+    exact intervalIntegrable_const
+  · intro n s _
+    rw [q,r]
+    refine ⟨(if n = 0 then c else 0)^2,fun t _ => ?_⟩
+    simp
+  intro n
+  refine ⟨0,integrableOn_zero,ae_of_all _ fun t => ?_⟩
+  simp only [Trace.corrected,r,e,Pi.zero_apply,mul_zero,sub_zero,norm_zero]
+  exact ⟨continuousWithinAt_const,fun _ _ => le_rfl⟩
+
+theorem unlift_joint (h : Regular f a) {n : ℕ} {z : ℝ × Config n → ℝ}
+    (m : Measurable z) : Rows.Joint (unlift f z) := by
+  have j := Rows.joint_tensor h n
+  unfold Rows.Joint at *
+  exact (m.comp ((measurable_subtype_coe.comp (posTime_meas.comp measurable_fst)).prodMk
+    measurable_snd)).div j.sqrt
+
+theorem joint_extraction (h : Regular f a) (U : ∀ n, ℕ → ℝ → Config n → ℝ)
+    (b : ∀ n j, Cap (times T) volume (lift f (U n j)) B) :
+    ∃ (ρ : ℕ → ℕ) (v : Levels), StrictMono ρ ∧ Rows.Spatial f T v ∧
+      (∀ n, Rows.Joint (v n)) ∧ (∀ n, Cap (times T) volume (lift f (v n)) B) ∧
+      ∀ n (g : ℝ → Config n → ℝ), MixedTest (times T) volume (lift f g) →
+        Tendsto (fun j => ∫ t, Compactness.timePair f (U n (ρ j)) g t ∂times T) atTop
+          (𝓝 (∫ t, Compactness.timePair f (v n) g t ∂times T)) := by
+  obtain ⟨ρ,z,m,d⟩ := compact_l2 (Y := Config) (fun _ => volume)
+    (fun n j => lift f (U n j)) b
+  have q (n) := unlift_joint h (d n).1
+  have aux (n) : ∀ᵐ t ∂times T, MemLp (unlift f (z n) t) 2 (law n (f t).prob) ∧
+      (∫ x, unlift f (z n) t x ^ 2 ∂law n (f t).prob) ≤ B^2 := by
+    obtain ⟨p,j,_⟩ := d n
+    filter_upwards [j.slices,j.bound] with t it bt
+    exact unlift_slice f p t it bt
+  refine ⟨ρ,fun n => unlift f (z n),m,fun n => (aux n).mono fun _ e => e.1,q,?_,?_⟩
+  · intro n
+    unfold times
+    rw [← Measure.restrict_congr_set Ioc_ae_eq_Icc]
+    have y := aux n
+    unfold times at y
+    rw [← Measure.restrict_congr_set Ioc_ae_eq_Icc] at y
+    refine ⟨Rows.lift_meas h (q n),?_,?_⟩
+    · filter_upwards [y,ae_restrict_mem measurableSet_Ioc] with t ht it
+      exact lift_slice _ _ _ ((q n).at_time it.1) ht.1
+    filter_upwards [y] with t ht
+    rw [lift_mass]
+    exact ht.2
+  intro n g j
+  obtain ⟨_,k,l⟩ := d n
+  simp only [unlift_pair,lift_pair f (U n _)]
+  exact l.mixed (fun i => b n (ρ i)) k j
+
+def JointRepresentatives (γ T : ℝ) (f : Curve) (a : ScalarField) (Φ : Family) (B : ℝ) :=
+  ∀ σ : ℕ → ℕ, StrictMono σ → ∀ v : Levels, Rows.Spatial f T v →
+    (∀ n, Cap (times T) volume (lift f (v n)) B) → TestsLimit f T Φ σ v →
+    ∃ C : Levels, Trace.Integrated γ T f a C ∧ (∀ n, Rows.Joint (C n)) ∧
+      ∀ n, ∀ᵐ t ∂times T, C n t =ᵐ[law n (f t).prob] v n t
+
+theorem representatives_of_tests (h : Regular f a)
+    (w : TestsLimit f T Φ id (traceProfile c)) :
+    JointRepresentatives γ T f a Φ B := by
+  intro ρ m v sp cap l
+  have d : TestsLimit f T Φ ρ (traceProfile c) :=
+    fun n g i => (w n g i).comp m.tendsto_atTop
+  exact ⟨traceProfile c,trace_integrated _ _ _ _ _,fun _ => measurable_const,
+    fun n => (TestsLimit_unique l d h cap sp n).mono fun _ e => e.symm⟩
+
+end KacLandau.Hierarchy
+end
+end
+
+-- KacLandau.HierarchyRegularTail
+section
+/-!
+# Time tests on a final segment of the interval
+
+Every fixed spatial density can have its own final time segment. The
+terminal trace needs the tested equation on that segment only. The
+finite hierarchy and the weak limit remain in the original time variable.
+-/
+
+noncomputable section
+open MeasureTheory Filter Set
+open scoped Topology
+namespace KacLandau.Hierarchy.Bridge
+open Compactness Duality Scaling
+
+variable {R n k : ℕ} {s T γ B A M δ : ℝ} {f : Curve} {a : ScalarField} {v : Levels}
+    {G : Rows.Fields R} {p q : Fin R} {S : Labels R} {φ : Velocity → ℝ}
+    {σ : ℕ → ℕ} {W : ∀ N, ℝ → Test (Config N)}
+
+theorem ramp_of_terms (h : Regular f a) (lo : -3 ≤ γ) (hi : γ ≤ 1)
+    (c : Continuous φ) (bp : 0 < B) (bd : ∀ x, |φ x| ≤ B)
+    (dual : IsDual γ T (observable k c bp bd) W)
+    (hn : 0 < n)
+    (growth : StrictMono σ) (w : TestsLimit f T (physical k B W) σ v)
+    (g : Factors n) (m : ∀ i, Profile (g i).val)
+    (hs : s ∈ Ioo 0 T) (dom : ∀ t ∈ Ioc s T, ∀ x, product g x ≤ M * (f t).tensor n x)
+    (P : PDF Velocity) (j : Profile P.val)
+    (U : ℕ → ℝ → Term → ℝ) (Z : ℝ → ℝ)
+    (ij : ∀ N i, IntervalIntegrable (fun t => U N t i) volume s T)
+    (repr : ∀ᶠ N in atTop, ∀ t ∈ Ioo s T,
+      Contractions γ (extend g P N) (W N) f a (prefixSet n N) t (unnormalize k B (U N) t))
+    (L : Term → ℝ)
+    (l : ∀ i, Tendsto (fun j => rescale n (σ j) (Trace.ramp s T (U (σ j))) i) atTop (𝓝 (L i)))
+    (e : limiting n L = ∫ t in s..T, (t-s) * Z t) :
+    (∫ t in s..T, Trace.productPair v g t) = (T-s)*0 - ∫ t in s..T, (t-s)*Z t := by
+  let Y (N t) := 2 * B^k * testedCumulant (extend g P N) (W N) f (prefixSet n N) t
+  have endp : Tendsto (fun j => Scaling.weight (σ j) n * Y (σ j) T) atTop (𝓝 0) :=
+    Trace.signed_end_limit growth.tendsto_atTop hn c bp bd k (fun j => extend g P (σ j))
+      (fun j => W (σ j)) (fun j => (dual (σ j)).2) (fun j => prefixSet n (σ j))
+      (growth.tendsto_atTop.eventually ((eventually_ge_atTop n).mono
+        fun _ hj => prefix_card hj)) f
+  have cx := prefix_limit (W := W) (B := B) (k := k) h w growth hn P hs dom
+  rw [← e]
+  refine tendsto_nhds_unique cx (((endp.const_mul (T-s)).sub
+    (tested_limit growth.tendsto_atTop n (u := fun j => Trace.ramp s T (U (σ j))) l)).congr' ?_)
+  filter_upwards [growth.tendsto_atTop.eventually (eventually_ge_atTop n),
+    growth.tendsto_atTop.eventually repr] with z hz rz
+  let N := σ z
+  have prof (i) : Profile (extend g P N i).val := by
+    unfold extend
+    split
+    · exact m _
+    exact j
+  have cont : ContinuousOn (Y N) (Icc s T) :=
+    continuousOn_const.mul (Trace.finite_cont h lo hi (dual N).2 _ _ hs.1)
+  have eq (t) (ht : t ∈ Ioo s T) : HasDerivAt (Y N) (tested n N (U N t)) t := by
+    have dt := rz t ht
+    change Contractions γ (extend g P N) (W N) f a (prefixSet n N) t
+      (unnormalize k B (U N) t) at dt
+    unfold Contractions at dt
+    have r := dt.tested_eq
+    rw [prefix_card hz] at r
+    have ne : 2 * B^k ≠ 0 := by positivity
+    have u : tested n N (U N t) =
+        2 * B^k * tested n N (unnormalize k B (U N) t) := by
+      rw [tested,tested,Finset.mul_sum]
+      refine Finset.sum_congr rfl fun i _ => ?_
+      rw [mul_left_comm (2 * B^k)]
+      change _ = _ * (2 * B^k * ((2 * B^k)⁻¹ * U N t i))
+      rw [mul_inv_cancel_left₀ ne]
+    rw [u,r]
+    exact ((finite_hierarchy (hn.trans_le hz) prof h lo hi (dual N).2
+      ⟨hs.1.trans ht.1,ht.2⟩ (prefixSet n N)).2).const_mul _
+  have it : IntervalIntegrable (fun t => tested n N (U N t)) volume s T :=
+    IntervalIntegrable.sum terms fun i _ => (ij N i).const_mul _
+  change (T-s) * (Scaling.weight N n * Y N T) -
+    Scaling.weight N n * tested n N (Trace.ramp s T (U N)) =
+      Scaling.weight N n * ∫ t in s..T, Y N t
+  rw [Trace.ramp_finite hs.2 cont eq it,Trace.integrate_tested (ij N)]
+  ring
+
+theorem single_ramp (h : Regular f a) (lo : -3 ≤ γ) (hi : γ ≤ 1)
+    (c : Continuous φ) (bp : 0 < B) (bd : ∀ x, |φ x| ≤ B)
+    (dual : IsDual γ T (observable k c bp bd) W)
+    (hn : 0 < S.card) (hp : p ∉ S) (hq : q ∉ S) (d : p ≠ q)
+    (growth : StrictMono σ) (w : TestsLimit f T (physical k B W) σ v)
+    (b : bounded f T v) (cap : ∀ m N, Cap (times T) volume
+      (lift f (Compactness.scaled f (physical k B W) m N)) A)
+    (g : Factors S.card) (m : ∀ i, Profile (g i).val)
+    (hs : s ∈ Ioo 0 T) (dom : ∀ t ∈ Ioc s T, ∀ x, product g x ≤ M * (f t).tensor S.card x)
+    (P : PDF Velocity) (j : Profile P.val) (ad : Rows.Admissible f T G)
+    (repr : RepresentsRows γ T f a G p q S W k B id g P) :
+    (∫ t in s..T, Trace.productPair v g t) =
+      (T-s)*0 - ∫ t in s..T, (t-s)*source f G p q S v t := by
+  obtain ⟨L,l,e⟩ := ramp_convergence hp hq d hs w b cap ad
+  exact ramp_of_terms h lo hi c bp bd dual hn growth w g m hs dom P j
+    (fun N => row f G p q S (Rows.unscaled f (physical k B W) N)) (source f G p q S v)
+    (fun N i => (integrated hs (bounded_unscaled (Φ := physical k B W)
+      (fun m => cap m N)) ad p q S i).time) (repr s hs) L l e
+
+open Trace in
+theorem ending {y z : ℝ → ℝ} {b : ℝ}
+    (e : ∀ s ∈ Ioo δ T, (∫ t in s..T, y t) = (T-s)*b - ∫ t in s..T, (t-s)*z t) (l : 0 ≤ δ) (d : δ < T)
+    (c : ContinuousOn y (Icc δ T)) (h : IntervalIntegrable z volume 0 T) :
+    y T = b := by
+  have p := l.trans_lt d
+  have k := (version_ac b h).continuousOn
+  rw [uIcc_of_le p.le] at k
+  have v := k.mono (Icc_subset_Icc_left l)
+  have i : IntervalIntegrable y volume δ T := c.intervalIntegrable_of_Icc d.le
+  have j : IntervalIntegrable (version T b z) volume δ T := v.intervalIntegrable_of_Icc d.le
+  have q : y =ᵐ[volume.restrict (Icc δ T)] version T b z := by
+    rw [← Measure.restrict_congr_set Ioo_ae_eq_Icc,EventuallyEq,ae_restrict_iff' measurableSet_Ioo]
+    filter_upwards [i.ae_hasDerivAt_integral,j.ae_hasDerivAt_integral] with t ht dt u
+    have it : t ∈ uIcc δ T := by rw [uIcc_of_le d.le]; exact Ioo_subset_Icc_self u
+    apply (ht it T (by simp)).unique
+    refine (dt it T (by simp)).congr_of_eventuallyEq ?_
+    filter_upwards [Ioo_mem_nhds u.1 u.2] with s hs
+    rw [intervalIntegral.integral_symm,intervalIntegral.integral_symm s T (f := version T b z),
+      e s hs,version_ramps b h s ⟨l.trans_lt hs.1,hs.2⟩]
+  exact (Measure.eqOn_of_ae_eq q c v (by rw [interior_Icc,closure_Ioo d.ne])
+    (right_mem_Icc.mpr d.le)).trans version_end
+
+end KacLandau.Hierarchy.Bridge
+end
+end
+
+-- KacLandau.HierarchyRegularEndpoint
+section
+/-!
+# Terminal identification by local ramps
+
+For almost every point of the terminal tensor law, local positivity
+is available on a final segment. Apply the row limits on that segment
+and then differentiate spatial ball averages.
+-/
+
+noncomputable section
+open MeasureTheory Set Filter Metric
+open scoped Topology
+namespace KacLandau.Hierarchy.Bridge
+open Duality Compactness Trace
+
+variable {T γ B A : ℝ} {f : Curve} {a : ScalarField} {n k : ℕ}
+    {C : Levels} {φ : Velocity → ℝ} {σ : ℕ → ℕ} {W : ∀ N, ℝ → Test (Config N)}
+
+theorem endpoint_of_products (p : 0 < T) (h : Regular f a) (u : Trace.Integrated γ T f a C)
+    (test : ∀ g : Factors n, (∀ i, Profile (g i).val) → (∀ i, HasCompactSupport (g i).val) →
+      ∀ {δ M : ℝ}, 0 ≤ δ → δ < T → (∀ t ∈ Icc δ T, ∀ x, product g x ≤ M * (f t).tensor n x) →
+      productPair C g T = 0) :
+    C n T =ᵐ[law n (f T).prob] 0 := by
+  have i : LocallyIntegrable (C n T) volume := by
+    obtain ⟨m,A,b⟩ := u.slices n T (right_mem_Icc.mpr p.le)
+    exact locallyIntegrable_iff.mpr fun s hs =>
+      (integrableOn_const hs.measure_lt_top.ne).mono' m.aestronglyMeasurable (ae_of_all _ b)
+  let P := (f T).tensor n
+  rw [← PDF.prob_tensor]
+  filter_upwards [P.prob_pos,P.ac.ae_le
+    (IsUnifLocDoublingMeasure.ae_tendsto_average volume i 1)] with x px hx
+  have a' := hx (fun _ : ℝ => x) id (l := 𝓝[>] (0:ℝ)) tendsto_id (by
+    filter_upwards [self_mem_nhdsWithin] with t ht
+    simpa only [id_eq,one_mul,mem_closedBall,dist_self] using (show 0 < t from ht).le)
+  let L := P x / 2
+  have lp : 0 < L := half_pos px
+  obtain ⟨U,hu,V,hv,m⟩ := mem_nhds_prod_iff.mp
+    ((tensor_joint h p x).preimage_mem_nhds (lt_mem_nhds (half_lt_self px)))
+  obtain ⟨ε,ep,ue⟩ := nhds_basis_closedBall.mem_iff.mp hu
+  obtain ⟨ρ,hρ,ve⟩ := nhds_basis_closedBall.mem_iff.mp hv
+  let δ := max 0 (T-ε)
+  have dp : 0 ≤ δ := le_max_left _ _
+  have dt : δ < T := max_lt p (by linarith)
+  have lower (t) (ht : t ∈ Icc δ T) (y) (hy : dist y x ≤ ρ) :
+      L ≤ (f t).tensor n y := by
+    have it : dist t T ≤ ε := by
+      rw [Real.dist_eq,abs_of_nonpos (sub_nonpos.mpr ht.2)]
+      linarith [(le_max_right 0 (T-ε)).trans ht.1]
+    exact le_of_lt (m (show (t,y) ∈ U ×ˢ V from ⟨ue it,ve hy⟩))
+  refine tendsto_nhds_unique a' (tendsto_const_nhds.congr' ?_)
+  filter_upwards [self_mem_nhdsWithin,mem_nhdsWithin_of_mem_nhds (gt_mem_nhds hρ)] with s sp hs
+  have pos : 0 < s := sp
+  have z : (∫ y in closedBall x s, C n T y) = 0 := by
+    refine ball_of_eventually i x pos ?_
+    have j := (tendsto_one_div_add_atTop_nhds_zero_nat (𝕜 := ℝ)).const_add s
+    rw [add_zero] at j
+    filter_upwards [j.eventually (gt_mem_nhds (show s < ρ from hs))] with d hd
+    let b := Trace.shells x pos d
+    choose g q compact R rp e using fun j => Trace.normalize (b j)
+    let H := ∏ j, R j
+    have hp : 0 < H := Finset.prod_pos fun j _ => rp j
+    have identity (y : Config n) : (∏ j, b j (y j)) = H * product g y := by
+      simp only [e,Finset.prod_mul_distrib,H,product]
+    have bound (t) (ht : t ∈ Icc δ T) (y) : product g y ≤ (H * L)⁻¹ * (f t).tensor n y := by
+      rw [inv_mul_eq_div,le_div_iff₀ (mul_pos hp lp),← mul_assoc,mul_comm _ H,← identity]
+      by_cases d' : dist y x ≤ ρ
+      · exact (mul_le_of_le_one_left lp.le (Finset.prod_le_one (fun j _ => (b j).nonneg)
+          (fun j _ => (b j).le_one))).trans (lower t ht y d')
+      have v : ¬ ∀ j, dist (y j) (x j) ≤ ρ := fun q => d' ((dist_pi_le_iff hρ.le).mpr q)
+      obtain ⟨j,hj⟩ := not_forall.mp v
+      have w : b j (y j) = 0 := (b j).zero_of_le_dist
+        (le_trans (show (b j).rOut ≤ ρ from hd.le) (lt_of_not_ge hj).le)
+      rw [Finset.prod_eq_zero (Finset.mem_univ j) w,zero_mul]
+      exact ((f t).tensor n).nonneg y
+    have fin := test g q compact dp dt bound
+    rw [productPair, PDF.expect] at fin
+    change (∫ y, (∏ j, b j (y j)) * C n T y) = 0
+    simp only [identity,mul_assoc,integral_const_mul]
+    exact (congrArg (H * ·) fin).trans (mul_zero H)
+  simp only [id_eq,MeasureTheory.setAverage_eq,Pi.zero_apply]
+  exact ((congrArg (fun y : ℝ => (volume.real (closedBall x s))⁻¹ • y) z).trans
+    (smul_zero _)).symm
+
+theorem endpoint (p : 0 < T) (h : Regular f a) (lo : -3 ≤ γ) (hi : γ ≤ 1)
+    (c : Continuous φ) (bp : 0 < B) (bd : ∀ x, |φ x| ≤ B)
+    (dual : IsDual γ T (observable k c bp bd) W)
+    (growth : StrictMono σ) (w : TestsLimit f T (physical k B W) σ C)
+    (bnd : bounded f T C) (cap : ∀ m N, Cap (times T) volume
+      (lift f (Compactness.scaled f (physical k B W) m N)) A)
+    (u : Trace.Integrated γ T f a C) (hn : 0 < n) (fields : FieldsFor γ T f a W k B id n) :
+    C n T =ᵐ[law n (f T).prob] 0 := by
+  obtain ⟨R,p0,q0,S,rfl,hp0,hq0,d0,fields⟩ := fields
+  apply endpoint_of_products p h u
+  intro g q compact δ M dp dt bound
+  obtain ⟨P',G,j',ad,repr⟩ := fields g q compact
+  refine ending ?_ dp dt (u.product_cont h p g dp bound) (source_time ad bnd p0 q0 S p)
+  intro t ht
+  exact single_ramp h lo hi c bp bd dual hn hp0 hq0 d0 growth w bnd cap g q
+    ⟨dp.trans_lt ht.1,ht.2⟩
+    (fun t' ht' => bound t' ⟨(ht.1.trans ht'.1).le,ht'.2⟩) P' j' ad repr
+
+end KacLandau.Hierarchy.Bridge
+end
+end
+
+-- KacLandau.HierarchyRegularSequence
+section
+/-!
+# Joint compactness and terminal identification
+
+The compactness argument keeps the measurable representatives chosen
+by Hilbert space extraction. The local terminal equation suffices at
+each positive level. The final specialization uses the signed dual
+profile already identified by concentration.
+-/
+
+noncomputable section
+open MeasureTheory Filter Set
+open scoped Topology
+namespace KacLandau.Hierarchy
+open Duality Compactness
+
+variable {γ T M B A : ℝ} {f : Curve} {a : ScalarField} {k n : ℕ}
+  {φ : Velocity → ℝ} {W : ∀ N, ℝ → Test (Config N)} {F : Ensemble}
+
+theorem joint_sequence (h : SmoothSolution γ M f a) (info : FiniteFisher γ (f 0))
+    (moment : HighMoment γ (f 0)) (p : 0 < T)
+    (c : Continuous φ) (bp : 0 < B) (bd : ∀ v, |φ v| ≤ B)
+    (dual : IsDual γ T (observable k c bp bd) W)
+    (cap : ∀ m N, Cap (times T) volume (lift f (Compactness.scaled f (physical k B W) m N)) A)
+    (fields : ∀ m, 0 < m → Bridge.FieldsFor γ T f a W k B id m)
+    (tests : JointRepresentatives γ T f a (physical k B W) A) (pn : 0 < n)
+    (g : ℝ → Config n → ℝ) (i : MixedTest (times T) volume (lift f g)) :
+    Tendsto (fun N => ∫ t, Compactness.timePair f (Compactness.scaled f (physical k B W) n N) g t ∂times T)
+      atTop (𝓝 0) := by
+  by_contra bad
+  obtain ⟨s,hs,j⟩ := not_tendsto_iff_exists_frequently_notMem.mp bad
+  obtain ⟨ψ,e,y⟩ := extraction_of_frequently_atTop j
+  have reg := (h.reference moment).toRegular
+  obtain ⟨θ,v,q,sp,_,vc,d⟩ := joint_extraction reg
+    (fun m j => Compactness.scaled f (physical k B W) m (ψ j)) (fun m j => cap m (ψ j))
+  have w : TestsLimit f T (physical k B W) (ψ ∘ θ) v := d
+  obtain ⟨C,u,j,eq⟩ := tests _ (e.comp q) v sp vc w
+  have b : ∀ m, ∀ᵐ t ∂times T, MemLp (v m t) 2 (law m (f t).prob) ∧
+      levelEnergy f v m t ≤ A^2 := by
+    intro m
+    filter_upwards [sp m,(vc m).bound] with t ht bt
+    rw [lift_mass] at bt
+    exact ⟨ht,bt⟩
+  have cb := Bridge.bounded_of_representative reg u j b eq
+  have bound : ∃ D : ℝ, ∀ m, ∀ᵐ t ∂times T, levelEnergy f C m t ≤ D := by
+    refine ⟨A^2,fun m => ?_⟩
+    filter_upwards [b m,eq m] with t ht et
+    exact (integral_congr_ae (et.pow_const 2)).trans_le ht.2
+  have zero := positive_levels h info moment p (u.balance reg p) bound
+    (fun m hm => Bridge.endpoint p reg h.lower h.upper c bp bd dual (e.comp q)
+      (Bridge.tests_congr w eq) cb cap u hm (fields m hm))
+  have a0 : (∫ t, Compactness.timePair f (v n) g t ∂times T) = 0 := by
+    conv_rhs => rw [← integral_zero ℝ ℝ (μ := times T)]
+    refine integral_congr_ae ?_
+    filter_upwards [ae_restrict_mem measurableSet_Icc,eq n] with t ht et
+    unfold Compactness.timePair
+    rw [← integral_zero (Config n) ℝ (μ := law n (f t).prob)]
+    refine integral_congr_ae ?_
+    filter_upwards [et.symm.trans (zero t ht n pn)] with x hx
+    rw [hx,Pi.zero_apply,zero_mul]
+  have a' := d n g i
+  rw [a0] at a'
+  obtain ⟨l,hl⟩ := (a'.eventually_mem hs).exists
+  exact y (θ l) hl
+
+theorem realized_sequence (h : SmoothSolution γ M f a) (sys : CbFamily γ T (f 0) F)
+    (info : FiniteFisher γ (f 0)) (moment : HighMoment γ (f 0)) (p : 0 < T)
+    (hk : 0 < k) (d : Continuous φ) (bp : 0 < B) (b : ∀ v, |φ v| ≤ B) :
+    ∃ W : ∀ N, ℝ → Test (Config N), IsDual γ T (observable k d bp b) W ∧
+      (∀ N, Measurable (fun z : ℝ × Config N => W N (min z.1 T) z.2)) ∧
+      (∀ m N, Cap (times T) volume (lift f (Compactness.scaled f (physical k B W) m N)) (B^k)) ∧
+      JointRepresentatives γ T f a (physical k B W) (B^k) ∧
+      ((∀ m, 0 < m → Bridge.FieldsFor γ T f a W k B id m) →
+        ∀ n, 0 < n → ∀ g : ℝ → Config n → ℝ, MixedTest (times T) volume (lift f g) →
+          Tendsto (fun N => ∫ t, Compactness.timePair f
+            (Compactness.scaled f (physical k B W) n N) g t ∂times T) atTop (𝓝 0)) := by
+  obtain ⟨W,y,wm,r⟩ := realized_profile h sys info moment p hk d bp b
+  have reg := (h.reference moment).toRegular
+  have cap (m N) := physical_cap T f k bp y m N
+    (Version.lift_scaled reg k B m N (W := W) (wm N))
+  have reps : JointRepresentatives γ T f a (physical k B W) (B^k) :=
+    representatives_of_tests reg (r.tests reg cap strictMono_id)
+  exact ⟨W,y,wm,cap,reps,fun fields _ => joint_sequence h info moment p d bp b y cap fields reps⟩
+
+end KacLandau.Hierarchy
+end
+end
+
+-- KacLandau.HierarchyIntegrals
+section
+/-! # The fourteen spatial contractions and the signed terminal trace
+
+Write the pair terms directly with the Cartesian operator on the
+weighted test density. The ordered kernel and score terms use the
+moving product probability. All conclusions concern the same dual. -/
+
+noncomputable section
+open MeasureTheory Filter Set
+open scoped Topology ContDiff
+namespace KacLandau.Hierarchy
+open Duality Compactness Rows Scaling
+
+variable {T γ M : ℝ} {f : Curve} {a : ScalarField} {F : Ensemble} {k : ℕ} {φ : Velocity → ℝ}
+    {A : ℝ} {R : ℕ}
+
+def integrals (γ T : ℝ) (f : Curve) (a : ScalarField) (p q : Fin R)
+    (U : ℝ → Config R → ℝ) (v : Levels) : Data R
+  | .edge i j, s => ∫ t in Icc 0 T, ∫ x, v s.card t (x ∘ Rows.slot s) *
+      edgeAction γ (fun y => U t y * (f t).tensor R y) i j x
+  | .kernel, s => ∫ t in Icc 0 T, ∫ x, v s.card t (x ∘ Rows.slot s) *
+      (U t x * directedKernel γ (f t) (a t) (x p,x q)) ∂law R (f t).prob
+  | .score, s => ∫ t in Icc 0 T, ∫ x, v s.card t (x ∘ Rows.slot s) *
+      (U t x * score (f t) (a t) (x p)) ∂law R (f t).prob
+
+theorem integrals_eq (h : Reference γ f a) (p q : Fin R) {U : ℝ → Config R → ℝ}
+    (u : SmoothTest U) (v : Levels) :
+    integrals γ T f a p q U v = spatialTable f T (Rows.adjoint γ f a p q U) v := by
+  funext j s
+  cases j with
+  | edge i l => exact (adjoint_edge_table (T := T) h p q (fun _ ht => u.smooth _ ht.1) v s i l).symm
+  | kernel => rfl
+  | score => rfl
+
+theorem hierarchy_integrals (h : SmoothSolution γ M f a) (sys : CbFamily γ T (f 0) F)
+    (info : FiniteFisher γ (f 0)) (moment : HighMoment γ (f 0)) (z : 0 < T)
+    (hk : 0 < k) (d : Continuous φ) (bp : 0 < A) (b : ∀ v, |φ v| ≤ A) :
+    let C := traceProfile ((∫ v, φ v ∂(f T).prob)^k)
+    ∃ W : ∀ N, ℝ → Test (Config N), IsDual γ T (observable k d bp b) W ∧
+      TestsLimit f T (physical k A W) id C ∧
+      JointRepresentatives γ T f a (physical k A W) (A^k) ∧
+      Trace.Integrated γ T f a C ∧ VariationalSolution γ T f a C ∧
+      (∀ n, ContDiff ℝ ∞ (fun z : ℝ × Config n => C n z.1 z.2)) ∧
+      (∀ n, Tendsto (fun N => ∫ x, (terminalScaled (f T).prob k φ n N x -
+        C n T x)^2 ∂law n (f T).prob) atTop (𝓝 0)) ∧
+      (∀ n, TendstoUniformlyOn (fun (N : ℕ) t =>
+        ∫ x, (Compactness.scaled f (physical k A W) n N t x - C n t x)^2 ∂law n (f t).prob)
+          (fun _ => 0) atTop (Icc 0 T)) ∧
+      ∀ (R : ℕ) (p q : Fin R) (s : Labels R), p ∉ s → q ∉ s → p ≠ q →
+        ∀ U : ℝ → Config R → ℝ, SmoothTest U → ∀ l : Term,
+          Tendsto (fun N => rescale s.card N
+            (termsOf p q s (integrals γ T f a p q U (unscaled f (physical k A W) N))) l)
+              atTop (𝓝 0) := by
+  intro C
+  obtain ⟨W,y,r,w,e⟩ := fourteen_limits h sys info moment z hk d bp b
+  have j : Integrable φ (f T).prob := (integrable_const A).mono'
+    d.measurable.aestronglyMeasurable (ae_of_all _ fun x => (Real.norm_eq_abs _).le.trans (b x))
+  have ref := h.reference moment
+  refine ⟨W,y,w,representatives_of_tests ref.toRegular w,trace_integrated _ _ _ _ _,
+    trace_variational _ _ _ _ _,trace_smooth _,strong_trace T f k j b,r,
+    fun R p q s hp hq ne U u l => ?_⟩
+  simp_rw [integrals_eq ref p q u]
+  exact e R p q s hp hq ne U u l
+
+end KacLandau.Hierarchy
+end
+end
+
+-- KacLandau.HierarchyIntegralTrace
+section
+/-! # Time integrability and endpoint ramps for the fourteen pairings
+
+Use the same projected tests at each finite particle number and at
+the limit. Integrability of each scalar contraction precedes evaluation
+of its time integral, including tests that reach the terminal time. -/
+
+noncomputable section
+open MeasureTheory Filter Set
+open scoped Topology
+namespace KacLandau.Hierarchy.Rows
+open Compactness Scaling
+
+variable {R : ℕ} {f : Curve} {a : ScalarField} {γ M T s A : ℝ} {p q : Fin R} {S : Labels R}
+    {v : Levels} {U : ℝ → Config R → ℝ} {Φ : Family} {σ : ℕ → ℕ}
+
+def onSlice (f : Curve) (J : Weights R) (v : Levels) (t : ℝ) : Data R :=
+  fun k u => ∫ x, v u.card t (x ∘ slot u) * J k t x ∂law R (f t).prob
+
+def contractions (f : Curve) (J : Weights R) (p q : Fin R) (S : Labels R) (v : Levels)
+    (t : ℝ) : Term → ℝ := termsOf p q S (onSlice f J v t)
+
+theorem projected_slices (h : Regular f a) {J : Weights R} (r : ∀ k, PairTest f T (J k)) :
+    ∃ G : Fields R, Admissible f T G ∧ ∀ v, Slices T v →
+      Bridge.slice f G v =ᵐ[times T] onSlice f J v := by
+  choose G y z using fun k u => (r k).reduces u
+  refine ⟨G,fun k u => (y k u).mixed h,fun v m => ?_⟩
+  unfold times
+  rw [← Measure.restrict_congr_set Ioc_ae_eq_Icc]
+  have e : ∀ᵐ t ∂volume.restrict (Ioc 0 T), ∀ k u, Bridge.slice f G v t k u = onSlice f J v t k u := by
+    have : Countable (Kind R) := by
+      let e : (Fin R × Fin R) ⊕ Bool → Kind R
+        | .inl x => .edge x.1 x.2
+        | .inr true => .score
+        | .inr false => .kernel
+      have l : Function.Surjective e := by
+        rintro (⟨i,j⟩|_|_)
+        · exact ⟨.inl (i,j),rfl⟩
+        · exact ⟨.inr false,rfl⟩
+        · exact ⟨.inr true,rfl⟩
+      exact l.countable
+    exact ae_all_iff.mpr fun k => ae_all_iff.mpr fun u =>
+      ((z k u).and (m u.card)).mono fun t ht => ht.1 _ ht.2
+  exact e.mono fun t ht => funext fun k => funext (ht k)
+
+theorem time_integrable (h : Regular f a) {J : Weights R} (r : ∀ k, PairTest f T (J k))
+    (z : 0 ≤ T) (b : Bridge.bounded f T v) (sv : Slices T v) (p q : Fin R)
+    (S : Labels R) (i : Term) :
+    (∀ k u, ∀ᵐ t ∂times T, Integrable (fun x => v (Finset.card u) t (x ∘ slot u) * J k t x)
+      (law R (f t).prob)) ∧
+    IntegrableOn (fun t => contractions f J p q S v t i) (Icc 0 T) := by
+  obtain ⟨G,g,e⟩ := projected_slices h r
+  have x := e v sv
+  constructor
+  · intro k u
+    unfold times
+    rw [← Measure.restrict_congr_set Ioc_ae_eq_Icc]
+    exact ((r k).int.and (sv u.card)).mono fun _ ht => ht.2.pair ht.1
+  have entry (k u) : IntegrableOn (fun t => onSlice f J v t k u) (Icc 0 T) :=
+    (Bridge.entry_int b g k u).congr (x.mono fun t ht => congrFun (congrFun ht k) u)
+  let D : Data R := fun k u => ∫ t in (0:ℝ)..T, (t-0) * onSlice f J v t k u
+  have c := Bridge.rows (s := 0) (T := T) p q S (M := onSlice f J v) (D := D)
+    (fun k u => ⟨(intervalIntegrable_iff_integrableOn_Ioc_of_le z).mpr
+      ((entry k u).mono_set Ioc_subset_Icc_self),rfl⟩) i
+  rw [IntegrableOn,← Measure.restrict_congr_set Ioc_ae_eq_Icc]
+  exact (intervalIntegrable_iff_integrableOn_Ioc_of_le z).mp c.time
+
+theorem ramp_eq {J : Weights R} {G : Fields R} (hs : s ∈ Ioo 0 T)
+    (e : Bridge.slice f G v =ᵐ[times T] onSlice f J v) :
+    Trace.ramp s T (Bridge.row f G p q S v) = Trace.ramp s T (contractions f J p q S v) := by
+  funext i
+  simp only [Trace.ramp,intervalIntegral.integral_of_le hs.2.le]
+  have sub : Ioc s T ⊆ Icc 0 T := Ioc_subset_Icc_self.trans (Icc_subset_Icc_left hs.1.le)
+  have y : Bridge.slice f G v =ᵐ[volume.restrict (Ioc s T)] onSlice f J v :=
+    ae_mono (Measure.restrict_mono_set _ sub) e
+  exact integral_congr_ae (y.mono fun t ht => by simp only [Bridge.row,contractions,ht])
+
+theorem endpoint_ramps (h : SmoothSolution γ M f a) (info : FiniteFisher γ (f 0))
+    (moment : HighMoment γ (f 0)) (z : 0 < T)
+    (hp : p ∉ S) (hq : q ∉ S) (d : p ≠ q) (u : SmoothTest U)
+    (w : TestsLimit f T Φ σ v) (b : Bridge.bounded f T v) (sv : Slices T v)
+    (cap : ∀ m N, Cap (times T) volume (lift f (Compactness.scaled f Φ m N)) A)
+    (m : ∀ N, Slices T (unscaled f Φ N)) :
+    let J := adjoint γ f a p q U
+    let Y := contractions f J p q S
+    (∀ i, IntegrableOn (fun t => Y v t i) (Icc 0 T)) ∧
+    (∀ N i, IntegrableOn (fun t => Y (unscaled f Φ N) t i) (Icc 0 T)) ∧
+    ∀ s ∈ Ioo 0 T, ∀ i, Tendsto (fun n => rescale S.card (σ n)
+      (Trace.ramp s T (Y (unscaled f Φ (σ n)))) i) atTop (𝓝 (Trace.ramp s T (Y v) i)) := by
+  intro J Y
+  have r : ∀ k, PairTest f T (J k) := adjoint_test h info moment z d u
+  have reg := (h.reference moment).toRegular
+  have c (N) := Bridge.bounded_unscaled (Φ := Φ) (fun n => cap n N)
+  refine ⟨fun i => (time_integrable reg r z.le b sv p q S i).2,
+    fun N i => (time_integrable reg r z.le (c N) (m N) p q S i).2,fun s hs i => ?_⟩
+  obtain ⟨G,g,e⟩ := projected_slices reg r
+  have l := term_limit hp hq d w (Bridge.ramp_admissible hs g) i
+  have j (v : Levels) (b : Bridge.bounded f T v) (sv : Slices T v) :
+      termsOf p q S (table f T (Bridge.rampFields s T G) v) i = Trace.ramp s T (Y v) i := by
+    rw [← ramp_eq (p := p) (q := q) (S := S) hs (e v sv)]
+    exact (Bridge.integrated hs b g p q S i).eval.symm
+  rw [j v b sv] at l
+  exact l.congr fun n => congrArg (Scaling.weight (σ n) (level S.card i) * ·)
+    (j _ (c (σ n)) (m (σ n)))
+
+end KacLandau.Hierarchy.Rows
+end
+end
+
+-- KacLandau.HierarchyLocalEquation
+section
+/-! # Recovering the terminal value from the spatial finite equation
+
+Only local tests dominated by the tensor on a final interval are used.
+No lower bound near initial time is involved. The only finite equation
+input is the algebraic split with the spatial adjoint in the same
+variables as the test. This input makes no limit or time-integrability
+assertion. -/
+
+noncomputable section
+open MeasureTheory Filter Set
+namespace KacLandau.Hierarchy.Bridge
+open Compactness Duality Scaling Rows
+
+variable {T γ M B A : ℝ} {f : Curve} {a : ScalarField} {n k : ℕ}
+    {v : Levels} {φ : Velocity → ℝ} {σ : ℕ → ℕ} {W : ∀ N, ℝ → Test (Config N)}
+
+def LocalSplit (γ T : ℝ) (f : Curve) (a : ScalarField) (W : ∀ N, ℝ → Test (Config N))
+    (k : ℕ) (B : ℝ) (n : ℕ) :=
+  ∃ (R : ℕ) (p q : Fin R) (S : Labels R), S.card = n ∧ p ∉ S ∧ q ∉ S ∧ p ≠ q ∧
+    ∀ g : Factors S.card, (∀ i, Profile (g i).val) → (∀ i, HasCompactSupport (g i).val) →
+    ∀ {δ L : ℝ}, 0 ≤ δ → δ < T →
+    (∀ t ∈ Icc δ T, ∀ x, product g x ≤ L * (f t).tensor S.card x) →
+    ∃ (P : PDF Velocity) (U : ℝ → Config R → ℝ), Profile P.val ∧ SmoothTest U ∧
+    ∀ s ∈ Ioo δ T, ∀ᶠ N in atTop, ∀ t ∈ Ioo s T,
+      Contractions γ (extend g P N) (W N) f a (prefixSet S.card N) t
+        (unnormalize k B (contractions f (Rows.adjoint γ f a p q U) p q S
+          (unscaled f (physical k B W) N)) t)
+
+theorem local_endpoint (h : SmoothSolution γ M f a) (info : FiniteFisher γ (f 0))
+    (moment : HighMoment γ (f 0)) (z : 0 < T)
+    (c : Continuous φ) (bp : 0 < B) (bd : ∀ x, |φ x| ≤ B)
+    (dual : IsDual γ T (observable k c bp bd) W)
+    (growth : StrictMono σ) (w : TestsLimit f T (physical k B W) σ v)
+    (b : bounded f T v) (sv : Slices T v)
+    (cap : ∀ m N, Cap (times T) volume (lift f (Compactness.scaled f (physical k B W) m N)) A)
+    (u : Trace.Integrated γ T f a v) (hn : 0 < n) (fields : LocalSplit γ T f a W k B n) :
+    v n T =ᵐ[law n (f T).prob] 0 := by
+  obtain ⟨R,p,q,S,rfl,hp,hq,d,fields⟩ := fields
+  have reg := (h.reference moment).toRegular
+  apply endpoint_of_products z reg u
+  intro g m compact δ L dp dt bound
+  obtain ⟨P,U,j,smooth,repr⟩ := fields g m compact dp dt bound
+  let Y := contractions f (Rows.adjoint γ f a p q U) p q S
+  let X (N) := Y (unscaled f (physical k B W) N)
+  let Z (t) := limiting S.card (Y v t)
+  have sl : ∀ N, Slices T (unscaled f (physical k B W) N) := by
+    intro N r
+    refine ae_of_all _ fun t => Rows.projected_slice (f t).prob (g := signed k B (W N t))
+      ((measurable_const.mul (W N t).meas).sub measurable_const) (physical_bound k bp _) ?_ r
+    intro ρ x
+    unfold signed
+    rw [(dual N).1]
+  obtain ⟨i,l,r⟩ := endpoint_ramps h info moment z hp hq d smooth w b sv cap sl
+  have e (s : ℝ) (hs : s ∈ Ico 0 T) :
+      Computes s T Z (limiting S.card (Trace.ramp s T (Y v))) := by
+    refine limiting_eval S.card (U := Y v) (fun j => ⟨?_,rfl⟩)
+    exact (intervalIntegrable_iff_integrableOn_Ioc_of_le hs.2.le).mpr
+      ((i j).mono_set (Ioc_subset_Icc_self.trans (Icc_subset_Icc_left hs.1)))
+  refine ending ?_ dp dt (u.product_cont reg z g dp bound) (e 0 ⟨le_rfl,z⟩).time
+  intro s hs
+  have ps : s ∈ Ioo 0 T := ⟨dp.trans_lt hs.1,hs.2⟩
+  refine ramp_of_terms reg h.lower h.upper c bp bd dual hn growth w g m ps
+    (fun t ht => bound t ⟨(hs.1.trans ht.1).le,ht.2⟩) P j X Z ?_ (repr _ hs)
+    (Trace.ramp s T (Y v)) (r _ ps) (e s ⟨ps.1.le,ps.2⟩).eval.symm
+  exact fun N j => (intervalIntegrable_iff_integrableOn_Ioc_of_le hs.2.le).mpr
+    ((l N j).mono_set (Ioc_subset_Icc_self.trans (Icc_subset_Icc_left ps.1.le)))
+
+end KacLandau.Hierarchy.Bridge
+end
+end
+
 -- KacLandau
 section
 /-! # Kac's program for the Landau equation, ARMA 250, Article 72 (2026) -/
@@ -26380,6 +37024,31 @@ open scoped Topology ContDiff
 #check KacLandau.Appendix.initial_regularization
 #check KacLandau.Appendix.weak_from_classical
 #check KacLandau.IntegratedWeak.momentum_energy_law
+
+#check KacLandau.Hierarchy.Rows.split
+#check KacLandau.Hierarchy.Rows.weightedEdge_ibp
+#check KacLandau.Hierarchy.Rows.adjoint_terms
+#check KacLandau.Hierarchy.Rows.endpoint_ramps
+#check KacLandau.Hierarchy.Trace.Integrated.balance
+#check KacLandau.Hierarchy.Bridge.endpoint
+#check KacLandau.Hierarchy.regular_limit
+#check KacLandau.Hierarchy.joint_sequence
+#check KacLandau.Hierarchy.hierarchy_integrals
+#check KacLandau.SDE.Approx.exists_martingale_law
+#check KacLandau.SDE.Approx.PathSolution.uniform_fourth
+#check KacLandau.SDE.Approx.exists_continuous_process
+#check KacLandau.SDE.Approx.PathSolution.compensated_identity
+#check KacLandau.Barrier.Entropy.gaussian_balance
+#check KacLandau.Barrier.Entropy.cartesian_inequality
+#check KacLandau.Appendix.prepared_data
+#check KacLandau.Appendix.weak_entropy_from_classical
+#check KacLandau.Appendix.uniform_entropy_bound
+
+#check KacLandau.SDE.Approx.exists_martingale_process
+
+#check KacLandau.Hierarchy.Bridge.local_endpoint
+#check KacLandau.Barrier.Entropy.weak_scores
+#check KacLandau.Appendix.weak_score_solution
 
 #print axioms KacLandau.paper
 #print axioms KacLandau.Article.bounded_tests
@@ -26528,6 +37197,97 @@ open scoped Topology ContDiff
 #print axioms KacLandau.IntegratedWeak.momentum_energy
 #print axioms KacLandau.IntegratedWeak.product_momentum_energy
 #print axioms KacLandau.IntegratedWeak.normal_system
+#print axioms KacLandau.Hierarchy.Rows.split
+#print axioms KacLandau.Hierarchy.Rows.fourteen
+#print axioms KacLandau.Hierarchy.Rows.derivative
+#print axioms KacLandau.Hierarchy.Rows.scale_eq
+#print axioms KacLandau.Hierarchy.Rows.term_limit
+#print axioms KacLandau.Hierarchy.Rows.sum_limit
+#print axioms KacLandau.Hierarchy.Rows.mp_fill
+#print axioms KacLandau.Hierarchy.Rows.project_l2
+#print axioms KacLandau.Hierarchy.Rows.project_pair
+#print axioms KacLandau.Hierarchy.Rows.weights
+#print axioms KacLandau.Hierarchy.Rows.integrated_terms
+#print axioms KacLandau.Hierarchy.Rows.singular_terms
+#print axioms KacLandau.Hierarchy.Rows.average_major
+#print axioms KacLandau.Hierarchy.Rows.projected_slice
+#print axioms KacLandau.Hierarchy.Rows.SymmetricSlice.sym
+#print axioms KacLandau.Hierarchy.Rows.reduced_terms
+#print axioms KacLandau.Hierarchy.Rows.diffusion_square
+#print axioms KacLandau.Hierarchy.Rows.cross_square
+#print axioms KacLandau.Hierarchy.Rows.drift_test
+#print axioms KacLandau.Hierarchy.Rows.weightedEdge_identity
+#print axioms KacLandau.Hierarchy.Rows.weightedEdge_reference
+#print axioms KacLandau.Hierarchy.Rows.weightedEdge_ibp
+#print axioms KacLandau.Hierarchy.Rows.adjoint_edge_table
+#print axioms KacLandau.Hierarchy.Rows.adjoint_master
+#print axioms KacLandau.Hierarchy.Rows.adjoint_test
+#print axioms KacLandau.Hierarchy.Rows.SmoothTest.separable
+#print axioms KacLandau.Hierarchy.Rows.adjoint_terms
+#print axioms KacLandau.Hierarchy.Rows.fourteen_limits
+#print axioms KacLandau.Hierarchy.Rows.time_integrable
+#print axioms KacLandau.Hierarchy.Rows.endpoint_ramps
+#print axioms KacLandau.Hierarchy.Trace.distributional_trace
+#print axioms KacLandau.Hierarchy.Trace.Integrated.balance
+#print axioms KacLandau.Hierarchy.Trace.LocalTests.trace
+#print axioms KacLandau.Hierarchy.Trace.hierarchy_sequence
+#print axioms KacLandau.Hierarchy.Bridge.prefix_limit
+#print axioms KacLandau.Hierarchy.Bridge.ramp_convergence
+#print axioms KacLandau.Hierarchy.Bridge.signed_tests
+#print axioms KacLandau.Hierarchy.Bridge.product_domination
+#print axioms KacLandau.Hierarchy.Bridge.sequence
+#print axioms KacLandau.Hierarchy.Bridge.endpoint
+#print axioms KacLandau.Hierarchy.Version.symmetric_version
+#print axioms KacLandau.Hierarchy.Version.lift_scaled
+#print axioms KacLandau.Hierarchy.trace_variational
+#print axioms KacLandau.Hierarchy.strong_trace
+#print axioms KacLandau.Hierarchy.realized_profile
+#print axioms KacLandau.Hierarchy.StrongProfile.tests
+#print axioms KacLandau.Hierarchy.TestsLimit_unique
+#print axioms KacLandau.Hierarchy.regular_limit
+#print axioms KacLandau.Hierarchy.hierarchy_limits
+#print axioms KacLandau.Hierarchy.joint_extraction
+#print axioms KacLandau.Hierarchy.trace_integrated
+#print axioms KacLandau.Hierarchy.representatives_of_tests
+#print axioms KacLandau.Hierarchy.joint_sequence
+#print axioms KacLandau.Hierarchy.realized_sequence
+#print axioms KacLandau.Hierarchy.integrals_eq
+#print axioms KacLandau.Hierarchy.hierarchy_integrals
+#print axioms KacLandau.SDE.Approx.exists_path_solution
+#print axioms KacLandau.SDE.Approx.exists_martingale_law
+#print axioms KacLandau.SDE.Approx.PathSolution.particle_drift
+#print axioms KacLandau.SDE.Approx.PathSolution.particle_covariance
+#print axioms KacLandau.SDE.Approx.PathSolution.mean_square
+#print axioms KacLandau.SDE.Approx.PathSolution.test_continuity
+#print axioms KacLandau.SDE.Approx.vanishing_jumps
+#print axioms KacLandau.SDE.Approx.PathSolution.uniform_fourth
+#print axioms KacLandau.SDE.Approx.PathSolution.continuous_paths
+#print axioms KacLandau.SDE.Approx.velocity_joint
+#print axioms KacLandau.SDE.Approx.exists_continuous_process
+#print axioms KacLandau.SDE.Approx.PathSolution.generator_integrable
+#print axioms KacLandau.SDE.Approx.PathSolution.compensated_identity
+#print axioms KacLandau.Barrier.Entropy.gaussian_balance
+#print axioms KacLandau.Barrier.Entropy.entropy_inequality
+#print axioms KacLandau.Barrier.Entropy.identify_cartesian
+#print axioms KacLandau.Barrier.Entropy.cartesian_inequality
+#print axioms KacLandau.Appendix.InitialApproximation.joint_limit
+#print axioms KacLandau.Appendix.prepared_data
+#print axioms KacLandau.Appendix.Prepared.bounded_limit
+#print axioms KacLandau.Appendix.weak_entropy_from_classical
+#print axioms KacLandau.Appendix.uniform_entropy_bound
+#print axioms KacLandau.SDE.Approx.natural_history
+#print axioms KacLandau.SDE.Approx.PathSolution.martingale_of_modification
+#print axioms KacLandau.SDE.Approx.exists_martingale_process
+#print axioms KacLandau.Hierarchy.Bridge.ramp_of_terms
+#print axioms KacLandau.Hierarchy.Bridge.endpoint_of_products
+#print axioms KacLandau.Hierarchy.Bridge.local_endpoint
+#print axioms KacLandau.Barrier.Entropy.score_of_variational
+#print axioms KacLandau.Barrier.Entropy.weakScore_exists
+#print axioms KacLandau.Barrier.Entropy.minimal_score
+#print axioms KacLandau.Barrier.Entropy.weak_scores
+#print axioms KacLandau.Barrier.Entropy.weak_pairing_continuous
+#print axioms KacLandau.Barrier.Entropy.scores_on_interval
+#print axioms KacLandau.Appendix.weak_score_solution
 
 section
 open KacLandau.Article
