@@ -4,6 +4,8 @@ Xuanrui Feng and Zhenfu Wang, [*Kac’s Program for the Landau Equation*](https:
 
 This repository formalizes the main results of §1.3 (pp. 8–10) in Lean 4 with Mathlib. The numbering agrees with [arXiv:2506.14309v2](https://arxiv.org/html/2506.14309v2#S1.SS3). The proofs cover all interaction exponents $-3\leq\gamma\leq1$ in three dimensions, including the Coulomb case $\gamma=-3$.
 
+For the particle SDE, correlation hierarchy and viscosity argument, see [the guide to the original proof](OriginalProof.md). It distinguishes the verified steps from the remaining analytic hypotheses.
+
 **Start with [Article.lean](KacLandau/Article.lean).** The theorem `KacLandau.paper` spells out the hypotheses and returns [`UniformChaos`](KacLandau/UniformResults.lean). All four limits hold uniformly in time on every finite interval $[0,T]$. The table gives the statements at a fixed time $t\in[0,T]$ and omits the namespace `KacLandau`.
 
 | Paper | Lean theorem | Conclusion as $N\to\infty$ |
@@ -84,7 +86,19 @@ As in [§1.3](https://arxiv.org/html/2506.14309v2#S1.SS3), the main results take
 - [`MaxwellMolecules.well_posed`](KacLandau/Example.lean) proves existence and uniqueness for the particle equation with product initial data when $\gamma=0$. In this case `MaxwellMolecules.uniform` applies to a given weak solution without a uniqueness hypothesis.
 - [`Equilibrium.solution`](KacLandau/Maxwell.lean) and [`Equilibrium.particle`](KacLandau/Stationary.lean) give the Maxwellian equilibrium and its product equilibrium throughout the parameter range. For $\gamma=0$, [`Equilibrium.example_all`](KacLandau/Example.lean) applies `paper` directly with $T>0$ as its only input.
 
-The [proof map](ProofMap.md) explains the argument. The probabilistic part draws on Toan T. Nguyen’s [*Tensorization Defect in Meanfield Regimes*, §2](https://arxiv.org/html/2612.18937v1#S2). It uses the defect of the product law and contiguity to obtain the limits. All estimates and probabilistic arguments needed for these results are proved here. The project does not reproduce every step of the paper’s hierarchy argument, SDE construction or appendices.
+The [proof map](ProofMap.md) explains the argument. The probabilistic part draws on Toan T. Nguyen’s [*Tensorization Defect in Meanfield Regimes*, §2](https://arxiv.org/html/2612.18937v1#S2). It uses the defect of the product law and contiguity to obtain the limits. All estimates and probabilistic arguments needed for these results are proved here.
+
+### Following the original proof
+
+The [section-by-section guide](OriginalProof.md) links the proofs to the corresponding displays in arXiv v2 and records the changes to the initial regularization, barrier and entropy coefficients.
+
+| Topic | Verified results | Remaining inputs |
+| --- | --- | --- |
+| §§2 and 4 | [Simultaneous weak compactness](KacLandau/HierarchyCompactLimit.lean), [finite tested hierarchy](KacLandau/HierarchyPairs.lean), [terminal data](KacLandau/HierarchyTerminalLimit.lean), [energy uniqueness](KacLandau/HierarchyEnergyFinal.lean) and [full-sequence reduction](KacLandau/HierarchyConvergence.lean) | Identification of the individual contractions, regularity of the limiting hierarchy and its terminal trace |
+| §1.2 | [Brownian paths](KacLandau/Wiener.lean), [independent initial data](KacLandau/SDEInitial.lean), [generator](KacLandau/SDEGenerator.lean), [pathwise conservation and the master equation](KacLandau/SDE.lean) | Construction of general interacting trajectories satisfying the stated Itô expansion |
+| Appendix A | [Normalized approximation](KacLandau/AppendixInitial.lean), [maximum principle and mass](KacLandau/BarrierAppendix.lean), [viscosity limit](KacLandau/ViscosityLimit.lean), [joint momentum and energy law](KacLandau/AppendixInvariants.lean), [entropy lower bound and dissipation](KacLandau/BarrierEntropyEnergy.lean) | Classical solvability, general weak uniqueness, regularized entropy estimates, identification of the weak dissipation and Fisher monotonicity |
+
+Independently, [Article.all_positive_levels](KacLandau/HierarchyAllLevels.lean) proves strong decay of the binomially weighted correlations of the collision-walk dual, uniformly in time, for every choice of positive level as a function of the particle number.
 
 ## Building and checking the proofs
 
@@ -120,6 +134,6 @@ The default is two concurrent compilation jobs. To resume an interrupted check, 
 
 The project was checked using both `lake --no-cache build KacLandau` and the independent module build in `verify.py`. The kernel replays of the two builds agreed byte for byte. The [modular interface output](audit/statements.log) and [standalone output](audit/standalone.log) also agree byte for byte and show the hypotheses and conclusions printed by Lean.
 
-The [kernel replay](audit/kernel.log) covers 169 local modules and 3,319 distinct declarations, including 2,523 theorems. It separately checks eight repeated proofs of identically named theorems. The dependency closures of the [58 public theorems](audit/roots.txt) and of all local declarations use only `propext`, `Classical.choice` and `Quot.sound`. There are no custom axioms or unfinished proofs.
+The [kernel replay](audit/kernel.log) covers 245 local modules and 4,467 distinct declarations, including 3,355 theorems. It separately checks 13 repeated proofs of identically named theorems. The dependency closures of the [147 audited theorems](audit/roots.txt) and of all local declarations use only `propext`, `Classical.choice` and `Quot.sound`. The checked declarations use no custom axioms or proof placeholders.
 
 The [full report](audit/verification.json) records the toolchain, dependencies, compiler flags, source hashes and log hashes. The [input record](audit/inputs.json) includes the hashes of the arXiv source files. The recorded verification platform is macOS ARM64. No Linux container check is claimed.

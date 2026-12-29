@@ -36,6 +36,30 @@ open scoped Topology ContDiff
 #check KacLandau.Equilibrium.solution
 #check KacLandau.Equilibrium.example_all
 
+#check KacLandau.Hierarchy.finite_hierarchy
+#check KacLandau.Hierarchy.external_kernel
+#check KacLandau.Hierarchy.distributional_limit
+#check KacLandau.Hierarchy.lemma_4_4
+#check KacLandau.Hierarchy.uniqueness_of_variational
+#check KacLandau.Hierarchy.Compactness.lemma_2_5
+#check KacLandau.Hierarchy.Compactness.full_sequence
+#check KacLandau.Wiener.brownian
+#check KacLandau.Wiener.channels
+#check KacLandau.Article.all_positive_levels
+#check KacLandau.SDE.iid_source
+#check KacLandau.SDE.random_diagonal
+#check KacLandau.Article.sde
+#check KacLandau.SDE.single_particle_master
+#check KacLandau.SDE.stationary_diagonal
+#check KacLandau.Barrier.Approximation.converges
+#check KacLandau.Barrier.proposition_A_1
+#check KacLandau.Barrier.Entropy.production_eq_root
+#check KacLandau.Barrier.Entropy.classical_entropy
+#check KacLandau.Appendix.printed_mass_obstruction
+#check KacLandau.Appendix.initial_regularization
+#check KacLandau.Appendix.weak_from_classical
+#check KacLandau.IntegratedWeak.momentum_energy_law
+
 #print axioms KacLandau.paper
 #print axioms KacLandau.Article.bounded_tests
 #print axioms KacLandau.Article.sqrt_version
@@ -94,6 +118,95 @@ open scoped Topology ContDiff
 #print axioms KacLandau.Represents.signed_weak
 #print axioms KacLandau.volume_backward_limit
 #print axioms KacLandau.Duality.product_limit
+#print axioms KacLandau.Hierarchy.contrast_quadratic
+#print axioms KacLandau.Hierarchy.marginal_count
+#print axioms KacLandau.Hierarchy.contrast_rhs
+#print axioms KacLandau.Hierarchy.correlation_hierarchy
+#print axioms KacLandau.Hierarchy.marginal_test
+#print axioms KacLandau.Hierarchy.product_domain
+#print axioms KacLandau.Hierarchy.mixed_time
+#print axioms KacLandau.Hierarchy.marginal_weak
+#print axioms KacLandau.Hierarchy.cumulant_weak
+#print axioms KacLandau.Hierarchy.finite_hierarchy
+#print axioms KacLandau.Hierarchy.external_kernel
+#print axioms KacLandau.Hierarchy.weak_time
+#print axioms KacLandau.Hierarchy.distributional_limit
+#print axioms KacLandau.Hierarchy.marginal_terminal
+#print axioms KacLandau.Hierarchy.cumulant_terminal
+#print axioms KacLandau.Hierarchy.terminalScaled_eq
+#print axioms KacLandau.Hierarchy.terminalScaled_memLp
+#print axioms KacLandau.Hierarchy.lemma_4_4
+#print axioms KacLandau.Hierarchy.terminal_l2
+#print axioms KacLandau.Hierarchy.sameLevel_bound
+#print axioms KacLandau.Hierarchy.higherLevel_bound
+#print axioms KacLandau.Hierarchy.diffusionCost_nonneg
+#print axioms KacLandau.Hierarchy.production_lower
+#print axioms KacLandau.Hierarchy.energy_uniqueness
+#print axioms KacLandau.Hierarchy.interaction_control
+#print axioms KacLandau.Hierarchy.derivative_of_testPair
+#print axioms KacLandau.Hierarchy.VariationalSolution.balance
+#print axioms KacLandau.Hierarchy.uniqueness_of_balance
+#print axioms KacLandau.Hierarchy.uniqueness_of_variational
+#print axioms KacLandau.Hierarchy.vanishing_of_finalData
+#print axioms KacLandau.Hierarchy.Scaling.coefficient_limit
+#print axioms KacLandau.Hierarchy.Scaling.twoHigher_limit
+#print axioms KacLandau.Hierarchy.Scaling.tested_limit
+#print axioms KacLandau.Hierarchy.Scaling.correlationRhs_limit
+#print axioms KacLandau.Hierarchy.Compactness.simultaneous
+#print axioms KacLandau.Hierarchy.Compactness.weighted
+#print axioms KacLandau.Hierarchy.Compactness.projected_control
+#print axioms KacLandau.Hierarchy.Compactness.cluster_subsequence
+#print axioms KacLandau.Hierarchy.Compactness.lemma_2_5
+#print axioms KacLandau.Hierarchy.Compactness.terminal_weak
+#print axioms KacLandau.Hierarchy.Compactness.full_sequence
+#print axioms KacLandau.Wiener.finite_law
+#print axioms KacLandau.Wiener.brownian
+#print axioms KacLandau.Wiener.measurable_version
+#print axioms KacLandau.Wiener.paths
+#print axioms KacLandau.Wiener.channels
+#print axioms KacLandau.Article.all_positive_levels
+#print axioms KacLandau.SDE.iid_source
+#print axioms KacLandau.SDE.random_diagonal
+#print axioms KacLandau.Article.sde
+#print axioms KacLandau.SDE.sigma_psd
+#print axioms KacLandau.SDE.sigma_covariance
+#print axioms KacLandau.SDE.generator_eq_master
+#print axioms KacLandau.SDE.Z_brownian
+#print axioms KacLandau.SDE.independent_grids
+#print axioms KacLandau.SDE.ItoExpansion.momentum_energy
+#print axioms KacLandau.SDE.ItoExpansion.particle_equation
+#print axioms KacLandau.SDE.ItoExpansion.master_equation
+#print axioms KacLandau.SDE.single_particle_master
+#print axioms KacLandau.SDE.stationary_diagonal
+#print axioms KacLandau.Domain.edge_integrable
+#print axioms KacLandau.Barrier.regularized_lOne
+#print axioms KacLandau.Barrier.Along.compact
+#print axioms KacLandau.Barrier.Along.uniform
+#print axioms KacLandau.Barrier.Approximation.exists_limit
+#print axioms KacLandau.Barrier.Approximation.converges
+#print axioms KacLandau.Barrier.maximum_principle
+#print axioms KacLandau.Barrier.ClassicalSolution.unique
+#print axioms KacLandau.Barrier.ClassicalSolution.weak
+#print axioms KacLandau.Barrier.proposition_A_1
+#print axioms KacLandau.Barrier.ClassicalSolution.energy_identity
+#print axioms KacLandau.Barrier.entropy_lower
+#print axioms KacLandau.Barrier.Entropy.production_eq_cartesian
+#print axioms KacLandau.Barrier.Entropy.production_eq_root
+#print axioms KacLandau.Barrier.Entropy.Convergence.lower
+#print axioms KacLandau.Barrier.Entropy.classical_entropy
+#print axioms KacLandau.Appendix.printed_mass_lower
+#print axioms KacLandau.Appendix.printed_mass_obstruction
+#print axioms KacLandau.Appendix.initial_regularization
+#print axioms KacLandau.Appendix.InitialApproximation.tensor_lOne
+#print axioms KacLandau.Appendix.InitialApproximation.tensor_gaussian
+#print axioms KacLandau.Appendix.InitialApproximation.limit
+#print axioms KacLandau.Appendix.weak_from_classical
+#print axioms KacLandau.IntegratedWeak.invariant_law
+#print axioms KacLandau.IntegratedWeak.momentum_energy_law
+#print axioms KacLandau.IntegratedWeak.momentum_mean
+#print axioms KacLandau.IntegratedWeak.momentum_energy
+#print axioms KacLandau.IntegratedWeak.product_momentum_energy
+#print axioms KacLandau.IntegratedWeak.normal_system
 
 section
 open KacLandau.Article

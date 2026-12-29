@@ -162,6 +162,199 @@ KacLandau.Equilibrium.solution {γ : ℝ} (a : -3 ≤ γ) (b : γ ≤ 1) :
   SmoothSolution γ Equilibrium.cap (fun x => Equilibrium.law) fun x x_1 => 0
 KacLandau.Equilibrium.example_all {T : ℝ} (p : 0 < T) :
   UniformChaos T (fun n x => Equilibrium.law.tensor n) fun x => Equilibrium.law
+KacLandau.Hierarchy.finite_hierarchy {N : ℕ} {γ t T : ℝ} {g : Hierarchy.Factors N} {f : Curve} {a : ScalarField}
+  {W : ℝ → Test (Config N)} {w : Test (Config N)} (hN : 0 < N) (p : ∀ (i : Fin N), Profile (g i).val) (h : Regular f a)
+  (lo : -3 ≤ γ) (hi : γ ≤ 1) (r : Represents γ T w W) (ht : t ∈ Ioo 0 T) (s : Hierarchy.Labels N) :
+  have A := Hierarchy.L γ g (f t) (W t);
+  have B := Hierarchy.D g (f t) (a t) (W t);
+  HasDerivAt (fun u => ∫ (x : Config N), Cluster.marginal (f u).prob (W u).val s x ∂(Hierarchy.product g).prob)
+      (Hierarchy.marginalRhs (Hierarchy.innerBlock A) (Hierarchy.mixedBlock A) (Hierarchy.externalBlock A B)
+        (Hierarchy.timeBlock B) s)
+      t ∧
+    HasDerivAt (fun u => ∫ (x : Config N), Cluster.cumulant (f u).prob (W u).val s x ∂(Hierarchy.product g).prob)
+      (Hierarchy.correlationRhs (Cluster.contrast (Hierarchy.innerBlock A)) (Cluster.contrast (Hierarchy.mixedBlock A))
+        (Cluster.contrast (Hierarchy.externalBlock A B)) (Cluster.contrast (Hierarchy.timeBlock B)) s)
+      t
+KacLandau.Hierarchy.external_kernel {N : ℕ} {γ t : ℝ} {g : Hierarchy.Factors N} {f : Curve} {a : ScalarField}
+  (h : Reference γ f a) (ht : 0 < t) (lo : -3 ≤ γ) (hi : γ ≤ 1) (p : ∀ (i : Fin N), Profile (g i).val)
+  (s : Hierarchy.Labels N) (W : Test (Config N)) :
+  Hierarchy.externalBlock (Hierarchy.L γ g (f t) W) (Hierarchy.D g (f t) (a t) W) s =
+    (∫ (x : Config N),
+        Hierarchy.hiddenKernel γ (f t) (a t) s x * W.val x ∂(Hierarchy.product (Hierarchy.mix g s (f t))).prob) /
+      (↑(Finset.card sᶜ) * (↑(Finset.card sᶜ) - 1))
+KacLandau.Hierarchy.distributional_limit.{u_1} {a b γ T : ℝ} {η η' : ℝ → ℝ} {f : Curve} {d : ScalarField} {ι : Type u_1}
+  {l : Filter ι} [l.NeBot] {K : ι → ℕ} (growth : Tendsto K l atTop) (n : ℕ) (h : Regular f d) (lo : -3 ≤ γ) (hi : γ ≤ 1)
+  (hab : a ≤ b) (inside : Icc a b ⊆ Ioo 0 T) (test : Hierarchy.TimeTest η η' a b)
+  (g : (j : ι) → Hierarchy.Factors (K j)) (p : ∀ (j : ι) (i : Fin (K j)), Profile (g j i).val)
+  (W : (j : ι) → ℝ → Test (Config (K j))) (w : (j : ι) → Test (Config (K j)))
+  (r : ∀ (j : ι), Represents γ T (w j) (W j)) (s : (j : ι) → Hierarchy.Labels (K j))
+  (hs : ∀ᶠ (j : ι) in l, Finset.card (s j) = n) (u : ι → ℝ → Hierarchy.Scaling.Term → ℝ)
+  (split : ∀ᶠ (j : ι) in l, ∀ t ∈ Icc a b, Hierarchy.Contractions γ (g j) (W j) f d (s j) t (u j t))
+  (int : ∀ᶠ (j : ι) in l, ∀ (i : Hierarchy.Scaling.Term), IntervalIntegrable (fun t => u j t i) volume a b)
+  {v : Hierarchy.Scaling.Term → ℝ}
+  (con :
+    ∀ (i : Hierarchy.Scaling.Term),
+      Tendsto (fun j => Hierarchy.Scaling.rescale n (K j) (fun k => Hierarchy.timePair a b η fun t => u j t k) i) l
+        (𝓝 (v i)))
+  {x : ℝ}
+  (cx :
+    Tendsto
+      (fun j =>
+        Hierarchy.Scaling.weight (K j) n * Hierarchy.timePair a b η' (Hierarchy.testedCumulant (g j) (W j) f (s j)))
+      l (𝓝 x)) :
+  -x = Hierarchy.Scaling.limiting n v
+KacLandau.Hierarchy.lemma_4_4 {μ : Measure Velocity} [IsProbabilityMeasure μ] {φ : Velocity → ℝ} {B : ℝ}
+  (h : Integrable φ μ) (b : ∀ (v : Velocity), |φ v| ≤ B) (k n : ℕ) :
+  TendstoUniformly (Hierarchy.terminalScaled μ k φ n) (fun x => Hierarchy.finalData μ k φ n) atTop
+KacLandau.Hierarchy.uniqueness_of_variational {γ T M : ℝ} {f : Curve} {a : ScalarField} {C : Hierarchy.Levels}
+  (h : SmoothSolution γ M f a) (info : FiniteFisher γ (f 0)) (moment : HighMoment γ (f 0)) (p : 0 < T)
+  (v : Hierarchy.VariationalSolution γ T f a C)
+  (bound : ∃ B, ∀ (n : ℕ), ∀ᵐ (t : ℝ) ∂volume.restrict (Icc 0 T), Hierarchy.levelEnergy f C n t ≤ B)
+  (terminal : ∀ (n : ℕ), C n T =ᵐ[law n (f T).prob] 0) (t : ℝ) : t ∈ Icc 0 T → ∀ (n : ℕ), C n t =ᵐ[law n (f t).prob] 0
+KacLandau.Hierarchy.Compactness.lemma_2_5 {μ : Measure ℝ} [IsFiniteMeasure μ] {f : Curve}
+  {Φ : Hierarchy.Compactness.Family} {B : ℝ}
+  (h :
+    ∀ (N : ℕ),
+      ∀ᵐ (t : ℝ) ∂μ,
+        Measurable (Φ N t) ∧
+          (∀ (x : Config N), |Φ N t x| ≤ B) ∧ ∀ (σ : Perm N) (x : Fin N → Velocity), Φ N t (x ∘ ⇑σ) = Φ N t x)
+  (m :
+    ∀ (n N : ℕ),
+      AEStronglyMeasurable (Hierarchy.Compactness.lift f (Hierarchy.Compactness.scaled f Φ n N)) (μ.prod volume)) :
+  ∃ φ v,
+    StrictMono φ ∧
+      ∀ (n : ℕ),
+        (∀ᵐ (t : ℝ) ∂μ,
+            MemLp (v n t) 2 (law n (f t).prob) ∧ ∫ (x : Fin n → Velocity), v n t x ^ 2 ∂law n (f t).prob ≤ B ^ 2) ∧
+          ∀ (g : ℝ → Config n → ℝ),
+            Hierarchy.Compactness.MixedTest μ volume (Hierarchy.Compactness.lift f g) →
+              Integrable (Hierarchy.Compactness.timePair f (v n) g) μ ∧
+                Tendsto
+                    (fun j =>
+                      ∫ (t : ℝ), Hierarchy.Compactness.timePair f (Hierarchy.Compactness.scaled f Φ n (φ j)) g t ∂μ)
+                    atTop (𝓝 (∫ (t : ℝ), Hierarchy.Compactness.timePair f (v n) g t ∂μ)) ∧
+                  Tendsto
+                    (fun j =>
+                      √(↑(φ j) ^ n) *
+                        ∫ (t : ℝ),
+                          Hierarchy.Compactness.timePair f
+                            (fun s => Hierarchy.Compactness.projected (f s).prob (Φ (φ j) s) n) g t ∂μ)
+                    atTop (𝓝 (√↑n.factorial * ∫ (t : ℝ), Hierarchy.Compactness.timePair f (v n) g t ∂μ))
+KacLandau.Hierarchy.Compactness.full_sequence {γ T M B A : ℝ} {f : Curve} {a : ScalarField}
+  {Φ : Hierarchy.Compactness.Family} {k n : ℕ} {φ : Velocity → ℝ} (h : SmoothSolution γ M f a)
+  (info : FiniteFisher γ (f 0)) (moment : HighMoment γ (f 0)) (p : 0 < T) (test : Integrable φ (f T).prob)
+  (b : ∀ (v : Velocity), |φ v| ≤ A)
+  (bd :
+    ∀ (N : ℕ),
+      ∀ᵐ (t : ℝ) ∂volume.restrict (Icc 0 T),
+        Measurable (Φ N t) ∧
+          (∀ (x : Config N), |Φ N t x| ≤ B) ∧ ∀ (ρ : Perm N) (x : Fin N → Velocity), Φ N t (x ∘ ⇑ρ) = Φ N t x)
+  (m :
+    ∀ (r N : ℕ),
+      AEStronglyMeasurable (Hierarchy.Compactness.lift f (Hierarchy.Compactness.scaled f Φ r N))
+        ((volume.restrict (Icc 0 T)).prod volume))
+  (idn : Hierarchy.Compactness.Identifies γ T f a Φ k φ) (hn : 0 < n) (g : ℝ → Config n → ℝ)
+  (j : Hierarchy.Compactness.MixedTest (volume.restrict (Icc 0 T)) volume (Hierarchy.Compactness.lift f g)) :
+  Tendsto (fun N => ∫ (t : ℝ) in Icc 0 T, Hierarchy.Compactness.timePair f (Hierarchy.Compactness.scaled f Φ n N) g t)
+    atTop (𝓝 0)
+KacLandau.Wiener.brownian : ProbabilityTheory.IsBrownianReal Wiener.version Wiener.law
+KacLandau.Wiener.channels (n : ℕ) (I : SDE.Channel n → Finset NNReal) :
+  (∀ (c : SDE.Channel n),
+      ProbabilityTheory.IsBrownianReal (SDE.driver Wiener.version c) (SDE.productLaw n Wiener.law)) ∧
+    ProbabilityTheory.iIndepFun (fun c «ω» => (I c).restrict fun t => SDE.driver Wiener.version c t «ω»)
+        (SDE.productLaw n Wiener.law) ∧
+      ∀ (i j : Fin n) (a : Axis),
+        i ≠ j → ProbabilityTheory.IsBrownianReal (SDE.Z Wiener.version i j a) (SDE.productLaw n Wiener.law)
+KacLandau.Article.all_positive_levels {γ T M : ℝ} {f : Curve} {a : ScalarField} {F : Ensemble}
+  (h : SmoothSolution γ M f a) (sys : CbFamily γ T (f 0) F) (info : FiniteFisher γ (f 0)) (moment : HighMoment γ (f 0))
+  (p : 0 < T) {k : ℕ} (hk : 0 < k) {φ : Velocity → ℝ} (d : Continuous φ) {B : ℝ} (bp : 0 < B)
+  (b : ∀ (v : Velocity), |φ v| ≤ B) :
+  ∃ W,
+    Duality.IsDual γ T (Duality.observable k d bp b) W ∧
+      ∀ (r : ℕ → ℕ),
+        (∀ (N : ℕ), 0 < r N) →
+          TendstoUniformlyOn
+            (fun N t =>
+              ∫ (x : Fin (r N) → Velocity),
+                Hierarchy.Compactness.scaled f (fun j s => Duality.signed k B (W j s)) (r N) N t x ^
+                  2 ∂law (r N) (f t).prob)
+            (fun x => 0) atTop (Icc 0 T)
+KacLandau.SDE.iid_source (n : ℕ) (f₀ : PDF Velocity) :
+  have μ := SDE.source n (f₀.tensor n).prob;
+  ProbabilityTheory.HasLaw Prod.fst (law n f₀.prob) μ ∧
+    ProbabilityTheory.IndepFun Prod.fst (fun «ω» c t => SDE.W c t «ω») μ ∧
+      (∀ (c : SDE.Channel n), ProbabilityTheory.IsBrownianReal (SDE.W c) μ) ∧
+        ProbabilityTheory.iIndepFun (fun c «ω» t => SDE.W c t «ω») μ
+KacLandau.SDE.random_diagonal (n : ℕ) (γ T : ℝ) (ν : Measure Velocity) [IsProbabilityMeasure ν] :
+  SDE.ItoExpansion γ T (fun x «ω» x_1 => «ω».1) SDE.W (SDE.source n ν)
+KacLandau.Article.sde.{u_1} {n : ℕ} {Ω : Type u_1} [MeasurableSpace Ω] {P : Measure Ω} [IsProbabilityMeasure P]
+  {γ T : ℝ} {V : ℝ → Ω → Config n} {W : SDE.Channel n → NNReal → Ω → ℝ} (h : SDE.ItoExpansion γ T V W P) (l : -3 ≤ γ)
+  (u : γ ≤ 1) (p : 0 ≤ T) {F : ℝ → PDF (Config n)} {f₀ : PDF Velocity}
+  (laws : ∀ t ∈ Icc 0 T, ProbabilityTheory.HasLaw (V t) (F t).prob P)
+  (initial : ProbabilityTheory.HasLaw (V 0) (f₀.tensor n).prob P)
+  (bounded : ∃ M, ∀ᵐ (t : ℝ) ∂volume.restrict (Icc 0 T), ∀ᵐ (x : Config n), (F t).val x ≤ M) :
+  (∀ (i : Fin n) (a : Axis),
+      ∀ t ∈ Icc 0 T,
+        TendstoInMeasure P (SDE.particleSum γ V W i a t) atTop fun «ω» =>
+          (V t «ω» i).ofLp a - (V 0 «ω» i).ofLp a -
+            ∫ (s : ℝ) in Ioc 0 t, 2 / ↑n * ∑ j, drift γ (V s «ω» i - V s «ω» j) a) ∧
+    IntegratedWeak (landauMaster γ n) T (f₀.tensor n) F ∧
+      ∀ᵐ («ω» : Ω) ∂P,
+        ∀ t ∈ Icc 0 T, SDE.momentum (V t «ω») = SDE.momentum (V 0 «ω») ∧ energy (V t «ω») = energy (V 0 «ω»)
+KacLandau.SDE.single_particle_master {γ T : ℝ} (l : -3 ≤ γ) (u : γ ≤ 1) (p : 0 ≤ T) (Q : PDF (Config 1)) {M : ℝ}
+  (b : ∀ᵐ (x : Config 1), Q.val x ≤ M) : IntegratedWeak (landauMaster γ 1) T Q fun x => Q
+KacLandau.SDE.stationary_diagonal.{u_1} {Ω : Type u_1} [MeasurableSpace Ω] {P : Measure Ω} [IsProbabilityMeasure P]
+  (γ T : ℝ) (n : ℕ) (z : Velocity) {B : NNReal → Ω → ℝ} (b : ProbabilityTheory.IsBrownianReal B P)
+  (m : ∀ (t : NNReal), Measurable (B t)) : SDE.ItoExpansion γ T (fun x x_1 x_2 => z) (SDE.driver B) (SDE.productLaw n P)
+KacLandau.Barrier.Approximation.converges {n : ℕ} {T γ M : ℝ} {χ : ℝ → ℝ} {P : ℕ → PDF (Config n)}
+  {F : ℕ → ℝ → PDF (Config n)} {G : ℝ → PDF (Config n)} {P₀ : PDF (Config n)} (h : Barrier.Approximation γ χ T P F)
+  (cut : Barrier.Truncation χ) (lo : -3 ≤ γ) (hi : γ ≤ 1) (initial : WeakTests P atTop P₀) (hc : 0 < M)
+  (p₀ : ∀ᵐ (x : Config n), P₀.val x ≤ M) (cap : ∀ (m : ℕ), ∀ t ∈ Icc 0 T, ∀ᵐ (x : Config n), (F m t).val x ≤ M)
+  (p : 0 < T) (unique : UniqueIntegrated (landauMaster γ n) T P₀ G) {φ : Config n → ℝ} (i : Integrable φ volume) :
+  TendstoUniformlyOn (fun m t => ∫ (x : Config n), φ x ∂(F m t).prob) (fun t => ∫ (x : Config n), φ x ∂(G t).prob) atTop
+    (Icc 0 T)
+KacLandau.Barrier.proposition_A_1 {n : ℕ} {γ ε T t B : ℝ} {χ : ℝ → ℝ} {F : ℝ → Config n → ℝ}
+  (a : Barrier.ClassicalSolution γ ε χ T F) (hε : 0 < ε) (hχ : ∀ (r : ℝ), 0 ≤ χ r) (χc : Continuous χ)
+  (χz : ∀ r ≤ 1, 0 ≤ r → χ r = 0)
+  (c : ContinuousOn (fun p => Barrier.regularized γ ε χ n (F p.1) p.2) (Icc 0 T ×ˢ univ)) (i : Integrable (F 0) volume)
+  (init : ∀ (x : Config n), F 0 x ∈ Icc 0 B) (ht : t ∈ Icc 0 T) :
+  (∀ (x : Config n), F t x ∈ Icc 0 B) ∧ Integrable (F t) volume ∧ ∫ (x : Config n), |F t x| = ∫ (x : Config n), |F 0 x|
+KacLandau.Barrier.Entropy.production_eq_root {n : ℕ} {γ ε : ℝ} {χ : ℝ → ℝ} {g : PDF (Config n)}
+  (h : Barrier.Entropy.Regular γ ε χ g) :
+  Barrier.Entropy.production γ ε χ g = 4 * ∫ (x : Config n), Barrier.Entropy.rootDensity γ ε χ g x
+KacLandau.Barrier.Entropy.classical_entropy {n : ℕ} {γ T t : ℝ} {χ : ℝ → ℝ} {P : PDF (Config n)}
+  {F : ℕ → ℝ → PDF (Config n)} {G : ℝ → PDF (Config n)} {M : ℝ} (h : Barrier.Approximation γ χ T (fun m => F m 0) F)
+  (a : IntegratedWeak (landauMaster γ n) T P G) (cut : Barrier.Entropy.Cut χ) (ht : t ∈ Icc 0 T)
+  (b : ∀ (m : ℕ), Barrier.ClassicalSolution γ (radius m) χ T fun s => (F m s).val)
+  (d : ∀ (m : ℕ), ContinuousOn (fun p => Barrier.regularized γ (radius m) χ n (F m p.1).val p.2) (Icc 0 T ×ˢ univ))
+  (hm : 1 ≤ M) (cap : ∀ (m : ℕ) (x : Config n), (F m 0).val x ≤ M) (q : ∀ (x : Config n), (G t).val x ≤ M)
+  (i : ∀ (m : ℕ), Integrable energy (F m 0).prob) (j : Integrable energy (G 0).prob)
+  (e : Tendsto (fun m => ∫ (x : Config n), energy x ∂(F m 0).prob) subnet (𝓝 (∫ (x : Config n), energy x ∂(G 0).prob)))
+  (lim :
+    ∀ (φ : Config n → ℝ),
+      Integrable φ volume →
+        TendstoUniformlyOn (fun m t => ∫ (x : Config n), φ x ∂(F m t).prob) (fun t => ∫ (x : Config n), φ x ∂(G t).prob)
+          subnet (Icc 0 T))
+  (reg : ∀ (m : ℕ), ∀ s ∈ Ioc 0 T, Barrier.Entropy.Regular γ (radius m) χ (F m s))
+  (finite : ∀ (m : ℕ), IntegrableOn (fun s => Barrier.Entropy.production γ (radius m) χ (F m s)) (Ioc 0 T) volume)
+  (balance : Barrier.Entropy.Balance γ χ F t) (initial : Tendsto (fun m => (F m 0).entropy) subnet (𝓝 (G 0).entropy)) :
+  IsLUB (⋃ k, Barrier.Entropy.costs γ G t k) (Barrier.Entropy.dissipation γ G t) ∧
+    0 ≤ Barrier.Entropy.dissipation γ G t ∧
+      Barrier.Entropy.dissipation γ G t ≤ liminf (Barrier.Entropy.total γ χ F t) subnet ∧
+        (G t).entropy + Barrier.Entropy.dissipation γ G t ≤ (G 0).entropy
+KacLandau.Appendix.printed_mass_obstruction {χ : ℝ → ℝ} (d : Continuous χ) (cut : ∀ r ∈ Icc 0 1, χ r = 0)
+  (bound : ∀ (r : ℝ), 0 ≤ r → χ r ∈ Icc 0 1) (far : ∀ (r : ℝ), 2 ≤ r → χ r = 1) {g : ℝ → Velocity → ℝ}
+  (p : ∀ (ε : ℝ), 0 < ε → ∀ (v : Velocity), 0 ≤ g ε v) (i : ∀ (ε : ℝ), 0 < ε → Integrable (g ε) volume) :
+  Tendsto (fun ε => ∫ (v : Velocity), Appendix.printedInitial χ (g ε) ε v) (𝓝[>] 0) atTop
+KacLandau.Appendix.initial_regularization {M : ℝ} (P : PDF Velocity) (m : 0 ≤ M) (b : ∀ᵐ (v : Velocity), P.val v ≤ M) :
+  ∃ Q, Appendix.InitialApproximation P M Q ∧ ∀ (n : ℕ), WeakTests (fun j => (Q j).tensor n) atTop (P.tensor n)
+KacLandau.Appendix.weak_from_classical {n : ℕ} {γ T M : ℝ} (sol : Appendix.ClassicalSolvability γ T n) (lo : -3 ≤ γ)
+  (hi : γ ≤ 1) (p : 0 ≤ T) (P : PDF Velocity) (m : 0 ≤ M) (b : ∀ᵐ (v : Velocity), P.val v ≤ M) :
+  ∃ G, IntegratedWeak (landauMaster γ n) T (P.tensor n) G
+KacLandau.IntegratedWeak.momentum_energy_law {n : ℕ} {γ T t : ℝ} {P : PDF (Config n)} {F : ℝ → PDF (Config n)}
+  (h : IntegratedWeak (landauMaster γ n) T P F) (ht : t ∈ Icc 0 T) :
+  Measure.map (fun x => (SDE.momentum x, energy x)) (F t).prob =
+    Measure.map (fun x => (SDE.momentum x, energy x)) P.prob
 'KacLandau.paper' depends on axioms: [propext, Classical.choice, Quot.sound]
 'KacLandau.Article.bounded_tests' depends on axioms: [propext, Classical.choice, Quot.sound]
 'KacLandau.Article.sqrt_version' depends on axioms: [propext, Classical.choice, Quot.sound]
@@ -220,3 +413,92 @@ KacLandau.Equilibrium.example_all {T : ℝ} (p : 0 < T) :
 'KacLandau.Represents.signed_weak' depends on axioms: [propext, Classical.choice, Quot.sound]
 'KacLandau.volume_backward_limit' depends on axioms: [propext, Classical.choice, Quot.sound]
 'KacLandau.Duality.product_limit' depends on axioms: [propext, Classical.choice, Quot.sound]
+'KacLandau.Hierarchy.contrast_quadratic' depends on axioms: [propext, Classical.choice, Quot.sound]
+'KacLandau.Hierarchy.marginal_count' depends on axioms: [propext, Classical.choice, Quot.sound]
+'KacLandau.Hierarchy.contrast_rhs' depends on axioms: [propext, Classical.choice, Quot.sound]
+'KacLandau.Hierarchy.correlation_hierarchy' depends on axioms: [propext, Classical.choice, Quot.sound]
+'KacLandau.Hierarchy.marginal_test' depends on axioms: [propext, Classical.choice, Quot.sound]
+'KacLandau.Hierarchy.product_domain' depends on axioms: [propext, Classical.choice, Quot.sound]
+'KacLandau.Hierarchy.mixed_time' depends on axioms: [propext, Classical.choice, Quot.sound]
+'KacLandau.Hierarchy.marginal_weak' depends on axioms: [propext, Classical.choice, Quot.sound]
+'KacLandau.Hierarchy.cumulant_weak' depends on axioms: [propext, Classical.choice, Quot.sound]
+'KacLandau.Hierarchy.finite_hierarchy' depends on axioms: [propext, Classical.choice, Quot.sound]
+'KacLandau.Hierarchy.external_kernel' depends on axioms: [propext, Classical.choice, Quot.sound]
+'KacLandau.Hierarchy.weak_time' depends on axioms: [propext, Classical.choice, Quot.sound]
+'KacLandau.Hierarchy.distributional_limit' depends on axioms: [propext, Classical.choice, Quot.sound]
+'KacLandau.Hierarchy.marginal_terminal' depends on axioms: [propext, Classical.choice, Quot.sound]
+'KacLandau.Hierarchy.cumulant_terminal' depends on axioms: [propext, Classical.choice, Quot.sound]
+'KacLandau.Hierarchy.terminalScaled_eq' depends on axioms: [propext, Classical.choice, Quot.sound]
+'KacLandau.Hierarchy.terminalScaled_memLp' depends on axioms: [propext, Classical.choice, Quot.sound]
+'KacLandau.Hierarchy.lemma_4_4' depends on axioms: [propext, Classical.choice, Quot.sound]
+'KacLandau.Hierarchy.terminal_l2' depends on axioms: [propext, Classical.choice, Quot.sound]
+'KacLandau.Hierarchy.sameLevel_bound' depends on axioms: [propext, Classical.choice, Quot.sound]
+'KacLandau.Hierarchy.higherLevel_bound' depends on axioms: [propext, Classical.choice, Quot.sound]
+'KacLandau.Hierarchy.diffusionCost_nonneg' depends on axioms: [propext, Classical.choice, Quot.sound]
+'KacLandau.Hierarchy.production_lower' depends on axioms: [propext, Classical.choice, Quot.sound]
+'KacLandau.Hierarchy.energy_uniqueness' depends on axioms: [propext, Classical.choice, Quot.sound]
+'KacLandau.Hierarchy.interaction_control' depends on axioms: [propext, Classical.choice, Quot.sound]
+'KacLandau.Hierarchy.derivative_of_testPair' depends on axioms: [propext, Classical.choice, Quot.sound]
+'KacLandau.Hierarchy.VariationalSolution.balance' depends on axioms: [propext, Classical.choice, Quot.sound]
+'KacLandau.Hierarchy.uniqueness_of_balance' depends on axioms: [propext, Classical.choice, Quot.sound]
+'KacLandau.Hierarchy.uniqueness_of_variational' depends on axioms: [propext, Classical.choice, Quot.sound]
+'KacLandau.Hierarchy.vanishing_of_finalData' depends on axioms: [propext, Classical.choice, Quot.sound]
+'KacLandau.Hierarchy.Scaling.coefficient_limit' depends on axioms: [propext, Classical.choice, Quot.sound]
+'KacLandau.Hierarchy.Scaling.twoHigher_limit' depends on axioms: [propext, Classical.choice, Quot.sound]
+'KacLandau.Hierarchy.Scaling.tested_limit' depends on axioms: [propext, Classical.choice, Quot.sound]
+'KacLandau.Hierarchy.Scaling.correlationRhs_limit' depends on axioms: [propext, Classical.choice, Quot.sound]
+'KacLandau.Hierarchy.Compactness.simultaneous' depends on axioms: [propext, Classical.choice, Quot.sound]
+'KacLandau.Hierarchy.Compactness.weighted' depends on axioms: [propext, Classical.choice, Quot.sound]
+'KacLandau.Hierarchy.Compactness.projected_control' depends on axioms: [propext, Classical.choice, Quot.sound]
+'KacLandau.Hierarchy.Compactness.cluster_subsequence' depends on axioms: [propext, Classical.choice, Quot.sound]
+'KacLandau.Hierarchy.Compactness.lemma_2_5' depends on axioms: [propext, Classical.choice, Quot.sound]
+'KacLandau.Hierarchy.Compactness.terminal_weak' depends on axioms: [propext, Classical.choice, Quot.sound]
+'KacLandau.Hierarchy.Compactness.full_sequence' depends on axioms: [propext, Classical.choice, Quot.sound]
+'KacLandau.Wiener.finite_law' depends on axioms: [propext, Classical.choice, Quot.sound]
+'KacLandau.Wiener.brownian' depends on axioms: [propext, Classical.choice, Quot.sound]
+'KacLandau.Wiener.measurable_version' depends on axioms: [propext, Classical.choice, Quot.sound]
+'KacLandau.Wiener.paths' depends on axioms: [propext, Classical.choice, Quot.sound]
+'KacLandau.Wiener.channels' depends on axioms: [propext, Classical.choice, Quot.sound]
+'KacLandau.Article.all_positive_levels' depends on axioms: [propext, Classical.choice, Quot.sound]
+'KacLandau.SDE.iid_source' depends on axioms: [propext, Classical.choice, Quot.sound]
+'KacLandau.SDE.random_diagonal' depends on axioms: [propext, Classical.choice, Quot.sound]
+'KacLandau.Article.sde' depends on axioms: [propext, Classical.choice, Quot.sound]
+'KacLandau.SDE.sigma_psd' depends on axioms: [propext, Classical.choice, Quot.sound]
+'KacLandau.SDE.sigma_covariance' depends on axioms: [propext, Classical.choice, Quot.sound]
+'KacLandau.SDE.generator_eq_master' depends on axioms: [propext, Classical.choice, Quot.sound]
+'KacLandau.SDE.Z_brownian' depends on axioms: [propext, Classical.choice, Quot.sound]
+'KacLandau.SDE.independent_grids' depends on axioms: [propext, Classical.choice, Quot.sound]
+'KacLandau.SDE.ItoExpansion.momentum_energy' depends on axioms: [propext, Classical.choice, Quot.sound]
+'KacLandau.SDE.ItoExpansion.particle_equation' depends on axioms: [propext, Classical.choice, Quot.sound]
+'KacLandau.SDE.ItoExpansion.master_equation' depends on axioms: [propext, Classical.choice, Quot.sound]
+'KacLandau.SDE.single_particle_master' depends on axioms: [propext, Classical.choice, Quot.sound]
+'KacLandau.SDE.stationary_diagonal' depends on axioms: [propext, Classical.choice, Quot.sound]
+'KacLandau.Domain.edge_integrable' depends on axioms: [propext, Classical.choice, Quot.sound]
+'KacLandau.Barrier.regularized_lOne' depends on axioms: [propext, Classical.choice, Quot.sound]
+'KacLandau.Barrier.Along.compact' depends on axioms: [propext, Classical.choice, Quot.sound]
+'KacLandau.Barrier.Along.uniform' depends on axioms: [propext, Classical.choice, Quot.sound]
+'KacLandau.Barrier.Approximation.exists_limit' depends on axioms: [propext, Classical.choice, Quot.sound]
+'KacLandau.Barrier.Approximation.converges' depends on axioms: [propext, Classical.choice, Quot.sound]
+'KacLandau.Barrier.maximum_principle' depends on axioms: [propext, Classical.choice, Quot.sound]
+'KacLandau.Barrier.ClassicalSolution.unique' depends on axioms: [propext, Classical.choice, Quot.sound]
+'KacLandau.Barrier.ClassicalSolution.weak' depends on axioms: [propext, Classical.choice, Quot.sound]
+'KacLandau.Barrier.proposition_A_1' depends on axioms: [propext, Classical.choice, Quot.sound]
+'KacLandau.Barrier.ClassicalSolution.energy_identity' depends on axioms: [propext, Classical.choice, Quot.sound]
+'KacLandau.Barrier.entropy_lower' depends on axioms: [propext, Classical.choice, Quot.sound]
+'KacLandau.Barrier.Entropy.production_eq_cartesian' depends on axioms: [propext, Classical.choice, Quot.sound]
+'KacLandau.Barrier.Entropy.production_eq_root' depends on axioms: [propext, Classical.choice, Quot.sound]
+'KacLandau.Barrier.Entropy.Convergence.lower' depends on axioms: [propext, Classical.choice, Quot.sound]
+'KacLandau.Barrier.Entropy.classical_entropy' depends on axioms: [propext, Classical.choice, Quot.sound]
+'KacLandau.Appendix.printed_mass_lower' depends on axioms: [propext, Classical.choice, Quot.sound]
+'KacLandau.Appendix.printed_mass_obstruction' depends on axioms: [propext, Classical.choice, Quot.sound]
+'KacLandau.Appendix.initial_regularization' depends on axioms: [propext, Classical.choice, Quot.sound]
+'KacLandau.Appendix.InitialApproximation.tensor_lOne' depends on axioms: [propext, Classical.choice, Quot.sound]
+'KacLandau.Appendix.InitialApproximation.tensor_gaussian' depends on axioms: [propext, Classical.choice, Quot.sound]
+'KacLandau.Appendix.InitialApproximation.limit' depends on axioms: [propext, Classical.choice, Quot.sound]
+'KacLandau.Appendix.weak_from_classical' depends on axioms: [propext, Classical.choice, Quot.sound]
+'KacLandau.IntegratedWeak.invariant_law' depends on axioms: [propext, Classical.choice, Quot.sound]
+'KacLandau.IntegratedWeak.momentum_energy_law' depends on axioms: [propext, Classical.choice, Quot.sound]
+'KacLandau.IntegratedWeak.momentum_mean' depends on axioms: [propext, Classical.choice, Quot.sound]
+'KacLandau.IntegratedWeak.momentum_energy' depends on axioms: [propext, Classical.choice, Quot.sound]
+'KacLandau.IntegratedWeak.product_momentum_energy' depends on axioms: [propext, Classical.choice, Quot.sound]
+'KacLandau.IntegratedWeak.normal_system' depends on axioms: [propext, Classical.choice, Quot.sound]

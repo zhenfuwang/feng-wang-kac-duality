@@ -4,5 +4,11 @@ import KacLandau.ClassicalFisher
 import KacLandau.Example
 import KacLandau.Duality
 import KacLandau.RootFisher
+import KacLandau.AppendixConstruction
+import KacLandau.AppendixInvariants
+import KacLandau.AppendixSquareRoot
+import KacLandau.HierarchyAllLevels
+import KacLandau.HierarchyDistribution
+import KacLandau.SDEInitial
 
 /-! # Kac's program for the Landau equation, ARMA 250, Article 72 (2026) -/

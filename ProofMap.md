@@ -2,6 +2,8 @@
 
 This guide traces the Lean proofs of [Feng and Wang’s main results](https://arxiv.org/html/2506.14309v2#S1.SS3). All declaration names below are relative to the `KacLandau` namespace. See the [README](README.md) for the assumptions, examples and build instructions.
 
+The [guide to the original proof](OriginalProof.md) covers the finite and limiting hierarchies, the stochastic model and Appendix A. This page follows the independent proof of the main convergence theorems.
+
 ## Where to start
 
 The public entry points [`paper` and `Article.bounded_tests`](KacLandau/Article.lean) bring together five steps.
@@ -206,6 +208,8 @@ The restriction to $j$ coordinates preserves the squared norm. For $j=2$, the el
 [BackwardVariance.lean](KacLandau/BackwardVariance.lean) freezes the scalar pairing before an arbitrary time $\tau_N\in[0,T]$. The same backward estimate thus controls the variance uniformly in the starting time. [Correlations.lean](KacLandau/Correlations.lean) restores the signed scale and proves uniform decay of the spatial squared norms of $C_{N,1}$ and $N C_{N,2}$ for this realization of the dual.
 
 [CorrelationTests.lean](KacLandau/CorrelationTests.lean) gives the corresponding weak-star pairings. The test class in [WeakStar.lean](KacLandau/WeakStar.lean) requires an almost-everywhere spatial $L^2$ test, an integrable time profile of its norm and measurable scalar pairings for all sufficiently large $N$. The proof supplies their integrability in time and the vanishing of their time integrals. The construction does not require a jointly measurable choice of representatives.
+
+[HierarchyAllLevels.lean](KacLandau/HierarchyAllLevels.lean) combines the same concentration estimate with the general level fluctuation bound. The resulting spatial estimate is uniform over all positive levels under the binomial scaling.
 
 ## Convergence and further checks
 
