@@ -925,118 +925,6 @@ REPLAY KacLandau.HierarchyIdentifyWeakStarExtension 2
 REPLAY KacLandau.HierarchyIdentifyWeakStarLimit 2
 REPLAY KacLandau.HierarchyIdentifyWeakStarScale 5
 REPLAY KacLandau.HierarchyIdentifyWeakStarArticle 2
-REPLAY KacLandau.HardAngularBasic 17
-REPLAY KacLandau.HardScaleGenerator 17
-REPLAY KacLandau.HardPairings 6
-REPLAY KacLandau.HardAngularNull 2
-REPLAY KacLandau.HardRamp 20
-RECHECK KacLandau.HardStripField KacLandau.JointFisher.integrand.eq_1
-RECHECK KacLandau.HardStripField KacLandau.JointFisher.div.eq_1
-RECHECK KacLandau.HardStripField KacLandau.JointFisher.Field.mk.congr_simp
-REPLAY KacLandau.HardStripField 24
-REPLAY KacLandau.HardStripLimit 3
-RECHECK KacLandau.HardAngularMotion KacLandau.Hard.s.eq_1
-RECHECK KacLandau.HardAngularMotion KacLandau.Hard.quad.eq_1
-REPLAY KacLandau.HardAngularMotion 16
-REPLAY KacLandau.HardAngular 13
-RECHECK KacLandau.HardScaleDensity KacLandau.JointFisher.integrand.eq_1
-RECHECK KacLandau.HardScaleDensity KacLandau.JointFisher.div.eq_1
-REPLAY KacLandau.HardScaleDensity 30
-REPLAY KacLandau.HardScale 13
-REPLAY KacLandau.HardScaleMixture 17
-REPLAY KacLandau.HardScaleGaussian 16
-REPLAY KacLandau.HardScaleSolution 3
-REPLAY KacLandau.HardInitialDilation 1
-RECHECK KacLandau.HardInitialRay KacLandau.Hard.s.eq_1
-RECHECK KacLandau.HardInitialRay KacLandau.Hard.z.eq_1
-REPLAY KacLandau.HardInitialRay 10
-REPLAY KacLandau.HardInitialBlock 3
-REPLAY KacLandau.HardInitialScore 8
-RECHECK KacLandau.HardInitialData KacLandau.Hard.s.eq_1
-REPLAY KacLandau.HardInitialData 20
-RECHECK KacLandau.HardInitial KacLandau.Hard.A.eq_1
-REPLAY KacLandau.HardInitial 2
-REPLAY KacLandau.HardNormal 6
-REPLAY KacLandau.HardPerturb 3
-REPLAY KacLandau.HardBalanced 1
-REPLAY KacLandau.HardAmplification 1
-REPLAY KacLandau.HardAngularThermal 3
-REPLAY KacLandau.HardFlux 9
-REPLAY KacLandau.HardDivergence 8
-REPLAY KacLandau.HardCounterexample 5
-REPLAY KacLandau.PrintedPacket 22
-REPLAY KacLandau.PrintedJet 24
-REPLAY KacLandau.PrintedLowerField 25
-REPLAY KacLandau.PrintedLowerBound 3
-REPLAY KacLandau.PrintedFlow 21
-REPLAY KacLandau.PrintedJumpProfile 21
-REPLAY KacLandau.PrintedEvolution 9
-REPLAY KacLandau.PrintedBase 19
-REPLAY KacLandau.PrintedControl 13
-REPLAY KacLandau.PrintedPay 19
-REPLAY KacLandau.PrintedLossBasic 12
-REPLAY KacLandau.PrintedLossExistence 2
-REPLAY KacLandau.PrintedLossBarrier 8
-REPLAY KacLandau.PrintedLoss 2
-REPLAY KacLandau.PrintedLossIntegral 21
-REPLAY KacLandau.PrintedLossPoint 10
-REPLAY KacLandau.PrintedBaseline 4
-REPLAY KacLandau.PrintedTailBasic 3
-REPLAY KacLandau.PrintedGapIdentity 9
-REPLAY KacLandau.PrintedGapProducts 6
-REPLAY KacLandau.PrintedGapMask 14
-REPLAY KacLandau.PrintedGapScore 6
-REPLAY KacLandau.PrintedGap 2
-REPLAY KacLandau.PrintedTailProfile 13
-REPLAY KacLandau.PrintedTailVolume 14
-REPLAY KacLandau.PrintedDataMollifier 36
-REPLAY KacLandau.PrintedDataBounds 6
-RECHECK KacLandau.PrintedTailWeight KacLandau.Appendix.Printed.V.eq_1
-REPLAY KacLandau.PrintedTailWeight 19
-REPLAY KacLandau.PrintedTailSlope 2
-REPLAY KacLandau.PrintedTailCost 26
-RECHECK KacLandau.PrintedTail KacLandau.Appendix.Printed.full.eq_1
-REPLAY KacLandau.PrintedTail 6
-RECHECK KacLandau.PrintedJumpVolume KacLandau.Hard.s.eq_1
-RECHECK KacLandau.PrintedJumpVolume KacLandau.Hard.z.eq_1
-REPLAY KacLandau.PrintedJumpVolume 7
-REPLAY KacLandau.PrintedJumpSpace 23
-RECHECK KacLandau.PrintedJumpOperator KacLandau.Appendix.Printed.op.eq_1
-REPLAY KacLandau.PrintedJumpOperator 22
-REPLAY KacLandau.PrintedJumpCosts 14
-REPLAY KacLandau.PrintedJumpTime 17
-RECHECK KacLandau.PrintedJumpField KacLandau.Hard.dilation.congr_simp
-REPLAY KacLandau.PrintedJumpField 5
-REPLAY KacLandau.PrintedJumpBounds 1
-REPLAY KacLandau.PrintedJump 2
-REPLAY KacLandau.PrintedCorePower 14
-REPLAY KacLandau.PrintedCoreKernel 19
-REPLAY KacLandau.PrintedCoreConvolution 18
-REPLAY KacLandau.PrintedCoreSeed 16
-RECHECK KacLandau.PrintedCoreTrace KacLandau.Appendix.Printed.prod.eq_1
-REPLAY KacLandau.PrintedCoreTrace 9
-REPLAY KacLandau.PrintedCorePacket 7
-RECHECK KacLandau.PrintedCoreBackground KacLandau.Appendix.Printed.V.eq_1
-RECHECK KacLandau.PrintedCoreBackground KacLandau.Appendix.Printed.full.eq_1
-REPLAY KacLandau.PrintedCoreBackground 14
-REPLAY KacLandau.PrintedCorePhysical 3
-REPLAY KacLandau.PrintedCore 4
-REPLAY KacLandau.PrintedIncrease 9
-REPLAY KacLandau.PrintedLowerPair 10
-REPLAY KacLandau.PrintedLowerTest 12
-REPLAY KacLandau.PrintedVirial 14
-REPLAY KacLandau.PrintedData 26
-REPLAY KacLandau.PrintedFamily 43
-REPLAY KacLandau.PrintedTransferBasic 12
-REPLAY KacLandau.PrintedTransfer 14
-REPLAY KacLandau.PrintedTransferPositive 15
-REPLAY KacLandau.PrintedTransferFinite 4
-REPLAY KacLandau.PrintedPhysical 7
-REPLAY KacLandau.PrintedWitness 7
-REPLAY KacLandau.PrintedAdmissible 3
-REPLAY KacLandau.PrintedDivergence 18
-REPLAY KacLandau.PrintedCounterexample 3
-REPLAY KacLandau.PrintedLower 2
 REPLAY KacLandau 0
 HIERARCHY KacLandau.Hierarchy.Exchange.Physical.Distributional.unique local=2516 localized=yes concentration=no
 HIERARCHY KacLandau.Hierarchy.Exchange.Physical.Distributional.differential local=2803 localized=yes concentration=no
@@ -1053,7 +941,7 @@ HIERARCHY KacLandau.Article.proposition_2_3_hierarchy local=4031 direct-gradient
 HIERARCHY KacLandau.Article.theorem_1_1_hierarchy local=4393 direct-gradient=yes concentration=no
 APPENDIX KacLandau.Appendix.classical_entropy_limit local=1980 spatial-regularity=yes
 APPENDIX KacLandau.Appendix.product_classical local=2399 spatial-regularity=yes
-TOTAL modules=984 declarations=12478 theorems=9569 excluded=0 entries=12534 repeated=56
-CLOSURE roots=606 local=9741 total=77006 axioms=[Quot.sound, Classical.choice, propext]
-CLOSURE roots=12478 local=12478 total=80031 axioms=[Quot.sound, Classical.choice, propext]
+TOTAL modules=892 declarations=11430 theorems=8672 excluded=0 entries=11466 repeated=36
+CLOSURE roots=563 local=8911 total=76086 axioms=[Quot.sound, Classical.choice, propext]
+CLOSURE roots=11430 local=11430 total=78888 axioms=[Quot.sound, Classical.choice, propext]
 KERNEL REPLAY PASSED

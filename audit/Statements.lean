@@ -335,51 +335,6 @@ open scoped Topology ContDiff
 #check KacLandau.JointFisher.Recovery.weak_root
 #check KacLandau.IntegratedWeak.entropy_and_jointFisher
 
-#check KacLandau.HardScale.dilate_fisher
-#check KacLandau.HardScale.regularized_scale
-#check KacLandau.HardScale.exists_scaled
-#check KacLandau.HardScale.adjusted_fisher
-#check KacLandau.HardScale.correct_energy
-#check KacLandau.HardScale.normal_perturb
-#check KacLandau.HardScale.adjust_uniform
-#check KacLandau.HardScale.balanced_data
-#check KacLandau.HardScale.physical_bounds
-#check KacLandau.Hard.L0_quad
-#check KacLandau.Hard.L0_inside
-#check KacLandau.Hard.L0_outside
-#check KacLandau.Hard.inner_trace
-#check KacLandau.Hard.exists_initial
-#check KacLandau.Hard.strip_identity
-#check KacLandau.Hard.strip_jump
-#check KacLandau.Hard.separate
-#check KacLandau.Hard.scaled_growth
-#check KacLandau.Hard.fisher_ae
-#check KacLandau.Hard.finite_before
-#check KacLandau.Hard.entry_div
-#check KacLandau.Hard.flux_div
-#check KacLandau.Hard.divergence_eq
-#check KacLandau.Appendix.hard_cutoff_admissible
-#check KacLandau.Appendix.hard_cutoff_amplification
-#check KacLandau.Appendix.hard_cutoff_counterexample
-#check KacLandau.Appendix.not_hard_cutoff_antitone
-
-#check KacLandau.Appendix.Printed.exists_core
-#check KacLandau.Appendix.Printed.tail_bounds
-#check KacLandau.Appendix.Printed.gain
-#check KacLandau.Appendix.Printed.baseline_loss
-#check KacLandau.Appendix.Printed.initial_gap
-#check KacLandau.Appendix.Printed.scaled_increase
-#check KacLandau.Appendix.Printed.physical_increase
-#check KacLandau.Appendix.Printed.family_exists
-#check KacLandau.Appendix.Printed.Family.diverges
-#check KacLandau.Appendix.Printed.compact_fisher
-#check KacLandau.Appendix.Printed.divergence_eq
-#check KacLandau.Appendix.Printed.Family.equation
-#check KacLandau.Appendix.Printed.no_uniform_bound
-#check KacLandau.Appendix.Printed.witness
-#check KacLandau.Appendix.Printed.Rises.integrals
-#check KacLandau.Appendix.Printed.fixed_input_counterexample
-
 #print axioms KacLandau.paper
 #print axioms KacLandau.Article.bounded_tests
 #print axioms KacLandau.Article.sqrt_version
@@ -948,51 +903,6 @@ open scoped Topology ContDiff
 #print axioms KacLandau.JointFisher.Recovery.strong_score
 #print axioms KacLandau.JointFisher.Recovery.weak_root
 #print axioms KacLandau.IntegratedWeak.entropy_and_jointFisher
-
-#print axioms KacLandau.HardScale.dilate_fisher
-#print axioms KacLandau.HardScale.regularized_scale
-#print axioms KacLandau.HardScale.exists_scaled
-#print axioms KacLandau.HardScale.adjusted_fisher
-#print axioms KacLandau.HardScale.correct_energy
-#print axioms KacLandau.HardScale.normal_perturb
-#print axioms KacLandau.HardScale.adjust_uniform
-#print axioms KacLandau.HardScale.balanced_data
-#print axioms KacLandau.HardScale.physical_bounds
-#print axioms KacLandau.Hard.L0_quad
-#print axioms KacLandau.Hard.L0_inside
-#print axioms KacLandau.Hard.L0_outside
-#print axioms KacLandau.Hard.inner_trace
-#print axioms KacLandau.Hard.exists_initial
-#print axioms KacLandau.Hard.strip_identity
-#print axioms KacLandau.Hard.strip_jump
-#print axioms KacLandau.Hard.separate
-#print axioms KacLandau.Hard.scaled_growth
-#print axioms KacLandau.Hard.fisher_ae
-#print axioms KacLandau.Hard.finite_before
-#print axioms KacLandau.Hard.entry_div
-#print axioms KacLandau.Hard.flux_div
-#print axioms KacLandau.Hard.divergence_eq
-#print axioms KacLandau.Appendix.hard_cutoff_admissible
-#print axioms KacLandau.Appendix.hard_cutoff_amplification
-#print axioms KacLandau.Appendix.hard_cutoff_counterexample
-#print axioms KacLandau.Appendix.not_hard_cutoff_antitone
-
-#print axioms KacLandau.Appendix.Printed.exists_core
-#print axioms KacLandau.Appendix.Printed.tail_bounds
-#print axioms KacLandau.Appendix.Printed.gain
-#print axioms KacLandau.Appendix.Printed.baseline_loss
-#print axioms KacLandau.Appendix.Printed.initial_gap
-#print axioms KacLandau.Appendix.Printed.scaled_increase
-#print axioms KacLandau.Appendix.Printed.physical_increase
-#print axioms KacLandau.Appendix.Printed.family_exists
-#print axioms KacLandau.Appendix.Printed.Family.diverges
-#print axioms KacLandau.Appendix.Printed.compact_fisher
-#print axioms KacLandau.Appendix.Printed.divergence_eq
-#print axioms KacLandau.Appendix.Printed.Family.equation
-#print axioms KacLandau.Appendix.Printed.no_uniform_bound
-#print axioms KacLandau.Appendix.Printed.witness
-#print axioms KacLandau.Appendix.Printed.Rises.integrals
-#print axioms KacLandau.Appendix.Printed.fixed_input_counterexample
 
 section
 open KacLandau.Article
