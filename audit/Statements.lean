@@ -99,6 +99,63 @@ open scoped Topology ContDiff
 #check KacLandau.UniqueIntegrated.projected_dissipation
 #check KacLandau.IntegratedWeak.maxwellian_of_entropy
 
+#check KacLandau.SmoothSolution.strictly_positive
+#check KacLandau.Expansion.propagate
+#check KacLandau.CbWeak.unique_master
+#check KacLandau.Appendix.well_posed
+#check KacLandau.Article.uniform_of_weak
+#check KacLandau.Article.uniform_of_cb
+#check KacLandau.Article.sde_exists
+#check KacLandau.Article.sde_family
+#check KacLandau.Hierarchy.Bridge.countable_products
+#check KacLandau.Hierarchy.Bridge.independent_slice
+#check KacLandau.Hierarchy.Bridge.frame_nonsingular
+#check KacLandau.Hierarchy.Bridge.exhaustion
+#check KacLandau.Hierarchy.Bridge.universal_projection
+#check KacLandau.Hierarchy.Bridge.Exhaustive.integrated_error
+#check KacLandau.Hierarchy.Bridge.Exhaustive.approximates
+#check KacLandau.Hierarchy.Bridge.Exhaustive.mixed
+#check KacLandau.Hierarchy.Bridge.projection_terms
+#check KacLandau.Hierarchy.Bridge.projection_limit
+#check KacLandau.Hierarchy.Bridge.liftedRate_eq
+#check KacLandau.Hierarchy.Bridge.WeakStrip.tail
+#check KacLandau.Hierarchy.Bridge.strip_uniqueness
+#check KacLandau.Hierarchy.Bridge.strip_vanish
+#check KacLandau.Hierarchy.Bridge.vanish_of_adjoint
+#check KacLandau.Hierarchy.Bridge.energy_sequence
+#check KacLandau.Hierarchy.Difference.integrate_lower
+#check KacLandau.Hierarchy.Difference.dual_tail
+#check KacLandau.SDE.Driver.Levy.Hyp.characteristic
+#check KacLandau.SDE.Driver.ArrayLaw.of_cf
+#check KacLandau.SDE.Driver.ArrayLaw.IncrementsLaw.law_eq
+#check KacLandau.SDE.Driver.ArrayLaw.IncrementsLaw.future_path
+#check KacLandau.SDE.Driver.ArrayLaw.IncrementsLaw.initial_indep
+#check KacLandau.SDE.Driver.exists_mesh_process
+#check KacLandau.SDE.Driver.exists_brownian_process
+#check KacLandau.SDE.Driver.WienerIntegral.continuous_modification
+#check KacLandau.SDE.Driver.WienerIntegral.characteristic
+#check KacLandau.SDE.Driver.WienerIntegral.increments_law
+#check KacLandau.SDE.Driver.WienerIntegral.brownian_channels
+#check KacLandau.SDE.Driver.WienerIntegral.exists_joint_brownian
+#check KacLandau.SDE.Driver.WienerIntegral.MeshSolution.antisymmetric_brownian
+#check KacLandau.SDE.Driver.WienerIntegral.compact_limit
+#check KacLandau.SDE.Driver.WienerIntegral.unrestricted_limit
+#check KacLandau.SDE.Driver.WienerIntegral.particle_limit
+#check KacLandau.SDE.Driver.WienerIntegral.ordered_limit
+#check KacLandau.Barrier.Entropy.Root.Uniqueness.commutator
+#check KacLandau.Barrier.Entropy.Root.Uniqueness.patch_energy
+#check KacLandau.Barrier.Entropy.Root.Uniqueness.avg_cost
+#check KacLandau.IntegratedWeak.same_density
+#check KacLandau.IntegratedWeak.unique_master
+#check KacLandau.IntegratedWeak.entropy_antitone
+#check KacLandau.IntegratedWeak.interval_cost
+#check KacLandau.IntegratedWeak.cost_bound
+#check KacLandau.IntegratedWeak.entropy_with_dissipation
+#check KacLandau.IntegratedWeak.projected_dissipation
+#check KacLandau.IntegratedWeak.uniform_bounded_tests
+#check KacLandau.Barrier.Approximation.full_limit
+#check KacLandau.Appendix.InitialApproximation.full_limit
+
 #print axioms KacLandau.paper
 #print axioms KacLandau.Article.bounded_tests
 #print axioms KacLandau.Article.sqrt_version
@@ -431,6 +488,63 @@ open scoped Topology ContDiff
 #print axioms KacLandau.UniqueIntegrated.projected_dissipation
 #print axioms KacLandau.IntegratedWeak.stationary_of_entropy
 #print axioms KacLandau.IntegratedWeak.maxwellian_of_entropy
+
+#print axioms KacLandau.SmoothSolution.strictly_positive
+#print axioms KacLandau.Expansion.propagate
+#print axioms KacLandau.CbWeak.unique_master
+#print axioms KacLandau.Appendix.well_posed
+#print axioms KacLandau.Article.uniform_of_weak
+#print axioms KacLandau.Article.uniform_of_cb
+#print axioms KacLandau.Article.sde_exists
+#print axioms KacLandau.Article.sde_family
+#print axioms KacLandau.Hierarchy.Bridge.countable_products
+#print axioms KacLandau.Hierarchy.Bridge.independent_slice
+#print axioms KacLandau.Hierarchy.Bridge.frame_nonsingular
+#print axioms KacLandau.Hierarchy.Bridge.exhaustion
+#print axioms KacLandau.Hierarchy.Bridge.universal_projection
+#print axioms KacLandau.Hierarchy.Bridge.Exhaustive.integrated_error
+#print axioms KacLandau.Hierarchy.Bridge.Exhaustive.approximates
+#print axioms KacLandau.Hierarchy.Bridge.Exhaustive.mixed
+#print axioms KacLandau.Hierarchy.Bridge.projection_terms
+#print axioms KacLandau.Hierarchy.Bridge.projection_limit
+#print axioms KacLandau.Hierarchy.Bridge.liftedRate_eq
+#print axioms KacLandau.Hierarchy.Bridge.WeakStrip.tail
+#print axioms KacLandau.Hierarchy.Bridge.strip_uniqueness
+#print axioms KacLandau.Hierarchy.Bridge.strip_vanish
+#print axioms KacLandau.Hierarchy.Bridge.vanish_of_adjoint
+#print axioms KacLandau.Hierarchy.Bridge.energy_sequence
+#print axioms KacLandau.Hierarchy.Difference.integrate_lower
+#print axioms KacLandau.Hierarchy.Difference.dual_tail
+#print axioms KacLandau.SDE.Driver.Levy.Hyp.characteristic
+#print axioms KacLandau.SDE.Driver.ArrayLaw.of_cf
+#print axioms KacLandau.SDE.Driver.ArrayLaw.IncrementsLaw.law_eq
+#print axioms KacLandau.SDE.Driver.ArrayLaw.IncrementsLaw.future_path
+#print axioms KacLandau.SDE.Driver.ArrayLaw.IncrementsLaw.initial_indep
+#print axioms KacLandau.SDE.Driver.exists_mesh_process
+#print axioms KacLandau.SDE.Driver.exists_brownian_process
+#print axioms KacLandau.SDE.Driver.WienerIntegral.continuous_modification
+#print axioms KacLandau.SDE.Driver.WienerIntegral.characteristic
+#print axioms KacLandau.SDE.Driver.WienerIntegral.increments_law
+#print axioms KacLandau.SDE.Driver.WienerIntegral.brownian_channels
+#print axioms KacLandau.SDE.Driver.WienerIntegral.exists_joint_brownian
+#print axioms KacLandau.SDE.Driver.WienerIntegral.MeshSolution.antisymmetric_brownian
+#print axioms KacLandau.SDE.Driver.WienerIntegral.compact_limit
+#print axioms KacLandau.SDE.Driver.WienerIntegral.unrestricted_limit
+#print axioms KacLandau.SDE.Driver.WienerIntegral.particle_limit
+#print axioms KacLandau.SDE.Driver.WienerIntegral.ordered_limit
+#print axioms KacLandau.Barrier.Entropy.Root.Uniqueness.commutator
+#print axioms KacLandau.Barrier.Entropy.Root.Uniqueness.patch_energy
+#print axioms KacLandau.Barrier.Entropy.Root.Uniqueness.avg_cost
+#print axioms KacLandau.IntegratedWeak.same_density
+#print axioms KacLandau.IntegratedWeak.unique_master
+#print axioms KacLandau.IntegratedWeak.entropy_antitone
+#print axioms KacLandau.IntegratedWeak.interval_cost
+#print axioms KacLandau.IntegratedWeak.cost_bound
+#print axioms KacLandau.IntegratedWeak.entropy_with_dissipation
+#print axioms KacLandau.IntegratedWeak.projected_dissipation
+#print axioms KacLandau.IntegratedWeak.uniform_bounded_tests
+#print axioms KacLandau.Barrier.Approximation.full_limit
+#print axioms KacLandau.Appendix.InitialApproximation.full_limit
 
 section
 open KacLandau.Article

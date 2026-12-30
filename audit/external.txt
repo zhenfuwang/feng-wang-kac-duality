@@ -49,6 +49,7 @@ Mathlib.MeasureTheory.Measure.Prokhorov
 Mathlib.MeasureTheory.Measure.SeparableMeasure
 Mathlib.MeasureTheory.OuterMeasure.OfAddContent
 Mathlib.Probability.BrownianMotion.Basic
+Mathlib.Probability.Distributions.Gaussian.IsGaussianProcess.Independence
 Mathlib.Probability.Independence.Basic
 Mathlib.Probability.Independence.Integration
 Mathlib.Probability.Martingale.Basic
@@ -61,4 +62,5 @@ Mathlib.Tactic.Measurability
 Mathlib.Tactic.Module
 Mathlib.Tactic.Positivity
 Mathlib.Tactic.Ring
+Mathlib.Topology.ContinuousMap.SecondCountableSpace
 Mathlib.Topology.ContinuousMap.StoneWeierstrass

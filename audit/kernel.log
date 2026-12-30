@@ -414,7 +414,7 @@ REPLAY KacLandau.HierarchyPatchProjection 6
 REPLAY KacLandau.HierarchyPatchPythagoras 10
 REPLAY KacLandau.HierarchyPatchEstimate 10
 REPLAY KacLandau.HierarchyPatchGradient 5
-REPLAY KacLandau.HierarchyPatchApproximation 45
+REPLAY KacLandau.HierarchyPatchApproximation 46
 REPLAY KacLandau.HierarchyPatchBest 4
 REPLAY KacLandau.HierarchySpatialSample 20
 REPLAY KacLandau.HierarchySpatialKernel 13
@@ -475,10 +475,117 @@ REPLAY KacLandau.SDEDriverOrdered 26
 REPLAY KacLandau.SDEDriverIntegrands 17
 REPLAY KacLandau.SDEDriverParticles 14
 REPLAY KacLandau.SDEDriverSystemOrdered 6
+REPLAY KacLandau.AppendixNextKernel 28
+REPLAY KacLandau.AppendixNextCommute 8
+REPLAY KacLandau.AppendixNextKernelTest 16
+REPLAY KacLandau.AppendixNextEnergy 37
+REPLAY KacLandau.AppendixNextFlow 35
+REPLAY KacLandau.AppendixNextLocal 4
+REPLAY KacLandau.AppendixNextPatch 15
+REPLAY KacLandau.AppendixNextLayer 29
+REPLAY KacLandau.AppendixNextVolume 16
+REPLAY KacLandau.AppendixNextAverage 18
+REPLAY KacLandau.AppendixNextPrice 18
+REPLAY KacLandau.AppendixNextUnique 14
+REPLAY KacLandau.AppendixNextProduction 32
+REPLAY KacLandau.AppendixNextPositive 25
+REPLAY KacLandau.AppendixNextForce 17
+REPLAY KacLandau.AppendixNextLocalH 4
+REPLAY KacLandau.AppendixNextRemoval 9
+REPLAY KacLandau.AppendixNextDissipation 4
+REPLAY KacLandau.AppendixNextConvergence 4
+REPLAY KacLandau.HierarchyPositiveSpace 14
+REPLAY KacLandau.HierarchyPositiveBounds 4
+REPLAY KacLandau.HierarchyPositiveContact 5
+REPLAY KacLandau.HierarchyPositive 7
+REPLAY KacLandau.HierarchyProductPaths 42
+REPLAY KacLandau.HierarchyProductBasis 6
+REPLAY KacLandau.HierarchyProductIndependent 6
+RECHECK KacLandau.HierarchyProductExhaustion KacLandau.radius.eq_1
+REPLAY KacLandau.HierarchyProductExhaustion 30
+REPLAY KacLandau.HierarchyProductDensity 3
+REPLAY KacLandau.HierarchyEnergyDifference 5
+REPLAY KacLandau.HierarchyEnergyLower 1
+REPLAY KacLandau.HierarchyEnergyPrimitive 15
+REPLAY KacLandau.HierarchyEnergyDual 8
+REPLAY KacLandau.HierarchyEnergyForm 37
+REPLAY KacLandau.HierarchyEnergyStrip 4
+REPLAY KacLandau.HierarchyEnergyUniqueness 4
+REPLAY KacLandau.HierarchyProjectionIntegral 4
+REPLAY KacLandau.HierarchyProjectionAdjoint 17
+REPLAY KacLandau.HierarchyProjectionGraph 25
+REPLAY KacLandau.HierarchyProjectionSequence 4
+REPLAY KacLandau.HierarchyProjectionField 11
+REPLAY KacLandau.HierarchyProjectionMixed 5
+REPLAY KacLandau.SDEMeshRelations 21
+REPLAY KacLandau.SDEMeshCells 18
+REPLAY KacLandau.SDEMeshPulse 11
+REPLAY KacLandau.SDEMeshSimple 9
+REPLAY KacLandau.SDEMeshClosed 7
+REPLAY KacLandau.SDEMeshPredictable 6
+REPLAY KacLandau.SDEMeshCap 16
+REPLAY KacLandau.SDEMeshGrid 15
+REPLAY KacLandau.SDEMeshSquare 8
+REPLAY KacLandau.SDEMeshContinuity 9
+REPLAY KacLandau.SDEMeshApproximation 11
+REPLAY KacLandau.SDEMeshCompact 8
+REPLAY KacLandau.SDEMeshLocalization 10
+REPLAY KacLandau.SDEMeshLaw 6
+REPLAY KacLandau.SDEMeshOrdered 6
+REPLAY KacLandau.SDEMeshIto 6
+REPLAY KacLandau.SDEMeshArray 14
+REPLAY KacLandau.SDEJointMaximal 16
+REPLAY KacLandau.SDEJointLimit 10
+REPLAY KacLandau.SDEJointClosure 9
+REPLAY KacLandau.SDEJointObserved 19
+REPLAY KacLandau.SDEMeshProcess 10
+REPLAY KacLandau.SDEJointNoise 17
+REPLAY KacLandau.SDEJointProject 12
+REPLAY KacLandau.SDEJointAuxiliary 11
+REPLAY KacLandau.SDEJointPatch 2
+REPLAY KacLandau.SDEJointContinuous 3
+REPLAY KacLandau.SDEMeshSolution 25
+REPLAY KacLandau.SDEMeshLevy 13
+REPLAY KacLandau.SDEMeshLevyTimes 13
+REPLAY KacLandau.SDEMeshLevyTaylor 9
+REPLAY KacLandau.SDEMeshLevyWeight 4
+REPLAY KacLandau.SDEMeshLevyPolynomial 2
+REPLAY KacLandau.SDEMeshLevyOrthogonal 3
+REPLAY KacLandau.SDEMeshLevyTransform 6
+REPLAY KacLandau.SDEMeshLevyModulus 3
+REPLAY KacLandau.SDEMeshLevyUI 13
+REPLAY KacLandau.SDEMeshLevyStep 4
+REPLAY KacLandau.SDEMeshLevyEuler 4
+REPLAY KacLandau.SDEMeshLevyCharacteristic 2
+REPLAY KacLandau.SDEJointFuture 7
+REPLAY KacLandau.SDEJointMoments 2
+REPLAY KacLandau.SDEJointRestriction 11
+REPLAY KacLandau.SDEJointAdapted 12
+REPLAY KacLandau.SDEJointFiltration 15
+REPLAY KacLandau.SDEJointProjection 8
+REPLAY KacLandau.SDEMeshGaussian 7
+REPLAY KacLandau.SDEJointGrid 22
+REPLAY KacLandau.SDEMeshVector 1
+REPLAY KacLandau.SDEJointGridLaw 3
+REPLAY KacLandau.SDEJointReference 5
+REPLAY KacLandau.SDEJointIdentification 4
+REPLAY KacLandau.SDEMeshInitial 2
+REPLAY KacLandau.SDEMeshConstruction 7
+REPLAY KacLandau.SDEMeshPath 7
+REPLAY KacLandau.SDEJointGrouping 3
+REPLAY KacLandau.SDEJointEdges 5
+REPLAY KacLandau.SDEJointShift 7
+REPLAY KacLandau.SDEJointPathLaw 10
+REPLAY KacLandau.SDEJointArray 15
+REPLAY KacLandau.SDEMeshSystem 26
+REPLAY KacLandau.SDEMeshArticle 3
+REPLAY KacLandau.ParticleRealization 7
 REPLAY KacLandau 0
 HIERARCHY KacLandau.Hierarchy.Bridge.regular_limit local=2721 finite=yes concentration=no
-HIERARCHY KacLandau.Hierarchy.Bridge.projected_sequence local=2854 finite=yes concentration=no
-TOTAL modules=458 declarations=6965 theorems=5252 excluded=0 entries=6985 repeated=20
-CLOSURE roots=332 local=5408 total=71797 axioms=[Quot.sound, Classical.choice, propext]
-CLOSURE roots=6965 local=6965 total=73633 axioms=[Quot.sound, Classical.choice, propext]
+HIERARCHY KacLandau.Hierarchy.Bridge.projected_sequence local=2855 finite=yes concentration=no
+HIERARCHY KacLandau.Hierarchy.Bridge.projection_limit local=2884 finite=yes concentration=no
+HIERARCHY KacLandau.Hierarchy.Bridge.energy_sequence local=3074 finite=yes concentration=no
+TOTAL modules=562 declarations=8135 theorems=6054 excluded=0 entries=8156 repeated=21
+CLOSURE roots=388 local=6256 total=72977 axioms=[Quot.sound, Classical.choice, propext]
+CLOSURE roots=8135 local=8135 total=75137 axioms=[Quot.sound, Classical.choice, propext]
 KERNEL REPLAY PASSED

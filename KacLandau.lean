@@ -17,5 +17,8 @@ import KacLandau.EntropyRootRigidity
 import KacLandau.HierarchyPatchSequence
 import KacLandau.HierarchyRegularLimit
 import KacLandau.SDEDriverSystemOrdered
+import KacLandau.AppendixNextConvergence
+import KacLandau.HierarchyProjectionMixed
+import KacLandau.ParticleRealization
 
 /-! # Kac's program for the Landau equation, ARMA 250, Article 72 (2026) -/

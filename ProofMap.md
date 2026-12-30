@@ -55,7 +55,9 @@ Two further arguments relate the test classes.
 * [IntegratedWeak.lean](KacLandau/IntegratedWeak.lean) recovers the time derivative for compactly supported $C^2$ tests from the integral identity and weak continuity of bounded densities. [TimeCap.lean](KacLandau/TimeCap.lean) extends the essential bound to every observation time for the weakly continuous representative.
 * [ShellCut.lean](KacLandau/ShellCut.lean) proves $L_N(\chi\varphi)=\chi L_N\varphi$ for smooth cutoffs $\chi$ in the total energy. Suppose $F$ solves the weak equation in the main text and $G$ solves the equation for compactly supported tests with the same initial data. Their integrals against $\chi$ agree. [Blend.lean](KacLandau/Blend.lean) uses this equality to show that $\chi G+(1-\chi)F$ is a probability density. [BoundedTests.lean](KacLandau/BoundedTests.lean) proves that it solves the weak equation of the main text. Uniqueness identifies this density with $F$. Expanding the cutoff then gives equality on the full configuration space.
 
-Without uniqueness, one can still use the limit of the approximations. This is how [`exists_selected`](KacLandau/MasterExistence.lean) and `Article.exists_family` construct a family of solutions.
+For every interaction exponent in the paper, [IntegratedWeak.unique_master](KacLandau/AppendixNextUnique.lean) now proves uniqueness. The proof localizes the difference of two solutions, mollifies in velocity and removes the collision cutoffs. [Article.sde_family](KacLandau/ParticleRealization.lean) applies this result to the one-time laws of the antisymmetric SDE.
+
+Independently one can use the limit of the approximations. This is how [`exists_selected`](KacLandau/MasterExistence.lean) and `Article.exists_family` construct a family of solutions.
 
 ## From the weak initial trace to second-order dissipation
 

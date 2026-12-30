@@ -6,7 +6,7 @@ This repository formalizes the main results of §1.3 (pp. 8–10) in Lean 4 with
 
 For the particle SDE, correlation hierarchy and viscosity argument, see [the guide to the original proof](OriginalProof.md). It distinguishes the verified steps from the remaining analytic hypotheses.
 
-**Start with [Article.lean](KacLandau/Article.lean).** The theorem `KacLandau.paper` spells out the hypotheses and returns [`UniformChaos`](KacLandau/UniformResults.lean). All four limits hold uniformly in time on every finite interval $[0,T]$. The table gives the statements at a fixed time $t\in[0,T]$ and omits the namespace `KacLandau`.
+**Start with [Article.lean](KacLandau/Article.lean).** The theorem `KacLandau.paper` spells out the hypotheses and returns [`UniformChaos`](KacLandau/UniformResults.lean). All four limits hold uniformly in time on every finite interval $[0,T]$. For a prescribed weak solution, [Article.uniform_of_weak and Article.uniform_of_cb](KacLandau/ParticleRealization.lean) prove the same conclusions without a uniqueness hypothesis on the particle equations. The table gives the statements at a fixed time $t\in[0,T]$ and omits the namespace `KacLandau`.
 
 | Paper | Lean theorem | Conclusion as $N\to\infty$ |
 | --- | --- | --- |
@@ -80,8 +80,10 @@ The [transport cost](KacLandau/Space.lean) is $\sum_{i=1}^k |x_i-y_i|^2$, the sq
 
 ## Scope of the proofs
 
-As in [§1.3](https://arxiv.org/html/2506.14309v2#S1.SS3), the main results take the solutions as inputs. Global well-posedness of the general nonlinear Landau equation is outside the formalization. Remark 1.2 reviews the relevant literature. For general $\gamma$, the main theorems assume uniqueness of the prescribed particle solution. The project also proves the following results.
+As in [§1.3](https://arxiv.org/html/2506.14309v2#S1.SS3), the main results take the solutions as inputs. Global well-posedness of the general nonlinear Landau equation is outside the formalization. Remark 1.2 reviews the relevant literature. For the particle equations, [Appendix.well_posed](KacLandau/AppendixNextUnique.lean) proves existence and uniqueness of bounded integrated weak solutions throughout $-3\leq\gamma\leq1$, including correlated bounded initial densities. The library retains the earlier interfaces that bundle a solution with uniqueness.
 
+- [Article.sde_family](KacLandau/ParticleRealization.lean) constructs the particle systems for all sizes, identifies every time marginal with the prescribed weak solution, proves entropy monotonicity and obtains all four uniform limits.
+- [IntegratedWeak.projected_dissipation](KacLandau/AppendixNextDissipation.lean) proves the entropy inequality on every subinterval for finite-energy data.
 - [`Article.exists_family`](KacLandau/Article.lean) constructs a family of particle laws satisfying the integrated weak equation for compactly supported tests and all uniform limits. It requires neither given particle solutions nor particle uniqueness.
 - [`MaxwellMolecules.well_posed`](KacLandau/Example.lean) proves existence and uniqueness for the particle equation with product initial data when $\gamma=0$. In this case `MaxwellMolecules.uniform` applies to a given weak solution without a uniqueness hypothesis.
 - [`Equilibrium.solution`](KacLandau/Maxwell.lean) and [`Equilibrium.particle`](KacLandau/Stationary.lean) give the Maxwellian equilibrium and its product equilibrium throughout the parameter range. For $\gamma=0$, [`Equilibrium.example_all`](KacLandau/Example.lean) applies `paper` directly with $T>0$ as its only input.
@@ -94,11 +96,11 @@ The [section-by-section guide](OriginalProof.md) links the proofs to the corresp
 
 | Topic | Verified results | Remaining inputs |
 | --- | --- | --- |
-| §§2 and 4 | [Finite spatial identities](KacLandau/HierarchySpatial.lean), [fourteen tested limits](KacLandau/HierarchyIntegralTrace.lean), [local absolute continuity, weakly continuous slices and final data](KacLandau/HierarchyRegularLimit.lean) without concentration | [Spatial approximation and control of the projection error](KacLandau/HierarchyPatchApproximation.lean) for the uniqueness step |
-| §1.2 | [Product martingales and stochastic integrals](KacLandau/SDEDriver.lean), [antisymmetric channel array and localized particle identities](KacLandau/SDEDriverSystemOrdered.lean) for bounded product data, including Coulomb interactions | Independent Gaussian increments relative to the joint past, channel path continuity and convergence of left sums |
-| Appendix A | [Regularized balance](KacLandau/EntropyBalanceInitial.lean), [projected square-root dissipation](KacLandau/EntropyRootCartesian.lean), [entropy bounds for correlated data](KacLandau/EntropyRootMonotone.lean) and [subinterval inequalities under uniqueness and viscous solvability](KacLandau/EntropyRootDissipation.lean) | Classical solvability on $[0,T+1]$, general weak uniqueness and Fisher information monotonicity |
+| §§2 and 4 | [Finite spatial identities](KacLandau/HierarchySpatial.lean), [fourteen tested limits](KacLandau/HierarchyIntegralTrace.lean), [traces](KacLandau/HierarchyRegularLimit.lean), [strong spatial projection convergence](KacLandau/HierarchyProjectionSequence.lean) and [weak variational uniqueness](KacLandau/HierarchyEnergyUniqueness.lean) | The spatial regularity or adjoint bound needed to test a general distributional limit by itself |
+| §1.2 | [Article.sde_exists](KacLandau/SDEMeshArticle.lean) constructs continuous particles and adapted antisymmetric Brownian drivers for bounded product data. It proves joint-past independence and convergence in probability of the ordered sums | No additional stochastic assumptions for bounded product data |
+| Appendix A | [Weak well-posedness](KacLandau/AppendixNextUnique.lean), [projected entropy dissipation](KacLandau/AppendixNextDissipation.lean) and [full convergence for a given regularized family](KacLandau/AppendixNextConvergence.lean) | Classical solvability in the viscosity proof and the cited monotonicity of joint Fisher information |
 
-The kernel checks the dependencies of `Hierarchy.Bridge.regular_limit` and `Hierarchy.Bridge.projected_sequence` on the finite hierarchy. The separate construction in `Hierarchy.hierarchy_integrals` uses the collision-walk concentration estimate. [Article.all_positive_levels](KacLandau/HierarchyAllLevels.lean) proves strong decay of the binomially weighted correlations of the collision-walk dual, uniformly in time, for every choice of positive level as a function of the particle number.
+The kernel checks the dependencies of `Hierarchy.Bridge.regular_limit`, `projected_sequence`, `projection_limit` and `energy_sequence` on the finite hierarchy. The separate construction in `Hierarchy.hierarchy_integrals` uses the collision-walk concentration estimate. [Article.all_positive_levels](KacLandau/HierarchyAllLevels.lean) proves strong decay of the binomially weighted correlations of the collision-walk dual, uniformly in time, for every choice of positive level as a function of the particle number.
 
 ## Building and checking the proofs
 
@@ -134,6 +136,6 @@ The default is two concurrent compilation jobs. To resume an interrupted check, 
 
 The project was checked using both `lake --no-cache build KacLandau` and the independent module build in `verify.py`. The kernel replays of the two builds agreed byte for byte. The [modular interface output](audit/statements.log) and [standalone output](audit/standalone.log) also agree byte for byte and show the hypotheses and conclusions printed by Lean.
 
-The [kernel replay](audit/kernel.log) covers 458 local modules and 6,965 distinct declarations, including 5,252 theorems. It separately checks 20 repeated proofs of identically named theorems. The dependency closures of the [332 audited theorems](audit/roots.txt) and of all local declarations use only `propext`, `Classical.choice` and `Quot.sound`. The checked declarations use no custom axioms or proof placeholders.
+The [kernel replay](audit/kernel.log) covers 562 local modules and 8,135 distinct declarations, including 6,054 theorems. It separately checks 21 repeated proofs of identically named theorems. The dependency closures of the [388 audited theorems](audit/roots.txt) and of all local declarations use only `propext`, `Classical.choice` and `Quot.sound`. The checked declarations use no custom axioms or proof placeholders.
 
 The [full report](audit/verification.json) records the toolchain, dependencies, compiler flags, source hashes and log hashes. The [input record](audit/inputs.json) includes the hashes of the arXiv source files. The recorded verification platform is macOS ARM64. No Linux container check is claimed.

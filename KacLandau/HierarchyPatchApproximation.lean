@@ -76,11 +76,11 @@ end System
 def positiveEnergy (f : Curve) (v : Levels) (n : ℕ) (t : ℝ) :=
   if n = 0 then 0 else levelEnergy f v n t
 
-theorem vanish_of_approximation (h : SmoothSolution γ M f a) (info : FiniteFisher γ (f 0))
+theorem vanish_of_tail (h : SmoothSolution γ M f a) (info : FiniteFisher γ (f 0))
     (mom : HighMoment γ (f 0)) (tp : 0 < T)
     (sp : Rows.Spatial f T v) (cap : ∀ n, Cap (times T) volume (lift f (v n)) A)
-    (l : ∀ n, 0 < n → LocalLimit γ T f a v n)
-    (approx : ∀ n, ∀ hn : 0 < n, ∃ D : System f T n, D.Approximates (l n hn)) :
+    (tail : ∀ n, 0 < n → ∀ᵐ t ∂volume.restrict (Ioc 0 T), levelEnergy f v n t ≤
+      ∫ r in Ioc t T, budget γ f a v n r) :
     ∀ n, 0 < n → ∀ᵐ t ∂times T, v n t =ᵐ[law n (f t).prob] 0 := by
   have j := (interaction_control h info mom tp).1
   let E := positiveEnergy f v
@@ -125,8 +125,7 @@ theorem vanish_of_approximation (h : SmoothSolution γ M f a) (info : FiniteFish
         ae_restrict_of_ae_restrict_of_subset sub (b (0+2))] with r hr x y
       exact mul_nonneg (p r (sub hr)) (add_nonneg (mul_nonneg (by positivity) x.1)
         (mul_nonneg (by positivity) y.1))
-    obtain ⟨D,q⟩ := approx n (Nat.pos_of_ne_zero hn)
-    simpa [growthCost,E,positiveEnergy,hn,budget,L] using D.tail _ h info mom sp cap q
+    simpa [growthCost,E,positiveEnergy,hn,budget,L] using tail n (Nat.pos_of_ne_zero hn)
   have z := measurable_energy_uniqueness (sq_nonneg A) b p j i e
   intro n hn
   have w := z n
@@ -135,6 +134,16 @@ theorem vanish_of_approximation (h : SmoothSolution γ M f a) (info : FiniteFish
   simp only [E,positiveEnergy,hn.ne',↓reduceIte,levelEnergy,normSq] at ht
   exact ((integral_eq_zero_iff_of_nonneg (fun _ => sq_nonneg _) it.integrable_sq).mp ht).mono
     fun _ hx => sq_eq_zero_iff.mp hx
+
+theorem vanish_of_approximation (h : SmoothSolution γ M f a) (info : FiniteFisher γ (f 0))
+    (mom : HighMoment γ (f 0)) (tp : 0 < T)
+    (sp : Rows.Spatial f T v) (cap : ∀ n, Cap (times T) volume (lift f (v n)) A)
+    (l : ∀ n, 0 < n → LocalLimit γ T f a v n)
+    (approx : ∀ n, ∀ hn : 0 < n, ∃ D : System f T n, D.Approximates (l n hn)) :
+    ∀ n, 0 < n → ∀ᵐ t ∂times T, v n t =ᵐ[law n (f t).prob] 0 := by
+  refine vanish_of_tail h info mom tp sp cap fun n hn => ?_
+  obtain ⟨D,q⟩ := approx n hn
+  exact D.tail _ h info mom sp cap q
 
 end KacLandau.Hierarchy.Bridge
 end
