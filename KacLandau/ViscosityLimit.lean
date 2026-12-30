@@ -10,7 +10,9 @@ variable {κ : ℕ → ℕ} {n : ℕ} {T γ M : ℝ} {χ : ℝ → ℝ}
   {P : ℕ → PDF (Config n)} {F : ℕ → ℝ → PDF (Config n)} {G : ℝ → PDF (Config n)}
   {P₀ : PDF (Config n)}
 
-theorem Along.moving (h : Along γ χ T P F κ)
+variable {ρ : ℕ → ℝ}
+
+theorem Viscous.moving (h : Viscous γ χ T P F ρ) (hk : ∀ j, ρ j ∈ Ioc 0 1)
     (cut : Truncation χ) (lo : -3 ≤ γ) (hi : γ ≤ 1) (hc : 0 < M)
     (cap : ∀ m, ∀ t ∈ Icc 0 T, ∀ᵐ x, F m t x ≤ M)
     (lim : ∀ t ∈ Icc 0 T, (∀ᵐ x, G t x ≤ M) ∧ WeakTests (fun m => F m t) subnet (G t))
@@ -23,7 +25,7 @@ theorem Along.moving (h : Along γ χ T P F κ)
   intro ε he
   obtain ⟨φ,k,d,r⟩ := lOne_approx j (show 0 < ε / 4 / M by positivity)
   have y := (le_div_iff₀ hc).mp r
-  have e := h.uniform cut lo hi hc cap lim φ (d.of_le (by norm_cast)) k
+  have e := h.uniform hk cut lo hi hc cap lim φ (d.of_le (by norm_cast)) k
   have z : Integrable φ := d.continuous.integrable_of_hasCompactSupport k
   have b (Q : PDF (Config n)) (l : ∀ᵐ x, Q x ≤ M) {f g : Config n → ℝ}
       (p : Integrable f) (q : Integrable g) :
@@ -61,8 +63,8 @@ theorem integral_uniform {u : ℕ → ℝ → ℝ} {v : ℝ → ℝ}
 
 /-- Appendix A, extraction and identification of the distributional solution
 from uniformly bounded positive-viscosity solutions. -/
-theorem Along.exists_limit (h : Along γ χ T P F κ)
-    (hk : Tendsto κ atTop atTop) (cut : Truncation χ)
+theorem Viscous.exists_limit (h : Viscous γ χ T P F ρ)
+    (hk : Sizes ρ) (cut : Truncation χ)
     (lo : -3 ≤ γ) (hi : γ ≤ 1) (initial : WeakTests P atTop P₀) (hc : 0 < M)
     (p₀ : ∀ᵐ x, P₀ x ≤ M) (cap : ∀ m, ∀ t ∈ Icc 0 T, ∀ᵐ x, F m t x ≤ M) :
     ∃ G : ℝ → PDF (Config n), IntegratedWeak (landauMaster γ n) T P₀ G ∧
@@ -84,22 +86,43 @@ theorem Along.exists_limit (h : Along γ χ T P F κ)
     exact ⟨ae_of_all _ (l t ht).1,(l t ht).2⟩
   have b (t) (ht : t ∈ Icc 0 T) := (r t ht).1
   refine ⟨U,⟨by rw [z], ⟨M,(ae_restrict_mem measurableSet_Icc).mono b⟩,?_⟩,
-    fun φ i => h.moving cut lo hi hc cap r (fun _ => i) i (by simp [lOne])⟩
+    fun φ i => h.moving hk.range cut lo hi hc cap r (fun _ => i) i (by simp [lOne])⟩
   intro φ d k
-  obtain ⟨_,_,e⟩ := test_majorant cut lo hi d k
-  have q := h.moving cut lo hi hc cap r (fun m => (e (κ m)).1) (master_consistent lo hi n φ d k).int'
-    ((regularized_lOne cut lo hi d k).comp hk)
+  obtain ⟨_,_,e⟩ := hk.test_majorant cut lo hi d k
+  have q := h.moving hk.range cut lo hi hc cap r (fun m => (e m).1) (master_consistent lo hi n φ d k).int'
+    (hk.regularized_lOne cut lo hi d k)
   have c := weak_pairing (F := U) (fun g dg kg =>
-    (h.uniform cut lo hi hc cap r g dg kg).continuousOn
+    (h.uniform hk.range cut lo hi hc cap r g dg kg).continuousOn
       (Frequently.of_forall fun m => (h m).cont dg kg)) hc b
     (master_consistent lo hi n φ d k).int'
   refine ⟨c.integrableOn_Icc,fun t ht => ?_⟩
   have y := integral_uniform (fun m => ((h m).equation φ d k).1) c.integrableOn_Icc q ht
-  have v {s} (hs : s ∈ Icc 0 T) := (h.uniform cut lo hi hc cap r φ d k).tendsto_at hs
+  have v {s} (hs : s ∈ Icc 0 T) := (h.uniform hk.range cut lo hi hc cap r φ d k).tendsto_at hs
   have u := v (left_mem_Icc.mpr (ht.1.trans ht.2))
   simp only [z,(h _).initial] at u
   exact tendsto_nhds_unique (v ht)
     ((u.add y).congr fun m => (((h m).equation φ d k).2 t ht).symm)
+
+theorem Along.moving (h : Along γ χ T P F κ)
+    (cut : Truncation χ) (lo : -3 ≤ γ) (hi : γ ≤ 1) (hc : 0 < M)
+    (cap : ∀ m, ∀ t ∈ Icc 0 T, ∀ᵐ x, F m t x ≤ M)
+    (lim : ∀ t ∈ Icc 0 T, (∀ᵐ x, G t x ≤ M) ∧ WeakTests (fun m => F m t) subnet (G t))
+    {u : ℕ → Config n → ℝ} {v : Config n → ℝ}
+    (i : ∀ m, Integrable (u m)) (j : Integrable v)
+    (a : Tendsto (fun m => lOne (u m - v)) atTop (𝓝 0)) :
+    TendstoUniformlyOn (fun m t => ∫ x, u m x ∂(F m t).prob)
+      (fun t => ∫ x, v x ∂(G t).prob) subnet (Icc 0 T) :=
+  Viscous.moving (ρ := radius ∘ κ) h (fun j => radius_sizes.range (κ j)) cut lo hi hc cap lim i j a
+
+theorem Along.exists_limit (h : Along γ χ T P F κ)
+    (hk : Tendsto κ atTop atTop) (cut : Truncation χ)
+    (lo : -3 ≤ γ) (hi : γ ≤ 1) (initial : WeakTests P atTop P₀) (hc : 0 < M)
+    (p₀ : ∀ᵐ x, P₀ x ≤ M) (cap : ∀ m, ∀ t ∈ Icc 0 T, ∀ᵐ x, F m t x ≤ M) :
+    ∃ G : ℝ → PDF (Config n), IntegratedWeak (landauMaster γ n) T P₀ G ∧
+      ∀ φ : Config n → ℝ, Integrable φ →
+        TendstoUniformlyOn (fun m t => ∫ x, φ x ∂(F m t).prob)
+          (fun t => ∫ x, φ x ∂(G t).prob) subnet (Icc 0 T) :=
+  Viscous.exists_limit (ρ := radius ∘ κ) h (radius_sizes.select hk) cut lo hi initial hc p₀ cap
 
 theorem Approximation.exists_limit (h : Approximation γ χ T P F) (cut : Truncation χ)
     (lo : -3 ≤ γ) (hi : γ ≤ 1) (initial : WeakTests P atTop P₀) (hc : 0 < M)

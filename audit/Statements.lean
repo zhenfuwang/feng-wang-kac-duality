@@ -156,6 +156,27 @@ open scoped Topology ContDiff
 #check KacLandau.Barrier.Approximation.full_limit
 #check KacLandau.Appendix.InitialApproximation.full_limit
 
+#check KacLandau.Barrier.Sizes.regularized_lOne
+#check KacLandau.Barrier.Viscous.compact
+#check KacLandau.Barrier.Viscous.exists_limit
+#check KacLandau.Barrier.Viscous.converges
+#check KacLandau.Barrier.continuum_converges
+#check KacLandau.Barrier.continuum_limit
+#check KacLandau.Appendix.regularized_law_of_size
+#check KacLandau.Appendix.classical_continuum_limit
+#check KacLandau.Appendix.product_continuum
+
+#check KacLandau.Hierarchy.Bridge.same_meas
+#check KacLandau.Hierarchy.Bridge.higher_meas
+#check KacLandau.Hierarchy.Bridge.same_diff
+#check KacLandau.Hierarchy.Bridge.higher_diff
+#check KacLandau.Hierarchy.Bridge.Exhaustive.kernel_projection
+#check KacLandau.Hierarchy.Bridge.Exhaustive.split_integral
+#check KacLandau.Hierarchy.Bridge.Exhaustive.differential_limit
+#check KacLandau.Hierarchy.Bridge.Exhaustive.tail_of_sign
+#check KacLandau.Hierarchy.Bridge.vanish_of_sign
+#check KacLandau.Hierarchy.Bridge.projected_energy_limit
+
 #print axioms KacLandau.paper
 #print axioms KacLandau.Article.bounded_tests
 #print axioms KacLandau.Article.sqrt_version
@@ -545,6 +566,27 @@ open scoped Topology ContDiff
 #print axioms KacLandau.IntegratedWeak.uniform_bounded_tests
 #print axioms KacLandau.Barrier.Approximation.full_limit
 #print axioms KacLandau.Appendix.InitialApproximation.full_limit
+
+#print axioms KacLandau.Barrier.Sizes.regularized_lOne
+#print axioms KacLandau.Barrier.Viscous.compact
+#print axioms KacLandau.Barrier.Viscous.exists_limit
+#print axioms KacLandau.Barrier.Viscous.converges
+#print axioms KacLandau.Barrier.continuum_converges
+#print axioms KacLandau.Barrier.continuum_limit
+#print axioms KacLandau.Appendix.regularized_law_of_size
+#print axioms KacLandau.Appendix.classical_continuum_limit
+#print axioms KacLandau.Appendix.product_continuum
+
+#print axioms KacLandau.Hierarchy.Bridge.same_meas
+#print axioms KacLandau.Hierarchy.Bridge.higher_meas
+#print axioms KacLandau.Hierarchy.Bridge.same_diff
+#print axioms KacLandau.Hierarchy.Bridge.higher_diff
+#print axioms KacLandau.Hierarchy.Bridge.Exhaustive.kernel_projection
+#print axioms KacLandau.Hierarchy.Bridge.Exhaustive.split_integral
+#print axioms KacLandau.Hierarchy.Bridge.Exhaustive.differential_limit
+#print axioms KacLandau.Hierarchy.Bridge.Exhaustive.tail_of_sign
+#print axioms KacLandau.Hierarchy.Bridge.vanish_of_sign
+#print axioms KacLandau.Hierarchy.Bridge.projected_energy_limit
 
 section
 open KacLandau.Article

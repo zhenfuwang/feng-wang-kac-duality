@@ -78,6 +78,12 @@ def checkHierarchy (env : Kernel.Environment) (locals : Std.HashSet Name) (root 
         `KacLandau.SmoothSolution.strictly_positive,
         `KacLandau.Hierarchy.Difference.dual_tail] do
       unless seen.contains name do throw (IO.userError s!"missing energy step {name} in {root}")
+  if root == `KacLandau.Hierarchy.Bridge.projected_energy_limit then
+    for name in [`KacLandau.Hierarchy.Bridge.projection_limit,
+        `KacLandau.Hierarchy.Bridge.Exhaustive.kernel_projection,
+        `KacLandau.Hierarchy.Bridge.same_diff, `KacLandau.Hierarchy.Bridge.higher_diff,
+        `KacLandau.Hierarchy.Bridge.Exhaustive.differential_limit] do
+      unless seen.contains name do throw (IO.userError s!"missing projection step {name} in {root}")
   IO.println s!"HIERARCHY {root} local={seen.size} finite=yes concentration=no"
 
 def run (dir : System.FilePath) : IO Unit := do
@@ -137,6 +143,7 @@ def run (dir : System.FilePath) : IO Unit := do
   checkHierarchy env names `KacLandau.Hierarchy.Bridge.projected_sequence
   checkHierarchy env names `KacLandau.Hierarchy.Bridge.projection_limit
   checkHierarchy env names `KacLandau.Hierarchy.Bridge.energy_sequence
+  checkHierarchy env names `KacLandau.Hierarchy.Bridge.projected_energy_limit
   IO.println s!"TOTAL modules={processed.size} declarations={names.size} theorems={theorems.size} excluded=0 entries={count} repeated={repeated}"
   axiomCheck env roots names
   axiomCheck env names.toArray names extra

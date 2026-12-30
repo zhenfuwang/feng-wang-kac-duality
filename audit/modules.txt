@@ -559,4 +559,13 @@ KacLandau.SDEJointArray
 KacLandau.SDEMeshSystem
 KacLandau.SDEMeshArticle
 KacLandau.ParticleRealization
+KacLandau.AppendixContinuum
+KacLandau.AppendixProductLimit
+KacLandau.HierarchyKernelMeas
+KacLandau.HierarchyKernelContinuity
+KacLandau.HierarchyKernelBounds
+KacLandau.HierarchyKernelProjection
+KacLandau.HierarchyKernelDifferential
+KacLandau.HierarchyKernelSign
+KacLandau.HierarchyKernelLimits
 KacLandau

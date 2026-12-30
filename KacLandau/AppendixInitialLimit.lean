@@ -23,18 +23,18 @@ theorem initialCap_pos (m : 0 ≤ M) : 0 < initialCap M := by
   unfold initialCap
   linarith [Equilibrium.cap_one]
 
-theorem regularized_law {F : ℝ → Config n → ℝ} {R : PDF (Config n)}
-    {j : ℕ} (a : ClassicalSolution γ (radius j) χ T F)
+theorem regularized_law_of_size {F : ℝ → Config n → ℝ} {R : PDF (Config n)}
+    {ε : ℝ} (he : ε ∈ Ioc 0 1) (a : ClassicalSolution γ ε χ T F)
     (cut : Truncation χ) (c : Continuous χ) (z : ∀ r ≤ 1, 0 ≤ r → χ r = 0)
     (lo : -3 ≤ γ) (hi : γ ≤ 1) (p : 0 ≤ T) (init : F 0 = R.val)
     (b : ∀ x, R x ≤ M)
     (rhs : ContinuousOn (fun u : ℝ × Config n =>
-      regularized γ (radius j) χ n (F u.1) u.2) (Icc 0 T ×ˢ univ)) :
-    ∃ U : ℝ → PDF (Config n), IntegratedWeak (regularized γ (radius j) χ n) T R U ∧
+      regularized γ ε χ n (F u.1) u.2) (Icc 0 T ×ˢ univ)) :
+    ∃ U : ℝ → PDF (Config n), IntegratedWeak (regularized γ ε χ n) T R U ∧
       (∀ t ∈ Icc 0 T, (U t).val = F t) ∧ (∀ t ∈ Icc 0 T, ∀ᵐ x, U t x ≤ M) := by
   have start : Integrable (F 0) := init.symm ▸ R.int
   have q (x) : F 0 x ∈ Icc 0 M := by rw [init]; exact ⟨R.nonneg x,b x⟩
-  have r {s} (hs : s ∈ Icc 0 T) := proposition_A_1 a (radius_pos j) (fun r => (cut.unit r).1) c z rhs start q hs
+  have r {s} (hs : s ∈ Icc 0 T) := proposition_A_1 a he.1 (fun r => (cut.unit r).1) c z rhs start q hs
   have u (t) : ∃ D : PDF (Config n), t ∈ Icc 0 T → D.val = F t := by
     by_cases ht : t ∈ Icc 0 T
     · obtain ⟨d,i,e⟩ := r ht
@@ -51,9 +51,9 @@ theorem regularized_law {F : ℝ → Config n → ℝ} {R : PDF (Config n)}
   · unfold PDF.prob
     rw [hu 0 (left_mem_Icc.mpr p),init]
   intro φ d k
-  let g := regularized γ (radius j) χ n φ
-  obtain ⟨_,_,w⟩ := test_majorant cut lo hi d k
-  have i : Integrable g := (w j).1
+  let g := regularized γ ε χ n φ
+  obtain ⟨_,_,w⟩ := test_majorant_of_range (ε := fun _ => ε) (fun _ => he) cut lo hi d k
+  have i : Integrable g := (w 0).1
   have e (s) (hs : s ∈ Icc 0 T) :
       (∫ x, g x ∂(U s).prob) = ∫ x, g x * F s x := by
     rw [PDF.expect,hu s hs]
@@ -74,12 +74,23 @@ theorem regularized_law {F : ℝ → Config n → ℝ} {R : PDF (Config n)}
         (by fun_prop) (fun _ hs => ⟨hs,mem_univ _⟩)) t ht).const_mul _
     exact (l.congr e).integrableOn_Icc
   intro t ht
-  have y := a.weak (rate_cont γ (radius_pos j) c z) rhs φ d k t ht
+  have y := a.weak (rate_cont γ he.1 c z) rhs φ d k t ht
   have v : (∫ s in Ioc 0 t, ∫ x, g x ∂(U s).prob) = ∫ s in Ioc 0 t, ∫ x, g x * F s x :=
     setIntegral_congr_fun measurableSet_Ioc (fun s hs => e s ⟨hs.1.le,hs.2.trans ht.2⟩)
   rw [v,PDF.expect,PDF.expect,hu _ ht,← init]
   simp_rw [mul_comm (F t _),mul_comm (F 0 _)]
   exact sub_eq_iff_eq_add'.mp y
+
+theorem regularized_law {F : ℝ → Config n → ℝ} {R : PDF (Config n)}
+    {j : ℕ} (a : ClassicalSolution γ (radius j) χ T F)
+    (cut : Truncation χ) (c : Continuous χ) (z : ∀ r ≤ 1, 0 ≤ r → χ r = 0)
+    (lo : -3 ≤ γ) (hi : γ ≤ 1) (p : 0 ≤ T) (init : F 0 = R.val)
+    (b : ∀ x, R x ≤ M)
+    (rhs : ContinuousOn (fun u : ℝ × Config n =>
+      regularized γ (radius j) χ n (F u.1) u.2) (Icc 0 T ×ˢ univ)) :
+    ∃ U : ℝ → PDF (Config n), IntegratedWeak (regularized γ (radius j) χ n) T R U ∧
+      (∀ t ∈ Icc 0 T, (U t).val = F t) ∧ (∀ t ∈ Icc 0 T, ∀ᵐ x, U t x ≤ M) :=
+  regularized_law_of_size (radius_sizes.range j) a cut c z lo hi p init b rhs
 
 /-- Limit of a family of bounded classical regularizations. In particular
 the hypotheses do not require any sign, mass, or uniform-in-j estimate

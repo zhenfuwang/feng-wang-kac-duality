@@ -190,11 +190,11 @@ REPLAY KacLandau.BarrierWeak 3
 REPLAY KacLandau.BarrierFlux 9
 REPLAY KacLandau.BarrierAppendix 6
 REPLAY KacLandau.AngularIntegral 6
-REPLAY KacLandau.Viscosity 13
-REPLAY KacLandau.ViscosityCompact 7
-REPLAY KacLandau.ViscosityUniform 2
-REPLAY KacLandau.ViscosityLimit 4
-REPLAY KacLandau.AppendixInitialLimit 12
+REPLAY KacLandau.Viscosity 28
+REPLAY KacLandau.ViscosityCompact 10
+REPLAY KacLandau.ViscosityUniform 3
+REPLAY KacLandau.ViscosityLimit 6
+REPLAY KacLandau.AppendixInitialLimit 13
 REPLAY KacLandau.AppendixConstruction 1
 REPLAY KacLandau.SDECoefficients 19
 REPLAY KacLandau.SDEEdges 18
@@ -580,12 +580,23 @@ REPLAY KacLandau.SDEJointArray 15
 REPLAY KacLandau.SDEMeshSystem 26
 REPLAY KacLandau.SDEMeshArticle 3
 REPLAY KacLandau.ParticleRealization 7
+REPLAY KacLandau.AppendixContinuum 5
+REPLAY KacLandau.AppendixProductLimit 1
+REPLAY KacLandau.HierarchyKernelMeas 5
+REPLAY KacLandau.HierarchyKernelContinuity 9
+REPLAY KacLandau.HierarchyKernelBounds 5
+RECHECK KacLandau.HierarchyKernelProjection KacLandau.Hierarchy.Bridge.System.project.congr_simp
+REPLAY KacLandau.HierarchyKernelProjection 2
+REPLAY KacLandau.HierarchyKernelDifferential 6
+REPLAY KacLandau.HierarchyKernelSign 5
+REPLAY KacLandau.HierarchyKernelLimits 1
 REPLAY KacLandau 0
 HIERARCHY KacLandau.Hierarchy.Bridge.regular_limit local=2721 finite=yes concentration=no
 HIERARCHY KacLandau.Hierarchy.Bridge.projected_sequence local=2855 finite=yes concentration=no
 HIERARCHY KacLandau.Hierarchy.Bridge.projection_limit local=2884 finite=yes concentration=no
 HIERARCHY KacLandau.Hierarchy.Bridge.energy_sequence local=3074 finite=yes concentration=no
-TOTAL modules=562 declarations=8135 theorems=6054 excluded=0 entries=8156 repeated=21
-CLOSURE roots=388 local=6256 total=72977 axioms=[Quot.sound, Classical.choice, propext]
-CLOSURE roots=8135 local=8135 total=75137 axioms=[Quot.sound, Classical.choice, propext]
+HIERARCHY KacLandau.Hierarchy.Bridge.projected_energy_limit local=2976 finite=yes concentration=no
+TOTAL modules=571 declarations=8195 theorems=6102 excluded=0 entries=8217 repeated=22
+CLOSURE roots=407 local=6306 total=73032 axioms=[Quot.sound, Classical.choice, propext]
+CLOSURE roots=8195 local=8195 total=75202 axioms=[Quot.sound, Classical.choice, propext]
 KERNEL REPLAY PASSED

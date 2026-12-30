@@ -1250,6 +1250,187 @@ KacLandau.Appendix.InitialApproximation.full_limit {n : ℕ} {γ T M : ℝ} {χ 
         (Integrable φ volume ∨ Measurable φ ∧ ∃ B, ∀ (x : Config n), |φ x| ≤ B) →
           TendstoUniformlyOn (fun j t => ∫ (x : Config n), F j t x * φ x) (fun t => ∫ (x : Config n), φ x ∂(G t).prob)
             atTop (Icc 0 T)
+KacLandau.Barrier.Sizes.regularized_lOne {n : ℕ} {γ : ℝ} {χ : ℝ → ℝ} {φ : Config n → ℝ} {r : ℕ → ℝ}
+  (s : Barrier.Sizes r) (h : Barrier.Truncation χ) (lo : -3 ≤ γ) (hi : γ ≤ 1) (d : ContDiff ℝ 2 φ)
+  (k : HasCompactSupport φ) :
+  Tendsto (fun m => lOne (Barrier.regularized γ (r m) χ n φ - landauMaster γ n φ)) atTop (𝓝 0)
+KacLandau.Barrier.Viscous.compact {n : ℕ} {T γ M : ℝ} {χ : ℝ → ℝ} {P : ℕ → PDF (Config n)} {F : ℕ → ℝ → PDF (Config n)}
+  {P₀ : PDF (Config n)} {r : ℕ → ℝ} (h : Barrier.Viscous γ χ T P F r) (hk : Barrier.Sizes r)
+  (initial : WeakTests P atTop P₀) (hc : 0 < M) (cap : ∀ (m : ℕ), ∀ t ∈ Icc 0 T, ∀ᵐ (x : Config n), (F m t).val x ≤ M) :
+  ∃ G, ∀ t ∈ Icc 0 T, (∀ (x : Config n), (G t).val x ≤ M) ∧ WeakTests (fun m => F m t) subnet (G t)
+KacLandau.Barrier.Viscous.exists_limit {n : ℕ} {T γ M : ℝ} {χ : ℝ → ℝ} {P : ℕ → PDF (Config n)}
+  {F : ℕ → ℝ → PDF (Config n)} {P₀ : PDF (Config n)} {ρ : ℕ → ℝ} (h : Barrier.Viscous γ χ T P F ρ)
+  (hk : Barrier.Sizes ρ) (cut : Barrier.Truncation χ) (lo : -3 ≤ γ) (hi : γ ≤ 1) (initial : WeakTests P atTop P₀)
+  (hc : 0 < M) (p₀ : ∀ᵐ (x : Config n), P₀.val x ≤ M)
+  (cap : ∀ (m : ℕ), ∀ t ∈ Icc 0 T, ∀ᵐ (x : Config n), (F m t).val x ≤ M) :
+  ∃ G,
+    IntegratedWeak (landauMaster γ n) T P₀ G ∧
+      ∀ (φ : Config n → ℝ),
+        Integrable φ volume →
+          TendstoUniformlyOn (fun m t => ∫ (x : Config n), φ x ∂(F m t).prob)
+            (fun t => ∫ (x : Config n), φ x ∂(G t).prob) subnet (Icc 0 T)
+KacLandau.Barrier.Viscous.converges {n : ℕ} {γ T M : ℝ} {χ : ℝ → ℝ} {P₀ : PDF (Config n)} {G : ℝ → PDF (Config n)}
+  {φ : Config n → ℝ} {P : ℕ → PDF (Config n)} {F : ℕ → ℝ → PDF (Config n)} {r : ℕ → ℝ} (h : Barrier.Viscous γ χ T P F r)
+  (hk : Barrier.Sizes r) (cut : Barrier.Truncation χ) (lo : -3 ≤ γ) (hi : γ ≤ 1) (initial : WeakTests P atTop P₀)
+  (hc : 0 < M) (p₀ : ∀ᵐ (x : Config n), P₀.val x ≤ M)
+  (cap : ∀ (m : ℕ), ∀ t ∈ Icc 0 T, ∀ᵐ (x : Config n), (F m t).val x ≤ M) (p : 0 < T)
+  (g : IntegratedWeak (landauMaster γ n) T P₀ G) (i : Integrable φ volume) :
+  TendstoUniformlyOn (fun m t => ∫ (x : Config n), φ x ∂(F m t).prob) (fun t => ∫ (x : Config n), φ x ∂(G t).prob) atTop
+    (Icc 0 T)
+KacLandau.Barrier.continuum_converges {n : ℕ} {γ T M : ℝ} {χ : ℝ → ℝ} {P₀ : PDF (Config n)} {G : ℝ → PDF (Config n)}
+  {φ : Config n → ℝ} {P : ℝ → PDF (Config n)} {F : ℝ → ℝ → PDF (Config n)}
+  (h : ∀ ε ∈ Ioc 0 1, IntegratedWeak (Barrier.regularized γ ε χ n) T (P ε) (F ε)) (cut : Barrier.Truncation χ)
+  (lo : -3 ≤ γ) (hi : γ ≤ 1) (initial : WeakTests P (𝓝[>] 0) P₀) (hc : 0 < M) (p₀ : ∀ᵐ (x : Config n), P₀.val x ≤ M)
+  (cap : ∀ ε ∈ Ioc 0 1, ∀ t ∈ Icc 0 T, ∀ᵐ (x : Config n), (F ε t).val x ≤ M) (p : 0 < T)
+  (g : IntegratedWeak (landauMaster γ n) T P₀ G)
+  (test : Integrable φ volume ∨ Measurable φ ∧ ∃ B, ∀ (x : Config n), |φ x| ≤ B) :
+  TendstoUniformlyOn (fun ε t => ∫ (x : Config n), φ x ∂(F ε t).prob) (fun t => ∫ (x : Config n), φ x ∂(G t).prob)
+    (𝓝[>] 0) (Icc 0 T)
+KacLandau.Barrier.continuum_limit {n : ℕ} {γ T M : ℝ} {χ : ℝ → ℝ} {P₀ : PDF (Config n)} {P : ℝ → PDF (Config n)}
+  {F : ℝ → ℝ → PDF (Config n)} (h : ∀ ε ∈ Ioc 0 1, IntegratedWeak (Barrier.regularized γ ε χ n) T (P ε) (F ε))
+  (cut : Barrier.Truncation χ) (lo : -3 ≤ γ) (hi : γ ≤ 1) (initial : WeakTests P (𝓝[>] 0) P₀) (hc : 0 < M)
+  (p₀ : ∀ᵐ (x : Config n), P₀.val x ≤ M) (cap : ∀ ε ∈ Ioc 0 1, ∀ t ∈ Icc 0 T, ∀ᵐ (x : Config n), (F ε t).val x ≤ M)
+  (p : 0 < T) :
+  ∃ G,
+    UniqueIntegrated (landauMaster γ n) T P₀ G ∧
+      ∀ (φ : Config n → ℝ),
+        (Integrable φ volume ∨ Measurable φ ∧ ∃ B, ∀ (x : Config n), |φ x| ≤ B) →
+          TendstoUniformlyOn (fun ε t => ∫ (x : Config n), φ x ∂(F ε t).prob)
+            (fun t => ∫ (x : Config n), φ x ∂(G t).prob) (𝓝[>] 0) (Icc 0 T)
+KacLandau.Appendix.regularized_law_of_size {n : ℕ} {γ T M : ℝ} {χ : ℝ → ℝ} {F : ℝ → Config n → ℝ} {R : PDF (Config n)}
+  {ε : ℝ} (he : ε ∈ Ioc 0 1) (a : Barrier.ClassicalSolution γ ε χ T F) (cut : Barrier.Truncation χ) (c : Continuous χ)
+  (z : ∀ r ≤ 1, 0 ≤ r → χ r = 0) (lo : -3 ≤ γ) (hi : γ ≤ 1) (p : 0 ≤ T) (init : F 0 = R.val)
+  (b : ∀ (x : Config n), R.val x ≤ M)
+  (rhs : ContinuousOn (fun u => Barrier.regularized γ ε χ n (F u.1) u.2) (Icc 0 T ×ˢ univ)) :
+  ∃ U,
+    IntegratedWeak (Barrier.regularized γ ε χ n) T R U ∧
+      (∀ t ∈ Icc 0 T, (U t).val = F t) ∧ ∀ t ∈ Icc 0 T, ∀ᵐ (x : Config n), (U t).val x ≤ M
+KacLandau.Appendix.classical_continuum_limit {n : ℕ} {γ T M : ℝ} {χ : ℝ → ℝ} {P₀ : PDF (Config n)}
+  {P : ℝ → PDF (Config n)} {F : ℝ → ℝ → Config n → ℝ} (h : ∀ ε ∈ Ioc 0 1, Barrier.ClassicalSolution γ ε χ T (F ε))
+  (cut : Barrier.Truncation χ) (c : Continuous χ) (z : ∀ r ≤ 1, 0 ≤ r → χ r = 0) (lo : -3 ≤ γ) (hi : γ ≤ 1) (p : 0 < T)
+  (initial : WeakTests P (𝓝[>] 0) P₀) (hc : 0 < M) (p₀ : ∀ᵐ (x : Config n), P₀.val x ≤ M)
+  (init : ∀ ε ∈ Ioc 0 1, F ε 0 = (P ε).val) (b : ∀ ε ∈ Ioc 0 1, ∀ (x : Config n), (P ε).val x ≤ M)
+  (rhs : ∀ ε ∈ Ioc 0 1, ContinuousOn (fun u => Barrier.regularized γ ε χ n (F ε u.1) u.2) (Icc 0 T ×ˢ univ)) :
+  ∃ G,
+    UniqueIntegrated (landauMaster γ n) T P₀ G ∧
+      ∀ (φ : Config n → ℝ),
+        (Integrable φ volume ∨ Measurable φ ∧ ∃ B, ∀ (x : Config n), |φ x| ≤ B) →
+          TendstoUniformlyOn (fun ε t => ∫ (x : Config n), F ε t x * φ x) (fun t => ∫ (x : Config n), φ x ∂(G t).prob)
+            (𝓝[>] 0) (Icc 0 T)
+KacLandau.Appendix.product_continuum {γ T M : ℝ} {n : ℕ} (sol : Appendix.ClassicalSolvability γ T n) (lo : -3 ≤ γ)
+  (hi : γ ≤ 1) (p : 0 < T) (P : PDF Velocity) (m : 0 ≤ M) (b : ∀ᵐ (v : Velocity), P.val v ≤ M) :
+  ∃ Q F G,
+    (∀ (k : ℕ), Tendsto (fun ε => lOne (((Q ε).tensor k).val - (P.tensor k).val)) (𝓝[>] 0) (𝓝 0)) ∧
+      (∀ ε > 0, Barrier.ClassicalSolution γ ε Appendix.cutoffProfile T (F ε) ∧ F ε 0 = ((Q ε).tensor n).val) ∧
+        UniqueIntegrated (landauMaster γ n) T (P.tensor n) G ∧
+          ∀ (φ : Config n → ℝ),
+            (Integrable φ volume ∨ Measurable φ ∧ ∃ B, ∀ (x : Config n), |φ x| ≤ B) →
+              TendstoUniformlyOn (fun ε t => ∫ (x : Config n), F ε t x * φ x)
+                (fun t => ∫ (x : Config n), φ x ∂(G t).prob) (𝓝[>] 0) (Icc 0 T)
+KacLandau.Hierarchy.Bridge.same_meas {γ M : ℝ} {f : Curve} {a : ScalarField} {n : ℕ} {u : ℝ → Config n → ℝ}
+  (h : SmoothSolution γ M f a) (mom : HighMoment γ (f 0)) (c : Hierarchy.Rows.Joint u) :
+  Measurable fun t => Hierarchy.sameLevel (f ↑t).prob (directedKernel γ (f ↑t) (a ↑t)) (u ↑t)
+KacLandau.Hierarchy.Bridge.higher_meas {γ M : ℝ} {f : Curve} {a : ScalarField} {n : ℕ} {u : ℝ → Config n → ℝ}
+  {v : ℝ → Config (n + 2) → ℝ} (h : SmoothSolution γ M f a) (mom : HighMoment γ (f 0)) (c : Hierarchy.Rows.Joint u)
+  (d : Hierarchy.Rows.Joint v) :
+  Measurable fun t => Hierarchy.higherLevel (f ↑t).prob (directedKernel γ (f ↑t) (a ↑t)) (u ↑t) (v ↑t)
+KacLandau.Hierarchy.Bridge.same_diff {n : ℕ} {μ : Measure Velocity} [IsProbabilityMeasure μ]
+  {V : Velocity × Velocity → ℝ} {u w : Config n → ℝ} (k : MemLp V 2 (μ.prod μ)) (a : MemLp u 2 (law n μ))
+  (b : MemLp w 2 (law n μ)) :
+  |Hierarchy.sameLevel μ V u - Hierarchy.sameLevel μ V w| ≤
+    Hierarchy.rate μ V * (√(Hierarchy.normSq μ u) + √(Hierarchy.normSq μ w)) * √(Hierarchy.normSq μ (u - w))
+KacLandau.Hierarchy.Bridge.higher_diff {n : ℕ} {μ : Measure Velocity} [IsProbabilityMeasure μ]
+  {V : Velocity × Velocity → ℝ} {u w : Config n → ℝ} {v : Config (n + 2) → ℝ} (k : MemLp V 2 (μ.prod μ))
+  (a : MemLp u 2 (law n μ)) (b : MemLp w 2 (law n μ)) (d : MemLp v 2 (law (n + 2) μ)) :
+  |Hierarchy.higherLevel μ V u v - Hierarchy.higherLevel μ V w v| ≤
+    Hierarchy.rate μ V * √(Hierarchy.normSq μ v) * √(Hierarchy.normSq μ (u - w))
+KacLandau.Hierarchy.Bridge.Exhaustive.kernel_projection {γ M A T : ℝ} {f : Curve} {a : ScalarField} {n : ℕ}
+  {v : Hierarchy.Levels} {p : Hierarchy.Bridge.Positive f a} {D : Hierarchy.Bridge.System f T n}
+  (e : Hierarchy.Bridge.Exhaustive p D) (l : Hierarchy.Bridge.LocalLimit γ T f a v n) (h : SmoothSolution γ M f a)
+  (info : FiniteFisher γ (f 0)) (mom : HighMoment γ (f 0)) (sp : Hierarchy.Rows.Spatial f T v)
+  (m : ∀ (k : ℕ), Hierarchy.Rows.Joint (v k))
+  (cap : ∀ (k : ℕ), Hierarchy.Compactness.Cap (Hierarchy.times T) volume (Hierarchy.Compactness.lift f (v k)) A)
+  (b c : ℝ) :
+  Tendsto
+      (fun j =>
+        ∫ (t : ℝ) in Ioc 0 T,
+          |Hierarchy.Bridge.kernelPart γ f a b c (D.project l j) (v (n + 2)) t -
+              Hierarchy.Bridge.kernelPart γ f a b c (v n) (v (n + 2)) t|)
+      atTop (𝓝 0) ∧
+    ∀ t ∈ Icc 0 T,
+      Tendsto (fun j => ∫ (s : ℝ) in Ioc t T, Hierarchy.Bridge.kernelPart γ f a b c (D.project l j) (v (n + 2)) s) atTop
+        (𝓝 (∫ (s : ℝ) in Ioc t T, Hierarchy.Bridge.kernelPart γ f a b c (v n) (v (n + 2)) s))
+KacLandau.Hierarchy.Bridge.Exhaustive.split_integral {γ M A T : ℝ} {f : Curve} {a : ScalarField} {n : ℕ}
+  {v : Hierarchy.Levels} {p : Hierarchy.Bridge.Positive f a} {D : Hierarchy.Bridge.System f T n}
+  (e : Hierarchy.Bridge.Exhaustive p D) (l : Hierarchy.Bridge.LocalLimit γ T f a v n) (h : SmoothSolution γ M f a)
+  (info : FiniteFisher γ (f 0)) (mom : HighMoment γ (f 0)) (sp : Hierarchy.Rows.Spatial f T v)
+  (m : ∀ (k : ℕ), Hierarchy.Rows.Joint (v k))
+  (cap : ∀ (k : ℕ), Hierarchy.Compactness.Cap (Hierarchy.times T) volume (Hierarchy.Compactness.lift f (v k)) A) (j : ℕ)
+  {t : ℝ} (ht : t ∈ Icc (D.δ j) T) :
+  IntegrableOn (D.frames l j).differential (Ioc t T) volume ∧
+    ∫ (s : ℝ) in Ioc t T, (D.frames l j).differential s =
+      -(D.frames l j).energy (D.frames l j).coeff t / 2 -
+        ∫ (s : ℝ) in Ioc t T, Hierarchy.Bridge.interactions γ f a n (D.project l j) v s
+KacLandau.Hierarchy.Bridge.Exhaustive.differential_limit {γ M A T : ℝ} {f : Curve} {a : ScalarField} {n : ℕ}
+  {v : Hierarchy.Levels} {p : Hierarchy.Bridge.Positive f a} {D : Hierarchy.Bridge.System f T n}
+  (e : Hierarchy.Bridge.Exhaustive p D) (l : Hierarchy.Bridge.LocalLimit γ T f a v n) (h : SmoothSolution γ M f a)
+  (info : FiniteFisher γ (f 0)) (mom : HighMoment γ (f 0)) (sp : Hierarchy.Rows.Spatial f T v)
+  (m : ∀ (k : ℕ), Hierarchy.Rows.Joint (v k))
+  (cap : ∀ (k : ℕ), Hierarchy.Compactness.Cap (Hierarchy.times T) volume (Hierarchy.Compactness.lift f (v k)) A) :
+  ∀ᵐ (t : ℝ) ∂volume.restrict (Ioc 0 T),
+    Tendsto (fun j => ∫ (s : ℝ) in Ioc t T, (D.frames l j).differential s) atTop
+      (𝓝 (-Hierarchy.levelEnergy f v n t / 2 - ∫ (s : ℝ) in Ioc t T, Hierarchy.Bridge.interactions γ f a n (v n) v s))
+KacLandau.Hierarchy.Bridge.Exhaustive.tail_of_sign {γ M A T : ℝ} {f : Curve} {a : ScalarField} {n : ℕ}
+  {v : Hierarchy.Levels} {p : Hierarchy.Bridge.Positive f a} {D : Hierarchy.Bridge.System f T n}
+  (e : Hierarchy.Bridge.Exhaustive p D) (l : Hierarchy.Bridge.LocalLimit γ T f a v n) (h : SmoothSolution γ M f a)
+  (info : FiniteFisher γ (f 0)) (mom : HighMoment γ (f 0)) (sp : Hierarchy.Rows.Spatial f T v)
+  (m : ∀ (k : ℕ), Hierarchy.Rows.Joint (v k))
+  (cap : ∀ (k : ℕ), Hierarchy.Compactness.Cap (Hierarchy.times T) volume (Hierarchy.Compactness.lift f (v k)) A)
+  (sign : D.nonnegativeTails l) :
+  ∀ᵐ (t : ℝ) ∂volume.restrict (Ioc 0 T),
+    Hierarchy.levelEnergy f v n t ≤ ∫ (s : ℝ) in Ioc t T, Hierarchy.Bridge.budget γ f a v n s
+KacLandau.Hierarchy.Bridge.vanish_of_sign {γ M A T : ℝ} {f : Curve} {a : ScalarField} {v : Hierarchy.Levels}
+  (h : SmoothSolution γ M f a) (info : FiniteFisher γ (f 0)) (mom : HighMoment γ (f 0)) (tp : 0 < T)
+  (sp : Hierarchy.Rows.Spatial f T v) (m : ∀ (k : ℕ), Hierarchy.Rows.Joint (v k))
+  (cap : ∀ (k : ℕ), Hierarchy.Compactness.Cap (Hierarchy.times T) volume (Hierarchy.Compactness.lift f (v k)) A)
+  (loc : ∀ (n : ℕ), 0 < n → Hierarchy.Bridge.LocalLimit γ T f a v n)
+  (sign : ∀ (n : ℕ) (hn : 0 < n), ∃ D, Nonempty (Hierarchy.Bridge.Exhaustive ⋯ D) ∧ D.nonnegativeTails ⋯) (n : ℕ) :
+  0 < n → ∀ᵐ (t : ℝ) ∂Hierarchy.times T, v n t =ᵐ[law n (f t).prob] 0
+KacLandau.Hierarchy.Bridge.projected_energy_limit {γ M T : ℝ} {f : Curve} {a : ScalarField} {B : ℝ} {φ : Velocity → ℝ}
+  (h : SmoothSolution γ M f a) (info : FiniteFisher γ (f 0)) (moment : HighMoment γ (f 0)) (z : 0 < T) (k : ℕ)
+  (c : Continuous φ) (bp : 0 < B) (bd : ∀ (x : Velocity), |φ x| ≤ B) :
+  ∃ D,
+    (∀ (n : ℕ), Nonempty (Hierarchy.Bridge.Exhaustive ⋯ (D n))) ∧
+      ∃ W,
+        Duality.IsDual γ T (Duality.observable k c bp bd) W ∧
+          ∀ (ρ : ℕ → ℕ),
+            StrictMono ρ →
+              ∃ θ v,
+                StrictMono θ ∧
+                  Hierarchy.Compactness.TestsLimit f T (Hierarchy.physical k B W) (ρ ∘ θ) v ∧
+                    Hierarchy.Rows.Spatial f T v ∧
+                      (∀ (n : ℕ), Hierarchy.Rows.Joint (v n)) ∧
+                        (∀ (n : ℕ),
+                            Hierarchy.Compactness.Cap (Hierarchy.times T) volume (Hierarchy.Compactness.lift f (v n))
+                              (B ^ k)) ∧
+                          (∀ (g : Hierarchy.Factors 0),
+                              Hierarchy.Bridge.ZeroTrace γ T f a v g ((∫ (x : Velocity), φ x ∂(f T).prob) ^ k)) ∧
+                            ∀ (n : ℕ),
+                              0 < n →
+                                ∃ (l : Hierarchy.Bridge.LocalLimit γ T f a v n),
+                                  (D n).SpatialConvergence l ∧
+                                    (∀ (b c : ℝ),
+                                        Tendsto
+                                          (fun j =>
+                                            ∫ (t : ℝ) in Ioc 0 T,
+                                              |Hierarchy.Bridge.kernelPart γ f a b c ((D n).project l j) (v (n + 2)) t -
+                                                  Hierarchy.Bridge.kernelPart γ f a b c (v n) (v (n + 2)) t|)
+                                          atTop (𝓝 0)) ∧
+                                      ∀ᵐ (t : ℝ) ∂volume.restrict (Ioc 0 T),
+                                        Tendsto (fun j => ∫ (s : ℝ) in Ioc t T, ((D n).frames l j).differential s) atTop
+                                          (𝓝
+                                            (-Hierarchy.levelEnergy f v n t / 2 -
+                                              ∫ (s : ℝ) in Ioc t T, Hierarchy.Bridge.interactions γ f a n (v n) v s))
 'KacLandau.paper' depends on axioms: [propext, Classical.choice, Quot.sound]
 'KacLandau.Article.bounded_tests' depends on axioms: [propext, Classical.choice, Quot.sound]
 'KacLandau.Article.sqrt_version' depends on axioms: [propext, Classical.choice, Quot.sound]
@@ -1644,3 +1825,22 @@ KacLandau.Appendix.InitialApproximation.full_limit {n : ℕ} {γ T M : ℝ} {χ 
 'KacLandau.IntegratedWeak.uniform_bounded_tests' depends on axioms: [propext, Classical.choice, Quot.sound]
 'KacLandau.Barrier.Approximation.full_limit' depends on axioms: [propext, Classical.choice, Quot.sound]
 'KacLandau.Appendix.InitialApproximation.full_limit' depends on axioms: [propext, Classical.choice, Quot.sound]
+'KacLandau.Barrier.Sizes.regularized_lOne' depends on axioms: [propext, Classical.choice, Quot.sound]
+'KacLandau.Barrier.Viscous.compact' depends on axioms: [propext, Classical.choice, Quot.sound]
+'KacLandau.Barrier.Viscous.exists_limit' depends on axioms: [propext, Classical.choice, Quot.sound]
+'KacLandau.Barrier.Viscous.converges' depends on axioms: [propext, Classical.choice, Quot.sound]
+'KacLandau.Barrier.continuum_converges' depends on axioms: [propext, Classical.choice, Quot.sound]
+'KacLandau.Barrier.continuum_limit' depends on axioms: [propext, Classical.choice, Quot.sound]
+'KacLandau.Appendix.regularized_law_of_size' depends on axioms: [propext, Classical.choice, Quot.sound]
+'KacLandau.Appendix.classical_continuum_limit' depends on axioms: [propext, Classical.choice, Quot.sound]
+'KacLandau.Appendix.product_continuum' depends on axioms: [propext, Classical.choice, Quot.sound]
+'KacLandau.Hierarchy.Bridge.same_meas' depends on axioms: [propext, Classical.choice, Quot.sound]
+'KacLandau.Hierarchy.Bridge.higher_meas' depends on axioms: [propext, Classical.choice, Quot.sound]
+'KacLandau.Hierarchy.Bridge.same_diff' depends on axioms: [propext, Classical.choice, Quot.sound]
+'KacLandau.Hierarchy.Bridge.higher_diff' depends on axioms: [propext, Classical.choice, Quot.sound]
+'KacLandau.Hierarchy.Bridge.Exhaustive.kernel_projection' depends on axioms: [propext, Classical.choice, Quot.sound]
+'KacLandau.Hierarchy.Bridge.Exhaustive.split_integral' depends on axioms: [propext, Classical.choice, Quot.sound]
+'KacLandau.Hierarchy.Bridge.Exhaustive.differential_limit' depends on axioms: [propext, Classical.choice, Quot.sound]
+'KacLandau.Hierarchy.Bridge.Exhaustive.tail_of_sign' depends on axioms: [propext, Classical.choice, Quot.sound]
+'KacLandau.Hierarchy.Bridge.vanish_of_sign' depends on axioms: [propext, Classical.choice, Quot.sound]
+'KacLandau.Hierarchy.Bridge.projected_energy_limit' depends on axioms: [propext, Classical.choice, Quot.sound]

@@ -2,7 +2,7 @@
 
 This guide follows [Feng and Wang, arXiv:2506.14309v2](https://arxiv.org/html/2506.14309v2). The [input record](audit/inputs.json) identifies the TeX source. It has one appendix, **Well-posedness of the Master Equation**. The names below omit the prefix `KacLandau`. In the hierarchy section `Bridge` abbreviates `KacLandau.Hierarchy.Bridge`. See the [printed theorem types](audit/statements.log) for exact quantifiers.
 
-**Scope.** [Bridge.projection_limit](KacLandau/HierarchyProjectionSequence.lean) gives the spatial projections of the extracted limits. [Article.sde_exists](KacLandau/SDEMeshArticle.lean) constructs the joint particle and noise system. [Appendix.well_posed](KacLandau/AppendixNextUnique.lean) and [IntegratedWeak.projected_dissipation](KacLandau/AppendixNextDissipation.lean) give uniqueness and the entropy inequality for the bounded master equation. The main convergence results of §1.3 have a [separate proof](ProofMap.md).
+**Scope.** [Bridge.projected_energy_limit](KacLandau/HierarchyKernelLimits.lean) gives strong convergence of the spatial projections and both ordered kernel terms for the extracted limits. [Article.sde_exists](KacLandau/SDEMeshArticle.lean) constructs the joint particle and noise system. [Appendix.well_posed](KacLandau/AppendixNextUnique.lean) and [IntegratedWeak.projected_dissipation](KacLandau/AppendixNextDissipation.lean) give uniqueness and the entropy inequality for the bounded master equation. The main convergence results of §1.3 have a [separate proof](ProofMap.md).
 
 ## Sections 2 and 4. Correlations
 
@@ -82,12 +82,34 @@ $$
 2. [Product paths](KacLandau/HierarchyProductPaths.lean) send a compactly supported smooth product $g$ to $g/\sqrt{\rho_t}$ in $L^2(dv)$. The space of continuous paths on positive times with the compact-open topology is second countable. [A countable independent subsystem](KacLandau/HierarchyProductBasis.lean) has dense span on every slice. Linear dependence at one time would imply dependence of the numerators, hence dependence at every time. This proves [Gram invertibility](KacLandau/HierarchyProductIndependent.lean) on each strip.
 3. Best approximation and the bound on the lifted slices give [almost-everywhere](KacLandau/HierarchyProductDensity.lean) and [integrated](KacLandau/HierarchyProjectionIntegral.lean) convergence. Extending the projections by zero before the strip preserves the slice bound. [Bridge.projection_terms](KacLandau/HierarchyProjectionMixed.lean) passes all fourteen contractions to the limit for fixed admissible fields. Each level may be left unchanged or projected.
 
-Two results address the energy test, which varies with the field.
+### Moving tests in the projected energy
+
+[Bridge.projected_energy_limit](KacLandau/HierarchyKernelLimits.lean) applies directly to the limits extracted from the finite hierarchy. At a positive level $n$, write $u=\bar C_n$, $d=\bar C_{n+2}$, $u_j=P_j u$ and $E_n(t)=\|u(t)\|_{L^2(\rho_t)}^2$. Let $S_t(u)$ denote the ordered same-level kernel term and $H_t(u,d)$ the higher-level term, before multiplication by the combinatorial factors. The [two difference estimates](KacLandau/HierarchyKernelContinuity.lean) are
+
+$
+\begin{aligned}
+ |S_t(u)-S_t(u_j)| &\le \Lambda_f(t)(\|u\|+\|u_j\|)\|u-u_j\|,\\
+ |H_t(u,d)-H_t(u_j,d)| &\le \Lambda_f(t)\|d\|\|u-u_j\|.
+\end{aligned}
+$
+
+The norms use the product law at the indicated level and time. Both slots vary in the first line. The second line keeps $d$ fixed. [Measurability](KacLandau/HierarchyKernelMeas.lean), the uniform slice bound and integrability of $\Lambda_f$ give [strong $L^1(0,T)$ convergence](KacLandau/HierarchyKernelProjection.lean) in both lines.
+
+Write $K_t(u,d)=nS_t(u)+\sqrt{(n+1)(n+2)}H_t(u,d)$. The sum $D_j$ of the projected Dirichlet form and the **signed** discrepancy is integrable on each projection strip. For almost every $t>0$ the [projected identity](KacLandau/HierarchyKernelDifferential.lean) gives
+
+$
+\lim_{j\to\infty}\int_t^T D_j(s)\,ds
+=-\tfrac12 E_n(t)-\int_t^T K_s(u,d)\,ds .
+$
+
+[Bridge.vanish_of_sign](KacLandau/HierarchyKernelSign.lean) proves that nonnegativity of this limit at every positive level suffices for uniqueness with zero terminal data at those levels. The criterion allows the error to approach zero from below along arbitrarily large indices depending on $t$. It needs no separate limits of the two summands of $D_j$.
+
+### Other sufficient conditions for uniqueness
 
 * [Bridge.strip_uniqueness](KacLandau/HierarchyEnergyUniqueness.lean) covers the weak variational class specified by [WeakStrip](KacLandau/HierarchyEnergyForm.lean). On each positive strip the lifted state belongs to $L^2_t V$ and the tested equation with zero terminal data has a common rate in $L^2_t V'$. The spatial form uses the two gradient terms, the ordered kernel and the skew transport term. The test space may depend on the level and the strip. [The one-sided chain rule](KacLandau/HierarchyEnergyDual.lean) uses the square norm of a difference to bound forward energy increments by increments paired against a frozen test. Adding a primitive of the squared dual norm gives an integrable lower bound. Clipping above and passing to the limit gives the tail inequality, including at the terminal boundary. No continuity or differentiability of the energy is assumed. The positive-level result also allows a nonzero zeroth level.
 * [Bridge.Exhaustive.approximates](KacLandau/HierarchyProjectionGraph.lean) gives a sufficient spatial condition. If the actual and projected pairings have the [same adjoint](KacLandau/HierarchyProjectionAdjoint.lean) $J_j$ and the same additive higher-level term, the integral of the negative discrepancy is at most $\|J_j\|_{L^2(dt\,\rho_t)}\|u-P_j u\|_{L^2(dt\,\rho_t)}$ on the strip. A uniform bound on the first factor then suffices. The hypotheses include measurability of both pairings.
 
-**Open step in the original argument.** [Bridge.energy_sequence](KacLandau/HierarchyProjectionSequence.lean) obtains full-sequence convergence under either criterion. It remains to establish one of them, or an equivalent justification of the energy test, for arbitrary extracted distributional solutions with only the stated uniform spatial $L^2$ bound. Convergence for a fixed adjoint test does not control derivatives of a varying projection.
+**Open step in the original argument.** [Bridge.energy_sequence](KacLandau/HierarchyProjectionSequence.lean) obtains full-sequence convergence under either criterion. For a general distributional solution with only the stated uniform spatial $L^2$ bound, the sign of the integrated differential term remains open. Positivity of the projected Dirichlet form alone does not bound the negative discrepancy. The two kernel estimates above control the terms without spatial derivatives.
 
 [Hierarchy.hierarchy_integrals](KacLandau/HierarchyIntegrals.lean) gives a smooth representative and a strong terminal trace by a separate argument using [collision concentration](KacLandau/BackwardVariance.lean) under the hypotheses of the main duality theorem.
 
@@ -153,8 +175,9 @@ $$
 ### From classical solutions to weak solutions
 
 - [Barrier.proposition_A_1](KacLandau/BarrierAppendix.lean) gives nonnegativity, the upper bound and mass conservation. [Comparison](KacLandau/BarrierComparison.lean) gives classical uniqueness. The [strict barrier](KacLandau/BarrierMaximum.lean) uses $(6N\varepsilon+1)t$ since $\Delta\sum_i |v_i|^2=6N$. For unit mass and finite initial energy, [energy](KacLandau/BarrierEnergy.lean) increases by $6N\varepsilon t$.
-- [Barrier.regularized_lOne](KacLandau/Viscosity.lean) proves strong $L^1$ convergence of the varying generator tests, including at $\gamma=-3$. [ViscosityCompact.lean](KacLandau/ViscosityCompact.lean) uses a common weak $L^2$ subnet and radial tests to preserve mass. [ViscosityLimit.lean](KacLandau/ViscosityLimit.lean) passes to the integrated equation, with uniform convergence in time against every fixed $L^1$ test.
-- [Appendix.weak_from_classical](KacLandau/AppendixInitialLimit.lean) constructs a solution for $P^{\otimes n}$ with $P$ essentially bounded, $-3\le\gamma\le1$ and $T\ge0$, given classical solvability for the viscous problems with smooth Gaussian-bounded data. [Appendix.InitialApproximation.full_limit](KacLandau/AppendixNextConvergence.lean) proves convergence of the entire regularized sequence $\varepsilon_j=1/(j+1)$ for given classical solutions satisfying the stated continuity and initial conditions. For each integrable or bounded measurable test the convergence is uniform on $[0,T]$. Uniqueness is proved internally.
+- [Barrier.Sizes.regularized_lOne](KacLandau/Viscosity.lean) proves strong $L^1$ convergence of the generators applied to each fixed test, including at $\gamma=-3$. This permits the varying test in the weak equation. [Viscous.compact](KacLandau/ViscosityCompact.lean) uses a common weak $L^2$ subnet. Radial tests recover the mass at every time. [Viscous.exists_limit](KacLandau/ViscosityLimit.lean) passes to the integrated equation along this subnet for any sequence of viscosities in $(0,1]$ tending to zero.
+- [Barrier.continuum_limit](KacLandau/AppendixContinuum.lean) gives the limit as a real parameter $\varepsilon\downarrow 0$. A failure of uniform convergence would give a sequence of parameters and times with an error bounded away from zero. Compactness along that sequence and uniqueness at each time contradict this bound. [Energy cutoffs](KacLandau/AppendixNextConvergence.lean) extend the result from integrable tests to all bounded measurable tests. The convergence for each fixed test is uniform on $[0,T]$. The viscous initial laws may be correlated.
+- [Appendix.classical_continuum_limit](KacLandau/AppendixContinuum.lean) starts from a given family of classical solutions. It derives the uniform cap and the probability laws by the maximum principle and conservation of mass. [Appendix.product_continuum](KacLandau/AppendixProductLimit.lean) takes bounded product data, $-3\le\gamma\le1$, $T>0$ and [ClassicalSolvability](KacLandau/AppendixInitialLimit.lean) for the regularized operators. Only the initial approximation uses an integer index $\lfloor 1/\varepsilon\rfloor$. The equation uses the real parameter $\varepsilon$ for both the viscosity and the cutoff scale. All tensor powers of the initial approximations converge in $L^1$.
 - [IntegratedWeak.momentum_energy_law](KacLandau/AppendixInvariants.lean) proves conservation of the joint law of momentum and energy for any integrated weak solution. Expectations follow under the moment hypotheses. This argument uses energy cutoffs and characteristic functions.
 
 ### Entropy

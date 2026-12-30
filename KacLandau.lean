@@ -20,5 +20,7 @@ import KacLandau.SDEDriverSystemOrdered
 import KacLandau.AppendixNextConvergence
 import KacLandau.HierarchyProjectionMixed
 import KacLandau.ParticleRealization
+import KacLandau.AppendixProductLimit
+import KacLandau.HierarchyKernelLimits
 
 /-! # Kac's program for the Landau equation, ARMA 250, Article 72 (2026) -/

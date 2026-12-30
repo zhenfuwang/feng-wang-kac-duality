@@ -41,6 +41,12 @@ theorem mass_at_most_one (p : ℕ → PDF (Config n)) {u : Config n → ℝ}
     ← ofReal_integral_eq_lintegral_ofReal (i k) (ae_of_all _ fun x => (b x).1)]
   exact ENNReal.ofReal_le_ofReal (e k)
 
+variable {r : ℕ → ℝ}
+
+def Viscous (γ : ℝ) (χ : ℝ → ℝ) (T : ℝ) (P : ℕ → PDF (Config n))
+    (F : ℕ → ℝ → PDF (Config n)) (r : ℕ → ℝ) : Prop :=
+  ∀ m, IntegratedWeak (regularized γ (r m) χ n) T (P m) (F m)
+
 def Along (γ : ℝ) (χ : ℝ → ℝ) (T : ℝ) (P : ℕ → PDF (Config n))
     (F : ℕ → ℝ → PDF (Config n)) (κ : ℕ → ℕ) : Prop :=
   ∀ m, IntegratedWeak (regularized γ (radius (κ m)) χ n) T (P m) (F m)
@@ -48,7 +54,7 @@ def Along (γ : ℝ) (χ : ℝ → ℝ) (T : ℝ) (P : ℕ → PDF (Config n))
 abbrev Approximation (γ : ℝ) (χ : ℝ → ℝ) (T : ℝ) (P : ℕ → PDF (Config n))
     (F : ℕ → ℝ → PDF (Config n)) := Along γ χ T P F id
 
-theorem Along.radial (h : Along γ χ T P F κ) (hk : Tendsto κ atTop atTop)
+theorem Viscous.radial (h : Viscous γ χ T P F r) (hk : Sizes r)
     (initial : WeakTests P atTop P₀) {t : ℝ} (ht : t ∈ Icc 0 T) (k : ℕ) :
     Tendsto (fun m => ∫ x, cutoff k x ∂(F m t).prob) atTop
       (𝓝 (∫ x, cutoff k x ∂P₀.prob)) := by
@@ -59,16 +65,16 @@ theorem Along.radial (h : Along γ χ T P F κ) (hk : Tendsto κ atTop atTop)
     (laplacian_cont (cutoff_smooth k))
   have bound (m : ℕ) :
       ‖(∫ x, cutoff k x ∂(F m t).prob) - ∫ x, cutoff k x ∂(P m).prob‖ ≤
-        radius (κ m) * C * volume.real (Ioc 0 t) := by
+        r m * C * volume.real (Ioc 0 t) := by
     rw [((h m).equation _ (cutoff_smooth k) (cutoff_compact k)).2 t ht, add_sub_cancel_left]
     refine norm_setIntegral_le_of_norm_le_const measure_Ioc_lt_top fun s _ => ?_
-    refine (norm_integral_le_of_norm_le_const (C := radius (κ m) * C) ?_).trans_eq (by simp)
+    refine (norm_integral_le_of_norm_le_const (C := r m * C) ?_).trans_eq (by simp)
     exact ae_of_all _ fun x => by
-      rw [regularized_cutoff, norm_mul, Real.norm_of_nonneg (radius_pos _).le]
+      rw [regularized_cutoff, norm_mul, Real.norm_of_nonneg (hk.range m).1.le]
       exact mul_le_mul_of_nonneg_left ((congrArg norm
-        (laplacian_rescale (shellCut_smooth 0) (radius k) x)).symm.le.trans (c x)) (radius_pos _).le
+        (laplacian_rescale (shellCut_smooth 0) (radius k) x)).symm.le.trans (c x)) (hk.range m).1.le
   have b := squeeze_zero (fun m => norm_nonneg _) bound
-    (by simpa only [zero_mul,Function.comp_def] using ((radius_lim.comp hk).mul_const C).mul_const (volume.real (Ioc 0 t)))
+    (by simpa only [zero_mul,Function.comp_def] using (hk.small.mul_const C).mul_const (volume.real (Ioc 0 t)))
   have v := tendsto_iff_norm_sub_tendsto_zero.mpr
     (show Tendsto (fun m => ‖((∫ x, cutoff k x ∂(F m t).prob) -
       ∫ x, cutoff k x ∂(P m).prob) - 0‖) atTop (𝓝 0) by simpa only [sub_zero] using b)
@@ -76,7 +82,7 @@ theorem Along.radial (h : Along γ χ T P F κ) (hk : Tendsto κ atTop atTop)
 
 /-- The same filter works simultaneously for all times and spatial tests.
 The resulting probability density is bounded by the original cap. -/
-theorem Along.compact (h : Along γ χ T P F κ) (hk : Tendsto κ atTop atTop)
+theorem Viscous.compact (h : Viscous γ χ T P F r) (hk : Sizes r)
     (initial : WeakTests P atTop P₀) (hc : 0 < M)
     (cap : ∀ m, ∀ t ∈ Icc 0 T, ∀ᵐ x, F m t x ≤ M) :
     ∃ G : ℝ → PDF (Config n), ∀ t ∈ Icc 0 T,
@@ -103,6 +109,19 @@ theorem Along.compact (h : Along γ χ T P F κ) (hk : Tendsto κ atTop atTop)
   refine ⟨q,fun _ => ⟨fun x => (b x).2,fun φ d k => ?_⟩⟩
   simp only [PDF.expect]
   exact l _ (d.continuous.memLp_of_hasCompactSupport k)
+
+theorem Along.radial (h : Along γ χ T P F κ) (hk : Tendsto κ atTop atTop)
+    (initial : WeakTests P atTop P₀) {t : ℝ} (ht : t ∈ Icc 0 T) (k : ℕ) :
+    Tendsto (fun m => ∫ x, cutoff k x ∂(F m t).prob) atTop
+      (𝓝 (∫ x, cutoff k x ∂P₀.prob)) :=
+  Viscous.radial (r := radius ∘ κ) h (radius_sizes.select hk) initial ht k
+
+theorem Along.compact (h : Along γ χ T P F κ) (hk : Tendsto κ atTop atTop)
+    (initial : WeakTests P atTop P₀) (hc : 0 < M)
+    (cap : ∀ m, ∀ t ∈ Icc 0 T, ∀ᵐ x, F m t x ≤ M) :
+    ∃ G : ℝ → PDF (Config n), ∀ t ∈ Icc 0 T,
+      (∀ x, G t x ≤ M) ∧ WeakTests (fun m => F m t) subnet (G t) :=
+  Viscous.compact (r := radius ∘ κ) h (radius_sizes.select hk) initial hc cap
 
 end KacLandau.Barrier
 end
