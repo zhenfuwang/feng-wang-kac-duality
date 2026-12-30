@@ -925,6 +925,45 @@ REPLAY KacLandau.HierarchyIdentifyWeakStarExtension 2
 REPLAY KacLandau.HierarchyIdentifyWeakStarLimit 2
 REPLAY KacLandau.HierarchyIdentifyWeakStarScale 5
 REPLAY KacLandau.HierarchyIdentifyWeakStarArticle 2
+REPLAY KacLandau.HardAngularBasic 17
+REPLAY KacLandau.HardScaleGenerator 17
+REPLAY KacLandau.HardPairings 6
+REPLAY KacLandau.HardAngularNull 2
+REPLAY KacLandau.HardRamp 20
+RECHECK KacLandau.HardStripField KacLandau.JointFisher.integrand.eq_1
+RECHECK KacLandau.HardStripField KacLandau.JointFisher.div.eq_1
+RECHECK KacLandau.HardStripField KacLandau.JointFisher.Field.mk.congr_simp
+REPLAY KacLandau.HardStripField 24
+REPLAY KacLandau.HardStripLimit 3
+RECHECK KacLandau.HardAngularMotion KacLandau.Hard.s.eq_1
+RECHECK KacLandau.HardAngularMotion KacLandau.Hard.quad.eq_1
+REPLAY KacLandau.HardAngularMotion 16
+REPLAY KacLandau.HardAngular 13
+RECHECK KacLandau.HardScaleDensity KacLandau.JointFisher.integrand.eq_1
+RECHECK KacLandau.HardScaleDensity KacLandau.JointFisher.div.eq_1
+REPLAY KacLandau.HardScaleDensity 30
+REPLAY KacLandau.HardScale 13
+REPLAY KacLandau.HardScaleMixture 17
+REPLAY KacLandau.HardScaleGaussian 16
+REPLAY KacLandau.HardScaleSolution 3
+REPLAY KacLandau.HardInitialDilation 1
+RECHECK KacLandau.HardInitialRay KacLandau.Hard.s.eq_1
+RECHECK KacLandau.HardInitialRay KacLandau.Hard.z.eq_1
+REPLAY KacLandau.HardInitialRay 10
+REPLAY KacLandau.HardInitialBlock 3
+REPLAY KacLandau.HardInitialScore 8
+RECHECK KacLandau.HardInitialData KacLandau.Hard.s.eq_1
+REPLAY KacLandau.HardInitialData 20
+RECHECK KacLandau.HardInitial KacLandau.Hard.A.eq_1
+REPLAY KacLandau.HardInitial 2
+REPLAY KacLandau.HardNormal 6
+REPLAY KacLandau.HardPerturb 3
+REPLAY KacLandau.HardBalanced 1
+REPLAY KacLandau.HardAmplification 1
+REPLAY KacLandau.HardAngularThermal 3
+REPLAY KacLandau.HardFlux 9
+REPLAY KacLandau.HardDivergence 8
+REPLAY KacLandau.HardCounterexample 5
 REPLAY KacLandau 0
 HIERARCHY KacLandau.Hierarchy.Exchange.Physical.Distributional.unique local=2516 localized=yes concentration=no
 HIERARCHY KacLandau.Hierarchy.Exchange.Physical.Distributional.differential local=2803 localized=yes concentration=no
@@ -941,7 +980,7 @@ HIERARCHY KacLandau.Article.proposition_2_3_hierarchy local=4031 direct-gradient
 HIERARCHY KacLandau.Article.theorem_1_1_hierarchy local=4393 direct-gradient=yes concentration=no
 APPENDIX KacLandau.Appendix.classical_entropy_limit local=1980 spatial-regularity=yes
 APPENDIX KacLandau.Appendix.product_classical local=2399 spatial-regularity=yes
-TOTAL modules=892 declarations=11430 theorems=8672 excluded=0 entries=11466 repeated=36
-CLOSURE roots=563 local=8911 total=76086 axioms=[Quot.sound, Classical.choice, propext]
-CLOSURE roots=11430 local=11430 total=78888 axioms=[Quot.sound, Classical.choice, propext]
+TOTAL modules=920 declarations=11696 theorems=8911 excluded=0 entries=11743 repeated=47
+CLOSURE roots=590 local=9149 total=76388 axioms=[Quot.sound, Classical.choice, propext]
+CLOSURE roots=11696 local=11696 total=79218 axioms=[Quot.sound, Classical.choice, propext]
 KERNEL REPLAY PASSED

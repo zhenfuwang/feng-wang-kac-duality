@@ -104,7 +104,9 @@ The [section-by-section guide](OriginalProof.md) links the proofs to the corresp
 
 [Kernel replay](audit/Replay.lean) checks the hierarchy proof in stages. The identification of the extracted equation precedes uniqueness. The sign of the integrated differential term follows from the exchange cancellation and the diffusion estimate. Theorem 1.1 then uses uniqueness, the finite endpoint identity and all fourteen limits. These dependency checks exclude the concentration and variance arguments.
 
-For Fisher information, the proof uses a positive smooth angular frequency and identifies the same limiting weak law by uniqueness. [The cutoff discussion](OriginalProof.md#joint-fisher-information) explains why the logarithmic slope estimate does not apply to the paper’s cutoff at fixed viscosity. The proof of classical solvability and the entropy argument use the original cutoff.
+**At fixed positive viscosity the hard cutoff can increase joint Fisher information.** [Appendix.hard_cutoff_counterexample](KacLandau/HardCounterexample.lean) gives a positive classical solution with $N=2$, $\gamma=-3$ and smooth product data between Gaussian bounds. The one-particle density has mass one, zero momentum and kinetic energy three. For each $D>0$ and all sufficiently small $\varepsilon>0$, suitable data give $D I(F(0))<I(F(t))<\infty$ at some $0<t<\varepsilon$. The data may depend on $D$ and $\varepsilon$. See the [proof and exact scope](OriginalProof.md#fixed-positive-viscosity).
+
+For the limiting weak master law, the [monotonicity proof](OriginalProof.md#joint-fisher-information) uses a positive smooth angular frequency and uniqueness. The proof of classical solvability and the entropy argument use the original cutoff.
 
 [Article.all_positive_levels](KacLandau/HierarchyAllLevels.lean) separately proves strong decay of the binomially weighted correlations of the collision-walk dual, uniformly in time, even when the positive level varies with the particle number.
 
@@ -142,6 +144,6 @@ The default is two concurrent compilation jobs. To resume an interrupted check, 
 
 The project was checked using both `lake --no-cache build KacLandau` and the independent module build in `verify.py`. The kernel replays of the two builds agreed byte for byte. The [modular interface output](audit/statements.log) and [standalone output](audit/standalone.log) also agree byte for byte and show the hypotheses and conclusions printed by Lean.
 
-The [kernel replay](audit/kernel.log) covers 892 local modules and 11,430 distinct declarations, including 8,672 theorems. It separately checks 36 repeated proofs of identically named theorems. The dependency closures of the [563 audited theorems](audit/roots.txt) and of all local declarations use only `propext`, `Classical.choice` and `Quot.sound`. The checked declarations use no custom axioms or proof placeholders.
+The [kernel replay](audit/kernel.log) covers 920 local modules and 11,696 distinct declarations, including 8,911 theorems. It separately checks 47 repeated proofs of identically named theorems. The dependency closures of the [590 audited theorems](audit/roots.txt) and of all local declarations use only `propext`, `Classical.choice` and `Quot.sound`. The checked declarations use no custom axioms or proof placeholders.
 
 The [full report](audit/verification.json) records the toolchain, dependencies, compiler flags, source hashes and log hashes. The [input record](audit/inputs.json) includes the hashes of the arXiv source files. The recorded verification platform is macOS ARM64. No Linux container check is claimed.

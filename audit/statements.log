@@ -2652,6 +2652,219 @@ KacLandau.IntegratedWeak.entropy_and_jointFisher {n : ℕ} {T γ : ℝ} {P : PDF
                     HasCompactSupport ψ →
                       ∫ (x : Config n), √((G t).val x) * (fderiv ℝ ψ x) (MaxwellMolecules.unit i) =
                         -∫ (x : Config n), (D x).ofLp i * ψ x)
+KacLandau.HardScale.dilate_fisher {c : ℝ} {n : ℕ} (p : 0 < c) (P : PDF (Config n)) :
+  (HardScale.dilate p P).jointFisher = ENNReal.ofReal (c⁻¹ ^ 2) * P.jointFisher
+KacLandau.HardScale.regularized_scale {n : ℕ} {ε : ℝ} {φ : Config n → ℝ} (p : 0 < ε) (d : ContDiff ℝ 2 φ)
+  (x : Config n) :
+  ε ^ 3 * Barrier.regularized (-3) ε Appendix.cutoffProfile n (fun y => φ (ε⁻¹ • y)) x = HardScale.gen ε n φ (ε⁻¹ • x)
+KacLandau.HardScale.exists_scaled {n : ℕ} {P : PDF (Config n)} {ε M : ℝ} (p : 0 < ε) (d : ContDiff ℝ ∞ P.val)
+  (m : 0 < M) (b : ∀ (x : Config n), P.val x ≤ M) :
+  ∃ F,
+    (Parabolic.Interior.Enhanced (-3) ε Appendix.cutoffProfile fun t => (F t).val) ∧
+      F 0 = HardScale.dilate p P ∧
+        (∀ T > 0, IntegratedWeak (Barrier.regularized (-3) ε Appendix.cutoffProfile n) T (HardScale.dilate p P) F) ∧
+          (∀ (t : ℝ) (x : Config n), (HardScale.rescale p F t).val x ≤ M) ∧
+            ∀ T > 0, IntegratedWeak (HardScale.gen ε n) T P (HardScale.rescale p F)
+KacLandau.HardScale.adjusted_fisher {P : PDF Velocity} {γ : ℝ} (h : ContDiff ℝ ∞ P.val) (k : HasCompactSupport P.val)
+  (f : FiniteFisher γ P) :
+  ∃ C,
+    0 < C ∧
+      ∀ {ε δ L : ℝ} (p : 0 < ε),
+        ε ≤ 1 →
+          ∀ (d : δ ∈ Icc 0 1),
+            0 < δ →
+              ∀ (l : 0 < L),
+                1 ≤ L →
+                  ((HardScale.perturb p d (HardScale.mix d P (HardScale.dilate l P))).tensor 2).jointFisher ≤
+                    ENNReal.ofReal C
+KacLandau.HardScale.correct_energy {P : PDF Velocity} (h : ContDiff ℝ ∞ P.val) (k : HasCompactSupport P.val) :
+  ∀ᶠ (ε : ℝ) in 𝓝[>] 0,
+    ∀ (p : 0 < ε) {δ : ℝ} (d : δ ∈ Icc 0 1),
+      0 < δ → ∃ L, ∃ (u : 0 < L), 1 ≤ L ∧ NormalEnergy (HardScale.dilate p (HardScale.mix d P (HardScale.dilate u P)))
+KacLandau.HardScale.normal_perturb {P : PDF Velocity} {δ ε : ℝ} (p : 0 < ε) (d : δ ∈ Icc 0 1)
+  (e : ∀ (v : Velocity), P.val (-v) = P.val v) (a : NormalEnergy (HardScale.dilate p P)) :
+  NormalEnergy (HardScale.dilate p (HardScale.perturb p d P)) ∧
+    ∫ (v : Velocity), v ∂(HardScale.dilate p (HardScale.perturb p d P)).prob = 0
+KacLandau.HardScale.adjust_uniform (P : PDF Velocity) {φ : Config 2 → ℝ} (a : Continuous φ) (k : HasCompactSupport φ)
+  {η : ℝ} (u : 0 < η) :
+  ∃ δ,
+    ∃ (d : δ ∈ Icc 0 1),
+      0 < δ ∧
+        ∀ (Q R : PDF Velocity),
+          |∫ (x : Fin 2 → Velocity), φ x ∂((HardScale.mix d (HardScale.mix d P Q) R).tensor 2).prob -
+                ∫ (x : Fin 2 → Velocity), φ x ∂(P.tensor 2).prob| <
+            η
+KacLandau.HardScale.balanced_data {P : PDF Velocity} {γ : ℝ} (h : ContDiff ℝ ∞ P.val) (k : HasCompactSupport P.val)
+  (sym : ∀ (v : Velocity), P.val (-v) = P.val v) (i : FiniteFisher γ P) :
+  ∃ C M,
+    0 < C ∧
+      0 < M ∧
+        ∀ᶠ (ε : ℝ) in 𝓝[>] 0,
+          ∀ (p : 0 < ε),
+            ε ≤ 1 →
+              ∀ {φ : Config 2 → ℝ},
+                Continuous φ →
+                  HasCompactSupport φ →
+                    ∀ {η : ℝ},
+                      0 < η →
+                        ∃ Q,
+                          ContDiff ℝ ∞ Q.val ∧
+                            Appendix.GaussianBounds (HardScale.dilate p Q) ∧
+                              NormalEnergy (HardScale.dilate p Q) ∧
+                                ∫ (v : Velocity), v ∂(HardScale.dilate p Q).prob = 0 ∧
+                                  (∀ (γ : ℝ), FiniteFisher γ (HardScale.dilate p Q)) ∧
+                                    (∀ (x : Fin 2 → Velocity), (Q.tensor 2).val x ≤ M) ∧
+                                      (Q.tensor 2).jointFisher ≤ ENNReal.ofReal C ∧
+                                        |∫ (x : Fin 2 → Velocity), φ x ∂(Q.tensor 2).prob -
+                                              ∫ (x : Fin 2 → Velocity), φ x ∂(P.tensor 2).prob| <
+                                          η
+KacLandau.HardScale.physical_bounds {n : ℕ} {Q : PDF Velocity} {F : ℝ → PDF (Config n)} {ε : ℝ} (p : 0 < ε)
+  (d : ContDiff ℝ ∞ Q.val) (g : Appendix.GaussianBounds Q)
+  (h : Parabolic.Interior.Enhanced (-3) ε Appendix.cutoffProfile fun t => (F t).val) (i : F 0 = Q.tensor n) :
+  (∀ t ≥ 0, Exchangeable (F t).prob) ∧
+    (∀ t ≥ 0, ∀ (x : Config n), 0 < (F t).val x) ∧
+      ∃ c A,
+        0 < c ∧
+          ∀ t ≥ 0,
+            ∀ (x : Config n),
+              c * Barrier.Heat.K (1 + 2 * ε * t) x ≤ (F t).val x ∧ (F t).val x ≤ A * Barrier.Heat.K (1 + 2 * ε * t) x
+KacLandau.Hard.L0_quad {κ B : ℝ → ℝ} (d : ContDiff ℝ ∞ κ) (b : ContDiff ℝ ∞ B) (x : Config 2) :
+  Hard.L0 (Hard.quad κ B) x = Appendix.cutoffProfile ‖Hard.z x‖ * (‖Hard.z x‖ ^ (-3) * (-12 * Hard.quad κ B x))
+KacLandau.Hard.L0_inside {κ B : ℝ → ℝ} (d : ContDiff ℝ ∞ κ) (b : ContDiff ℝ ∞ B) (h : ∀ (r : ℝ), 1 < r → B r = 0)
+  (x : Config 2) : Hard.L0 (Hard.quad κ B) x = 0
+KacLandau.Hard.L0_outside {κ B : ℝ → ℝ} (d : ContDiff ℝ ∞ κ) (b : ContDiff ℝ ∞ B) (k : HasCompactSupport κ) {δ : ℝ}
+  (p : 0 < δ) (h : ∀ r ≤ 1 + δ, B r = 0) :
+  ∃ φ, ContDiff ℝ ∞ φ ∧ HasCompactSupport φ ∧ ∀ (x : Config 2), Hard.L0 φ x = Hard.quad κ B x
+KacLandau.Hard.inner_trace {W : Config 2 → ℝ} (d : Continuous W) (k : HasCompactSupport W)
+  (n : ∀ (x : Config 2), 1 / 2 ≤ Hard.s x → 0 ≤ W x) {y : Config 2} (sy : Hard.s y = 1) (wy : 0 < W y) :
+  ∃ c, 0 < c ∧ ∀ᶠ (h : ℝ) in 𝓝[>] 0, c ≤ ∫ (x : Config 2), W x * Hard.innerRamp h (Hard.s x)
+KacLandau.Hard.exists_initial :
+  ∃ P κ c,
+    ContDiff ℝ ∞ P.val ∧
+      HasCompactSupport P.val ∧
+        (∀ (v : Velocity), P.val (-v) = P.val v) ∧
+          (P.tensor 2).jointFisher ≠ ⊤ ∧
+            (∀ (γ : ℝ), FiniteFisher γ P) ∧
+              ContDiff ℝ ∞ κ ∧
+                HasCompactSupport κ ∧
+                  (∀ (r : ℝ), κ r ∈ Icc 0 1) ∧
+                    0 < c ∧
+                      ∀ᶠ (h : ℝ) in 𝓝[>] 0,
+                        c ≤ ∫ (x : Fin 2 → Velocity), Hard.quad κ (Hard.innerRamp h) x ∂(P.tensor 2).prob
+KacLandau.Hard.strip_identity {κ : ℝ → ℝ} (d : ContDiff ℝ ∞ κ) (k : HasCompactSupport κ) (a h : ℝ) (x : Config 2) :
+  JointFisher.integrand (Hard.localField h (Hard.dilation d k a)) x =
+    2 * a * (Hard.quad κ (Hard.innerRamp h) x - Hard.quad κ (Hard.outerRamp h) x) +
+      Hard.remainder h (Hard.dilation d k a) x
+KacLandau.Hard.strip_jump {κ : ℝ → ℝ} (d : ContDiff ℝ ∞ κ) (k : HasCompactSupport κ) {c C : ℝ} (p : 0 < c) (q : 0 < C)
+  (M : ℝ) :
+  ∀ᶠ (h : ℝ) in 𝓝[>] 0,
+    ∀ (P : PDF (Config 2)),
+      (∀ (x : Config 2), P.val x ≤ M) →
+        c / 4 ≤
+            ∫ (x : Config 2), Hard.quad κ (Hard.innerRamp h) x ∂P.prob -
+              ∫ (x : Config 2), Hard.quad κ (Hard.outerRamp h) x ∂P.prob →
+          ENNReal.ofReal C < P.jointFisher
+KacLandau.Hard.separate {c : ℝ} {φ g ψ : Config 2 → ℝ} (p : 0 < c) (d : ContDiff ℝ 2 φ) (k : HasCompactSupport φ)
+  (z : ∀ (x : Config 2), Hard.L0 φ x = 0) (a : ContDiff ℝ 2 ψ) (l : HasCompactSupport ψ)
+  (e : ∀ (x : Config 2), Hard.L0 ψ x = g x) (v : Continuous g) (j : HasCompactSupport g) :
+  ∃ T > 0,
+    ∀ᶠ (ε : ℝ) in 𝓝[>] 0,
+      ∀ {P : PDF (Config 2)} {F : ℝ → PDF (Config 2)},
+        IntegratedWeak (HardScale.gen ε 2) T P F →
+          3 * c / 4 ≤ ∫ (x : Config 2), φ x ∂P.prob →
+            ∃ t ∈ Ioc 0 T, c / 4 ≤ ∫ (x : Config 2), φ x ∂(F t).prob - ∫ (x : Config 2), g x ∂(F t).prob
+KacLandau.Hard.scaled_growth {D : ℝ} (p : 0 < D) :
+  ∀ᶠ (ε : ℝ) in 𝓝[>] 0,
+    ∃ Q F,
+      ContDiff ℝ ∞ Q.val ∧
+        Appendix.GaussianBounds Q ∧
+          NormalEnergy Q ∧
+            ∫ (v : Velocity), v ∂Q.prob = 0 ∧
+              (∀ (γ : ℝ), FiniteFisher γ Q) ∧
+                (Parabolic.Interior.Enhanced (-3) ε Appendix.cutoffProfile fun t => (F t).val) ∧
+                  F 0 = Q.tensor 2 ∧
+                    (∀ T > 0, IntegratedWeak (Barrier.regularized (-3) ε Appendix.cutoffProfile 2) T (Q.tensor 2) F) ∧
+                      ∃ t ∈ Ioo 0 ε, ENNReal.ofReal D * (F 0).jointFisher < (F t).jointFisher
+KacLandau.Hard.fisher_ae {n : ℕ} {γ ε t : ℝ} {F : ℝ → PDF (Config n)}
+  (a : Parabolic.Interior.Enhanced γ ε Appendix.cutoffProfile fun t => (F t).val) (p : 0 < ε)
+  (m : Integrable energy (F 0).prob) (b : ∀ t ≥ 0, ∀ (x : Config n), 0 < (F t).val x) (ht : 0 < t) :
+  ∀ᵐ (r : ℝ) ∂volume.restrict (Ioc 0 t), (F r).jointFisher ≠ ⊤
+KacLandau.Hard.finite_before {n : ℕ} {γ ε t : ℝ} {F : ℝ → PDF (Config n)}
+  (a : Parabolic.Interior.Enhanced γ ε Appendix.cutoffProfile fun t => (F t).val) (p : 0 < ε)
+  (m : Integrable energy (F 0).prob) (b : ∀ t ≥ 0, ∀ (x : Config n), 0 < (F t).val x) (ht : 0 < t) {C : ENNReal}
+  (h : C < (F t).jointFisher) : ∃ r ∈ Ioo 0 t, C < (F r).jointFisher ∧ (F r).jointFisher ≠ ⊤
+KacLandau.Hard.entry_div {ε : ℝ} (γ : ℝ) (p : 0 < ε) (i : Axis) (v : Velocity) :
+  ∑ j, dx j (Hard.entry γ ε i j) v = Appendix.cutoffProfile (‖v‖ / ε) * drift γ v i
+KacLandau.Hard.flux_div {n : ℕ} {ε : ℝ} {φ : Config n → ℝ} (γ : ℝ) (p : 0 < ε) (i j : Fin n) (d : ContDiff ℝ 2 φ)
+  (x : Config n) :
+  ∑ a, dir ((kick i j) (basis a)) (Hard.flux γ ε i j φ a) x =
+    Appendix.cutoffProfile (‖x i - x j‖ / ε) * pairOp γ (x i - x j) (relGrad i j φ x) (relHess i j φ x)
+KacLandau.Hard.divergence_eq {n : ℕ} {ε : ℝ} {φ : Config n → ℝ} (γ : ℝ) (p : 0 < ε) (d : ContDiff ℝ 2 φ) :
+  Hard.divergenceForm γ ε n φ = Barrier.regularized γ ε Appendix.cutoffProfile n φ
+KacLandau.Appendix.hard_cutoff_admissible :
+  ContDiff ℝ ∞ Appendix.cutoffProfile ∧
+    (∀ (r : ℝ), Appendix.cutoffProfile r ∈ Icc 0 1) ∧
+      (∀ r ≤ 1, Appendix.cutoffProfile r = 0) ∧
+        (∀ r ≥ 2, Appendix.cutoffProfile r = 1) ∧
+          ∀ (n : ℕ), ∃ C, ∀ (r : ℝ), |iteratedDeriv n Appendix.cutoffProfile r| ≤ C
+KacLandau.Appendix.hard_cutoff_amplification {D : ℝ} (p : 0 < D) :
+  ∃ δ > 0,
+    ∀ ε ∈ Ioo 0 δ,
+      ∃ Q F,
+        ContDiff ℝ ∞ Q.val ∧
+          Appendix.GaussianBounds Q ∧
+            NormalEnergy Q ∧
+              ∫ (v : Velocity), v ∂Q.prob = 0 ∧
+                (∀ (γ : ℝ), FiniteFisher γ Q ∧ HighMoment γ Q) ∧
+                  F 0 = Q.tensor 2 ∧
+                    (Parabolic.Interior.Enhanced (-3) ε Appendix.cutoffProfile fun t => (F t).val) ∧
+                      (∀ T > 0, IntegratedWeak (Barrier.regularized (-3) ε Appendix.cutoffProfile 2) T (Q.tensor 2) F) ∧
+                        (∀ t ≥ 0, Exchangeable (F t).prob) ∧
+                          (∀ t ≥ 0, ∀ (x : Config 2), 0 < (F t).val x) ∧
+                            (F 0).jointFisher < ⊤ ∧
+                              ∃ t ∈ Ioo 0 ε,
+                                ENNReal.ofReal D * (F 0).jointFisher < (F t).jointFisher ∧ (F t).jointFisher < ⊤
+KacLandau.Appendix.hard_cutoff_counterexample :
+  ∃ δ > 0,
+    ∀ ε ∈ Ioo 0 δ,
+      ∃ Q F,
+        ContDiff ℝ ∞ Q.val ∧
+          Appendix.GaussianBounds Q ∧
+            NormalEnergy Q ∧
+              ∫ (v : Velocity), v ∂Q.prob = 0 ∧
+                FiniteFisher (-3) Q ∧
+                  HighMoment (-3) Q ∧
+                    F 0 = Q.tensor 2 ∧
+                      (∀ (T : ℝ), Barrier.ClassicalSolution (-3) ε Appendix.cutoffProfile T fun t => (F t).val) ∧
+                        (∀ t ≥ 0, Exchangeable (F t).prob) ∧
+                          (∀ t ≥ 0, ∀ (x : Config 2), 0 < (F t).val x) ∧
+                            (∀ t > 0,
+                                ∀ (x : Config 2),
+                                  HasDerivAt (fun r => (F r).val x) (Hard.divergenceForm (-3) ε 2 (F t).val x) t) ∧
+                              ¬AntitoneOn (fun t => (F t).jointFisher) (Icc 0 ε) ∧
+                                ∃ t ∈ Ioo 0 ε,
+                                  Integrable (JointFisher.density (F 0)) volume ∧
+                                    Integrable (JointFisher.density (F t)) volume ∧
+                                      ∫ (x : Config 2), JointFisher.density (F 0) x <
+                                        ∫ (x : Config 2), JointFisher.density (F t) x
+KacLandau.Appendix.not_hard_cutoff_antitone :
+  ¬∀ γ ∈ Icc (-3) 1,
+      ∀ ε > 0,
+        ∀ (Q : PDF Velocity) (F : ℝ → PDF (Config 2)),
+          ContDiff ℝ ∞ Q.val →
+            Appendix.GaussianBounds Q →
+              NormalEnergy Q →
+                ∫ (v : Velocity), v ∂Q.prob = 0 →
+                  FiniteFisher γ Q →
+                    HighMoment γ Q →
+                      F 0 = Q.tensor 2 →
+                        (∀ (T : ℝ), Barrier.ClassicalSolution γ ε Appendix.cutoffProfile T fun t => (F t).val) →
+                          (∀ t ≥ 0, Exchangeable (F t).prob) →
+                            (∀ t ≥ 0, ∀ (x : Config 2), 0 < (F t).val x) →
+                              (∀ t > 0,
+                                  ∀ (x : Config 2),
+                                    HasDerivAt (fun r => (F r).val x) (Hard.divergenceForm γ ε 2 (F t).val x) t) →
+                                AntitoneOn (fun t => (F t).jointFisher) (Icc 0 ε)
 'KacLandau.paper' depends on axioms: [propext, Classical.choice, Quot.sound]
 'KacLandau.Article.bounded_tests' depends on axioms: [propext, Classical.choice, Quot.sound]
 'KacLandau.Article.sqrt_version' depends on axioms: [propext, Classical.choice, Quot.sound]
@@ -3237,3 +3450,30 @@ KacLandau.IntegratedWeak.entropy_and_jointFisher {n : ℕ} {T γ : ℝ} {P : PDF
 'KacLandau.JointFisher.Recovery.strong_score' depends on axioms: [propext, Classical.choice, Quot.sound]
 'KacLandau.JointFisher.Recovery.weak_root' depends on axioms: [propext, Classical.choice, Quot.sound]
 'KacLandau.IntegratedWeak.entropy_and_jointFisher' depends on axioms: [propext, Classical.choice, Quot.sound]
+'KacLandau.HardScale.dilate_fisher' depends on axioms: [propext, Classical.choice, Quot.sound]
+'KacLandau.HardScale.regularized_scale' depends on axioms: [propext, Classical.choice, Quot.sound]
+'KacLandau.HardScale.exists_scaled' depends on axioms: [propext, Classical.choice, Quot.sound]
+'KacLandau.HardScale.adjusted_fisher' depends on axioms: [propext, Classical.choice, Quot.sound]
+'KacLandau.HardScale.correct_energy' depends on axioms: [propext, Classical.choice, Quot.sound]
+'KacLandau.HardScale.normal_perturb' depends on axioms: [propext, Classical.choice, Quot.sound]
+'KacLandau.HardScale.adjust_uniform' depends on axioms: [propext, Classical.choice, Quot.sound]
+'KacLandau.HardScale.balanced_data' depends on axioms: [propext, Classical.choice, Quot.sound]
+'KacLandau.HardScale.physical_bounds' depends on axioms: [propext, Classical.choice, Quot.sound]
+'KacLandau.Hard.L0_quad' depends on axioms: [propext, Classical.choice, Quot.sound]
+'KacLandau.Hard.L0_inside' depends on axioms: [propext, Classical.choice, Quot.sound]
+'KacLandau.Hard.L0_outside' depends on axioms: [propext, Classical.choice, Quot.sound]
+'KacLandau.Hard.inner_trace' depends on axioms: [propext, Classical.choice, Quot.sound]
+'KacLandau.Hard.exists_initial' depends on axioms: [propext, Classical.choice, Quot.sound]
+'KacLandau.Hard.strip_identity' depends on axioms: [propext, Classical.choice, Quot.sound]
+'KacLandau.Hard.strip_jump' depends on axioms: [propext, Classical.choice, Quot.sound]
+'KacLandau.Hard.separate' depends on axioms: [propext, Classical.choice, Quot.sound]
+'KacLandau.Hard.scaled_growth' depends on axioms: [propext, Classical.choice, Quot.sound]
+'KacLandau.Hard.fisher_ae' depends on axioms: [propext, Classical.choice, Quot.sound]
+'KacLandau.Hard.finite_before' depends on axioms: [propext, Classical.choice, Quot.sound]
+'KacLandau.Hard.entry_div' depends on axioms: [propext, Classical.choice, Quot.sound]
+'KacLandau.Hard.flux_div' depends on axioms: [propext, Classical.choice, Quot.sound]
+'KacLandau.Hard.divergence_eq' depends on axioms: [propext, Classical.choice, Quot.sound]
+'KacLandau.Appendix.hard_cutoff_admissible' depends on axioms: [propext, Classical.choice, Quot.sound]
+'KacLandau.Appendix.hard_cutoff_amplification' depends on axioms: [propext, Classical.choice, Quot.sound]
+'KacLandau.Appendix.hard_cutoff_counterexample' depends on axioms: [propext, Classical.choice, Quot.sound]
+'KacLandau.Appendix.not_hard_cutoff_antitone' depends on axioms: [propext, Classical.choice, Quot.sound]

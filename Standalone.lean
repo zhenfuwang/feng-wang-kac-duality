@@ -83894,6 +83894,2326 @@ end KacLandau.Hierarchy.Exchange.Identify
 end
 end
 
+-- KacLandau.HardAngularBasic
+section
+/-! # Two-particle probes of the hard cutoff
+
+The squared relative speed and total kinetic energy are smooth first integrals
+of every binary rotation. Multiplying their functions by a trace-free quadratic
+detects an angular component even for exchangeable laws.
+-/
+
+noncomputable section
+open scoped ContDiff
+namespace KacLandau.Hard
+
+def z (x : Config 2) : Velocity := x 0 - x 1
+
+def s (x : Config 2) : ℝ := ‖z x‖ ^ 2
+
+def A (x : Config 2) : ℝ := (z x 0)^2 - (z x 1)^2
+
+def radial (κ B : ℝ → ℝ) (x : Config 2) : ℝ := κ (energy x) * B (s x)
+
+def quad (κ B : ℝ → ℝ) (x : Config 2) : ℝ := κ (energy x) * B (s x) * A x
+
+/-- The collision term at unit cutoff scale, with the heat term subtracted. -/
+def L0 (φ : Config 2 → ℝ) (x : Config 2) : ℝ :=
+  Barrier.regularized (-3) 1 Appendix.cutoffProfile 2 φ x - Barrier.laplacian φ x
+
+theorem z_smooth : ContDiff ℝ ∞ z := by unfold z; fun_prop
+
+theorem s_smooth : ContDiff ℝ ∞ s := z_smooth.norm_sq ℝ
+
+theorem A_smooth : ContDiff ℝ ∞ A := by
+  have d (a : Axis) : ContDiff ℝ ∞ (fun x => z x a) :=
+    (EuclideanSpace.proj a : Velocity →L[ℝ] ℝ).contDiff.comp z_smooth
+  exact ((d 0).pow 2).sub ((d 1).pow 2)
+
+variable {κ B : ℝ → ℝ}
+
+theorem energy_compact (k : HasCompactSupport κ) :
+    HasCompactSupport (fun x : Config 2 => κ (energy x)) := by
+  obtain ⟨R,h⟩ := k.isCompact.bddAbove
+  refine HasCompactSupport.intro (shell_compact 2 R) fun x hx => ?_
+  by_contra a
+  exact hx (h (subset_tsupport _ (show energy x ∈ Function.support κ from a)))
+
+theorem radial_smooth (d : ContDiff ℝ ∞ κ) (b : ContDiff ℝ ∞ B) :
+    ContDiff ℝ ∞ (radial κ B) :=
+  (d.comp energy_smooth).mul (b.comp s_smooth)
+
+theorem radial_compact (k : HasCompactSupport κ) (B : ℝ → ℝ) :
+    HasCompactSupport (radial κ B) :=
+  (energy_compact k).mul_right
+
+theorem quad_smooth (d : ContDiff ℝ ∞ κ) (b : ContDiff ℝ ∞ B) :
+    ContDiff ℝ ∞ (quad κ B) :=
+  (radial_smooth d b).mul A_smooth
+
+theorem quad_compact (k : HasCompactSupport κ) (B : ℝ → ℝ) :
+    HasCompactSupport (quad κ B) :=
+  (radial_compact k B).mul_right
+
+end KacLandau.Hard
+end
+end
+
+-- KacLandau.HardScaleGenerator
+section
+/-! # The Coulomb generator in units of the cutoff radius -/
+
+noncomputable section
+open MeasureTheory Finset
+namespace KacLandau.HardScale
+
+open Barrier
+variable {n : ℕ} {ε : ℝ} {φ : Config n → ℝ}
+
+private theorem first_scale {F : Type*} [NormedAddCommGroup F] [NormedSpace ℝ F]
+    {g : Config n → F} (d : Differentiable ℝ g) (c : ℝ) (x : Config n) :
+    fderiv ℝ (fun y => g (c • y)) x = c • fderiv ℝ g (c • x) := by
+  refine ((d (c • x)).hasFDerivAt.comp x
+    ((hasFDerivAt_id (𝕜 := ℝ) x).const_smul c)).fderiv.trans ?_
+  ext w
+  simp
+
+theorem laplacian_scale (d : ContDiff ℝ 2 φ) (c : ℝ) (x : Config n) :
+    laplacian (fun y => φ (c • y)) x = c ^ 2 * laplacian φ (c • x) := by
+  have f := d.differentiable (by decide)
+  have g := (d.fderiv_right (m := 1) (by norm_num)).differentiable one_ne_zero
+  have i : Differentiable ℝ (fun y => fderiv ℝ φ (c • y)) :=
+    g.comp (differentiable_id.const_smul c)
+  have e : fderiv ℝ (fun y => φ (c • y)) = fun y => c • fderiv ℝ φ (c • y) :=
+    funext (first_scale f c)
+  simp only [laplacian,e,fderiv_fun_const_smul (i x),first_scale g,_root_.smul_apply,
+    smul_eq_mul,mul_sum,sq,mul_assoc]
+
+/-- The binary collision map is linear, so a common dilation commutes with the orbit. -/
+theorem angular_scale (l : Label n) (φ : Config n → ℝ) (c : ℝ) (x : Config n) :
+    angular l (fun y => φ (c • y)) x = angular l φ (c • x) := by
+  have e : orbit l (fun y => φ (c • y)) x = orbit l φ (c • x) := by
+    funext t
+    exact congrArg φ (map_smul (collisionEquiv l.1 l.2.1 l.2.2.1 l.2.2.2 t) c x).symm
+  rw [angular,e,angular]
+
+/-- In cutoff units the rotational generator is independent of ε.
+The viscosity is still strictly positive for every positive ε. -/
+def gen (ε : ℝ) (n : ℕ) : Generator (Config n) :=
+  fun φ x => regularized (-3) 1 Appendix.cutoffProfile n φ x - laplacian φ x +
+    ε ^ 2 * laplacian φ x
+
+theorem gen_angular (ε : ℝ) (d : ContDiff ℝ 2 φ) (x : Config n) :
+    gen ε n φ x =
+      (∑ l : Label n, Appendix.cutoffProfile ‖rel l x‖ *
+        (‖rel l x‖ ^ (-3:ℝ) * angular l φ x) / n) + ε ^ 2 * laplacian φ x := by
+  simp only [gen,regularized_angular _ _ _ d,div_one,one_mul,add_sub_cancel_right]
+
+private theorem norm_rate (p : 0 < ε) (l : Label n) (x : Config n) :
+    ‖rel l (ε⁻¹ • x)‖ = ‖rel l x‖ / ε ∧
+    ‖rel l (ε⁻¹ • x)‖ ^ (-3:ℝ) = ε ^ 3 * ‖rel l x‖ ^ (-3:ℝ) := by
+  have e : ‖rel l (ε⁻¹ • x)‖ = ‖rel l x‖ / ε := by
+    simp only [rel, Pi.smul_apply, ← smul_sub, norm_smul, Real.norm_of_nonneg (inv_nonneg.mpr p.le),
+      div_eq_mul_inv, mul_comm]
+  refine ⟨e,?_⟩
+  rw [e, Real.rpow_neg (div_nonneg (norm_nonneg _) p.le),Real.rpow_neg (norm_nonneg _),
+    show (3:ℝ) = ↑(3:ℕ) by norm_num,Real.rpow_natCast,Real.rpow_natCast,div_pow,
+    inv_div,div_eq_mul_inv]
+
+/-- Exact intertwining of the positive-viscosity Appendix A generator with
+the operator in units of length ε and time ε³. -/
+theorem regularized_scale (p : 0 < ε) (d : ContDiff ℝ 2 φ) (x : Config n) :
+    ε ^ 3 * regularized (-3) ε Appendix.cutoffProfile n (fun y => φ (ε⁻¹ • y)) x =
+      gen ε n φ (ε⁻¹ • x) := by
+  have a : ContDiff ℝ 2 (fun y => φ (ε⁻¹ • y)) := d.comp (contDiff_id.const_smul ε⁻¹)
+  rw [regularized_angular _ _ _ a,
+    gen_angular _ d, mul_add, mul_sum]
+  congr 1
+  · apply sum_congr rfl
+    intro l _
+    rw [(norm_rate p l x).2,(norm_rate p l x).1,angular_scale]
+    ring
+  rw [laplacian_scale d]
+  field_simp
+
+end KacLandau.HardScale
+end
+end
+
+-- KacLandau.HardPairings
+section
+/-! # Time estimates for the two compact angular tests -/
+
+noncomputable section
+open MeasureTheory Set Filter
+open scoped Topology ContDiff ENNReal
+namespace KacLandau.Hard
+
+open Barrier HardScale
+
+variable {ε T c B : ℝ} {φ g : Config 2 → ℝ}
+  {P : PDF (Config 2)} {F : ℝ → PDF (Config 2)}
+
+theorem mean_bound (P : PDF (Config 2)) (b : ∀ x, ‖φ x‖ ≤ B) :
+    |∫ x, φ x ∂P.prob| ≤ B := by
+  simpa using norm_integral_le_of_norm_le_const (μ := P.prob) (ae_of_all _ b)
+
+/-- The inner test is a first integral of the collision term. -/
+theorem frozen (w : IntegratedWeak (gen ε 2) T P F) (d : ContDiff ℝ 2 φ)
+    (k : HasCompactSupport φ) (z : ∀ x, L0 φ x = 0)
+    (b : ∀ x, ‖laplacian φ x‖ ≤ B) {t : ℝ} (ht : t ∈ Icc 0 T) :
+    |(∫ x, φ x ∂(F t).prob) - ∫ x, φ x ∂P.prob| ≤ ε^2 * B * T := by
+  rw [(w.equation φ d k).2 t ht,add_sub_cancel_left,← Real.norm_eq_abs]
+  have m : 0 ≤ B := (norm_nonneg _).trans (b 0)
+  refine (norm_setIntegral_le_of_norm_le_const (C := ε^2 * B) measure_Ioc_lt_top
+    (fun r _ => ?_)).trans ?_
+  · change ‖∫ x, L0 φ x + ε^2 * laplacian φ x ∂(F r).prob‖ ≤ _
+    simp only [z,zero_add,integral_const_mul,norm_mul,Real.norm_eq_abs,
+      abs_of_nonneg (sq_nonneg ε)]
+    exact mul_le_mul_of_nonneg_left (mean_bound _ b) (sq_nonneg _)
+  · rw [Real.volume_real_Ioc,sub_zero,max_eq_left ht.1]
+    exact mul_le_mul_of_nonneg_left ht.2 (by positivity)
+
+/-- A bounded primitive prevents a uniformly positive generator pairing
+over an interval that is long enough. -/
+theorem small_generator (w : IntegratedWeak (gen ε 2) T P F) (d : ContDiff ℝ 2 φ)
+    (k : HasCompactSupport φ) (b : ∀ x, ‖φ x‖ ≤ B) (p : 0 < T) (l : 2*B < T*c) :
+    ∃ t ∈ Ioc 0 T, (∫ x, gen ε 2 φ x ∂(F t).prob) < c := by
+  obtain ⟨i,e⟩ := w.equation φ d k
+  by_contra! h
+  have u := setIntegral_ge_of_const_le (μ := volume) (c := c) measurableSet_Ioc
+    measure_Ioc_lt_top.ne h (i.mono_set Ioc_subset_Icc_self)
+  rw [Real.volume_real_Ioc,sub_zero,max_eq_left p.le,smul_eq_mul] at u
+  linarith only [e T ⟨p.le,le_rfl⟩,l,u,(abs_le.mp (mean_bound P b)).1,
+    (abs_le.mp (mean_bound (F T) b)).2]
+
+theorem remove_heat (P : PDF (Config 2)) (ε : ℝ) (d : ContDiff ℝ 2 φ)
+    (k : HasCompactSupport φ) (b : ∀ x, ‖laplacian φ x‖ ≤ B)
+    (e : ∀ x, L0 φ x = g x) (i : Integrable g P.prob) :
+    (∫ x, g x ∂P.prob) ≤ (∫ x, gen ε 2 φ x ∂P.prob) + ε^2*B := by
+  have j : Integrable (laplacian φ) P.prob :=
+    (laplacian_cont d).integrable_of_hasCompactSupport (laplacian_compact k)
+  change _ ≤ (∫ x, L0 φ x + ε^2 * laplacian φ x ∂P.prob) + _
+  simp_rw [e]
+  rw [integral_add i (j.const_mul _),integral_const_mul]
+  linarith only [mul_le_mul_of_nonneg_left (abs_le.mp (mean_bound P b)).1 (sq_nonneg ε)]
+
+theorem heat_small (D : ℝ) (p : 0 < c) :
+    ∀ᶠ ε in 𝓝[>] (0:ℝ), ε^2 * D < c := by
+  have d : Continuous (fun ε : ℝ => ε^2 * D) := by fun_prop
+  exact (d.continuousWithinAt (s := Ioi 0) (x := 0)).eventually
+    (gt_mem_nhds (by simpa using p))
+
+variable {ψ : Config 2 → ℝ}
+
+/-- Take the observation time first, then choose a positive viscosity.
+All constants may depend on the thickness of the fixed layer. -/
+theorem separate (p : 0 < c)
+    (d : ContDiff ℝ 2 φ) (k : HasCompactSupport φ) (z : ∀ x, L0 φ x = 0)
+    (a : ContDiff ℝ 2 ψ) (l : HasCompactSupport ψ) (e : ∀ x, L0 ψ x = g x)
+    (v : Continuous g) (j : HasCompactSupport g) :
+    ∃ T > 0, ∀ᶠ ε in 𝓝[>] (0:ℝ), ∀ {P : PDF (Config 2)} {F : ℝ → PDF (Config 2)},
+      IntegratedWeak (gen ε 2) T P F → 3*c/4 ≤ (∫ x, φ x ∂P.prob) →
+        ∃ t ∈ Ioc 0 T, c/4 ≤ (∫ x, φ x ∂(F t).prob) - ∫ x, g x ∂(F t).prob := by
+  obtain ⟨B,b⟩ := l.exists_bound_of_continuous a.continuous
+  obtain ⟨U,u⟩ := (laplacian_compact k).exists_bound_of_continuous (laplacian_cont d)
+  obtain ⟨V,w⟩ := (laplacian_compact l).exists_bound_of_continuous (laplacian_cont a)
+  let T := (2*B+1)/(c/8)
+  have m := (norm_nonneg _).trans (b 0)
+  have q : 0 < T := by unfold T; positivity
+  have r : 2*B < T*(c/8) := by
+    unfold T
+    rw [div_mul_cancel₀ _ (by positivity : c/8 ≠ 0)]
+    linarith
+  refine ⟨T,q,?_⟩
+  filter_upwards [heat_small (U*T) (by positivity : 0 < c/4),
+    heat_small V (by positivity : 0 < c/8)] with ε h₁ h₂
+  intro P F f init
+  obtain ⟨t,ht,y⟩ := small_generator f a l b q r
+  have y₁ := frozen f d k z u (Ioc_subset_Icc_self ht)
+  have y₂ := remove_heat (F t) ε a l w e (v.integrable_of_hasCompactSupport j)
+  refine ⟨t,ht,?_⟩
+  linarith only [init,y,y₂,(abs_le.mp y₁).1,h₁,h₂]
+
+end KacLandau.Hard
+end
+end
+
+-- KacLandau.HardAngularNull
+section
+/-! # The interface has zero six-dimensional volume -/
+
+noncomputable section
+open MeasureTheory
+namespace KacLandau.Hard
+
+theorem s_ae : ∀ᵐ x : Config 2, s x ≠ 1 := by
+  have m : MeasurableSet {u : Velocity × Velocity | ‖u.1 - u.2‖ ^ 2 ≠ 1} :=
+    (measurableSet_eq_fun (by fun_prop : Measurable (fun u : Velocity × Velocity =>
+      ‖u.1 - u.2‖ ^ 2)) measurable_const).compl
+  have h : ∀ᵐ u : Velocity × Velocity, ‖u.1 - u.2‖ ^ 2 ≠ 1 := by
+    refine (Measure.ae_prod_iff_ae_ae (μ := volume) (ν := volume) m).mpr
+      (ae_of_all _ fun v => ?_)
+    have n : ∀ᵐ w : Velocity, w ∉ Metric.sphere v 1 :=
+      ae_iff.mpr (by simpa only [not_not,Set.ofPred_mem_eq] using Measure.addHaar_sphere (volume : Measure Velocity) v 1)
+    refine n.mono fun w hw r => hw ?_
+    rw [Metric.mem_sphere,dist_eq_norm,norm_sub_rev]
+    change ‖v - w‖ ^ 2 = 1 at r
+    nlinarith [norm_nonneg (v - w)]
+  exact (measurePreserving_finTwoArrow (volume : Measure Velocity)).quasiMeasurePreserving.ae h
+
+end KacLandau.Hard
+end
+end
+
+-- KacLandau.HardRamp
+section
+/-! # Smooth inner and outer ramps at the cutoff sphere -/
+
+noncomputable section
+open MeasureTheory Set Filter
+open scoped Topology ContDiff ENNReal
+namespace KacLandau.Hard
+
+open Appendix
+
+theorem profile_deriv_nonneg (r : ℝ) : 0 ≤ deriv cutoffProfile r :=
+  (show Monotone cutoffProfile from fun _ _ h =>
+    Real.smoothTransition.monotone (sub_le_sub h le_rfl)).deriv_nonneg
+
+theorem profile_deriv_lt {r : ℝ} (q : r < 1) : deriv cutoffProfile r = 0 := by
+  have e : cutoffProfile =ᶠ[𝓝 r] fun _ => 0 :=
+    (gt_mem_nhds q).mono fun t ht => profile_zero t (le_of_lt ht)
+  rw [e.deriv_eq,deriv_const]
+
+theorem profile_deriv_gt {r : ℝ} (q : 2 < r) : deriv cutoffProfile r = 0 := by
+  have e : cutoffProfile =ᶠ[𝓝 r] fun _ => 1 :=
+    (lt_mem_nhds q).mono fun t ht => profile_truncation.far t (le_of_lt ht)
+  rw [e.deriv_eq,deriv_const]
+
+def strip (h r : ℝ) := cutoffProfile ((r-1)/h + 3) - cutoffProfile ((r-1)/h)
+def innerRamp (h r : ℝ) := 2 * r * (deriv cutoffProfile ((r-1)/h + 3) / h)
+def outerRamp (h r : ℝ) := 2 * r * (deriv cutoffProfile ((r-1)/h) / h)
+
+theorem strip_smooth (h : ℝ) : ContDiff ℝ ∞ (strip h) := by
+  unfold strip
+  have := profile_smooth
+  fun_prop
+
+theorem profile_deriv_smooth : ContDiff ℝ ∞ (deriv cutoffProfile) :=
+  ((contDiff_succ_iff_deriv (n := ∞)).mp (by simpa using profile_smooth)).2.2
+
+theorem inner_smooth (h : ℝ) : ContDiff ℝ ∞ (innerRamp h) := by
+  unfold innerRamp
+  have := profile_deriv_smooth
+  fun_prop
+
+theorem outer_smooth (h : ℝ) : ContDiff ℝ ∞ (outerRamp h) := by
+  unfold outerRamp
+  have := profile_deriv_smooth
+  fun_prop
+
+variable {h r : ℝ}
+
+theorem inner_vanish (p : 0 < h) (r : ℝ) (q : 1 < r) : innerRamp h r = 0 := by
+  have u := div_pos (sub_pos.mpr q) p
+  simp [innerRamp,profile_deriv_gt (show 2 < (r-1)/h + 3 by linarith)]
+
+theorem outer_vanish (p : 0 < h) (r : ℝ) (q : r ≤ 1 + h/2) : outerRamp h r = 0 := by
+  have u : (r-1)/h < 1 := (div_lt_iff₀ p).mpr (by linarith)
+  simp [outerRamp,profile_deriv_lt u]
+
+theorem strip_bound (h r : ℝ) : |strip h r| ≤ 1 := by
+  have a := profile_truncation.unit ((r-1)/h + 3)
+  have b := profile_truncation.unit ((r-1)/h)
+  unfold strip
+  exact abs_le.mpr ⟨by linarith [a.1,b.2],by linarith [a.2,b.1]⟩
+
+theorem strip_away (q : r ≠ 1) : ∀ᶠ h in 𝓝[>] (0:ℝ), strip h r = 0 := by
+  rcases lt_or_gt_of_ne q with l | l
+  · filter_upwards [self_mem_nhdsWithin,mem_nhdsWithin_of_mem_nhds
+      (gt_mem_nhds (show 0 < (1-r)/2 by linarith))] with h (p : 0 < h) (u : h < (1-r)/2)
+    have a : (r-1)/h < -2 := (div_lt_iff₀ p).mpr (by linarith)
+    rw [strip,profile_zero _ (by linarith),profile_zero _ (by linarith),sub_self]
+  · filter_upwards [self_mem_nhdsWithin,mem_nhdsWithin_of_mem_nhds
+      (gt_mem_nhds (show 0 < (r-1)/2 by linarith))] with h (p : 0 < h) (u : h < (r-1)/2)
+    have a : 2 < (r-1)/h := (lt_div_iff₀ p).mpr (by linarith)
+    rw [strip,profile_truncation.far _ (by linarith),profile_truncation.far _ a.le,sub_self]
+
+theorem strip_deriv (h r : ℝ) :
+    deriv (strip h) r * (2*r) = innerRamp h r - outerRamp h r := by
+  have a := (hasDerivAt_id' r |>.sub_const 1).div_const h
+  have d := profile_smooth.differentiable (by simp)
+  have e := ((d _).hasDerivAt.comp r (a.add_const 3)).sub ((d _).hasDerivAt.comp r a)
+  rw [show deriv (strip h) r = _ from e.deriv]
+  simp only [innerRamp,outerRamp]
+  ring
+
+end KacLandau.Hard
+end
+end
+
+-- KacLandau.HardStripField
+section
+/-! # The radial derivative detected by a compact Fisher test -/
+
+noncomputable section
+open MeasureTheory Set Filter
+open scoped Topology ContDiff ENNReal
+namespace KacLandau.Hard
+
+open JointFisher
+
+theorem ds_dilation (x : Config 2) : fderiv ℝ s x x = 2 * s x := by
+  have e : s ∘ (fun t : ℝ => t • x) = fun t => t^2 * s x := by
+    funext t
+    simp [s,z,← smul_sub,norm_smul,mul_pow]
+  have u : HasDerivAt (fun t : ℝ => t • x) x 1 := by
+    simpa using (hasDerivAt_id' (1:ℝ)).smul_const x
+  have v := ((s_smooth.differentiable (by simp) _).hasFDerivAt.comp_hasDerivAt 1 u)
+  rw [e,one_smul] at v
+  simpa using v.unique (((hasDerivAt_id' (1:ℝ)).pow 2).mul_const (s x))
+
+variable {κ : ℝ → ℝ}
+
+def dilation (d : ContDiff ℝ ∞ κ) (k : HasCompactSupport κ) (a : ℝ) : Field 2 where
+  val x := (a * (κ (energy x) * A x)) • x
+  smooth := (contDiff_const.mul ((d.comp energy_smooth).mul A_smooth)).smul contDiff_id
+    |>.of_le (by simp)
+  support := ((energy_compact k).mul_right).mul_left
+    |>.smul_right
+
+def localField (h : ℝ) (v : Field 2) : Field 2 where
+  val x := strip h (s x) • v.val x
+  smooth := (((strip_smooth h).comp s_smooth).of_le (by simp)).smul v.smooth
+  support := HasCompactSupport.smul_left (f := fun x => strip h (s x)) v.support
+
+theorem local_div (h : ℝ) (v : Field 2) (x : Config 2) :
+    JointFisher.div (localField h v) x = strip h (s x) * JointFisher.div v x +
+      deriv (strip h) (s x) * fderiv ℝ s x (v.val x) := by
+  have u := (((strip_smooth h).differentiable (by simp) (s x)).hasDerivAt.comp_hasFDerivAt
+    x (s_smooth.differentiable (by simp) x).hasFDerivAt)
+  simp only [JointFisher.div,localField]
+  rw [fderiv_fun_smul (c := fun y => strip h (s y)) u.differentiableAt
+    (v.smooth.differentiable (by decide) x)]
+  change LinearMap.trace ℝ (Config 2) ((strip h (s x) • (fderiv ℝ v.val x).toLinearMap) +
+    (fderiv ℝ (strip h ∘ s) x).toLinearMap.smulRight (v.val x)) = _
+  rw [map_add,map_smul,LinearMap.trace_smulRight,u.fderiv]
+  rfl
+
+def remainder (h : ℝ) (v : Field 2) (x : Config 2) :=
+  2 * (strip h (s x) * JointFisher.div v x) - strip h (s x)^2 * energy (v.val x)
+
+theorem strip_identity (d : ContDiff ℝ ∞ κ) (k : HasCompactSupport κ)
+    (a h : ℝ) (x : Config 2) :
+    integrand (localField h (dilation d k a)) x =
+      2 * a * (quad κ (innerRamp h) x - quad κ (outerRamp h) x) +
+        remainder h (dilation d k a) x := by
+  rw [integrand,local_div,remainder]
+  simp only [localField,dilation,Barrier.Heat.energy_smul,map_smul,smul_eq_mul,ds_dilation,quad]
+  linear_combination 2 * a * κ (energy x) * A x * strip_deriv h (s x)
+
+end KacLandau.Hard
+end
+end
+
+-- KacLandau.HardStripLimit
+section
+/-! # Vanishing lower order terms in the thin layer -/
+
+noncomputable section
+open MeasureTheory Set Filter
+open scoped Topology ContDiff ENNReal
+namespace KacLandau.Hard
+
+open JointFisher
+
+variable {M : ℝ} {κ : ℝ → ℝ}
+
+theorem strip_error (v : Field 2) (M : ℝ) :
+    ∀ᶠ h in 𝓝[>] (0:ℝ), ∀ P : PDF (Config 2), (∀ x, P x ≤ M) →
+      Integrable (remainder h v) P.prob ∧ |∫ x, remainder h v x ∂P.prob| < 1 := by
+  have cd : Continuous (JointFisher.div v) := by
+    let L : (Config 2 →L[ℝ] Config 2) →ₗ[ℝ] ℝ :=
+      (LinearMap.trace ℝ (Config 2)).comp (ContinuousLinearMap.coeLM ℝ)
+    exact L.continuous_of_finiteDimensional.comp (v.smooth.continuous_fderiv (by decide))
+  have kd : HasCompactSupport (JointFisher.div v) :=
+    (v.support.fderiv ℝ).comp_left (g := fun A : Config 2 →L[ℝ] Config 2 =>
+      LinearMap.trace ℝ (Config 2) A.toLinearMap) (by simp)
+  have ce := energy_cont.comp v.smooth.continuous
+  have ke : HasCompactSupport (energy ∘ v.val) :=
+    v.support.comp_left (by simp [energy,total,kinetic])
+  have cr (h) : Continuous (remainder h v) := by
+    have a := (strip_smooth h).continuous.comp s_smooth.continuous
+    exact (continuous_const.mul (a.mul cd)).sub ((a.pow 2).mul ce)
+  have kr (h) : HasCompactSupport (remainder h v) :=
+    kd.mul_left.mul_left.sub ke.mul_left
+  let g (h : ℝ) (x : Config 2) := |remainder h v x|
+  let b (x : Config 2) := 2 * |JointFisher.div v x| + energy (v.val x)
+  have ib : Integrable b :=
+    (((cd.integrable_of_hasCompactSupport kd).abs).const_mul 2).add
+      (ce.integrable_of_hasCompactSupport ke)
+  have hg (h x) : ‖g h x‖ ≤ b x := by
+    change ‖|remainder h v x|‖ ≤ _
+    rw [Real.norm_eq_abs,abs_abs,remainder]
+    refine (abs_sub _ _).trans (add_le_add ?_ ?_)
+    · rw [abs_mul,abs_mul,abs_of_pos (by norm_num : (0:ℝ) < 2)]
+      exact mul_le_mul_of_nonneg_left (mul_le_of_le_one_left (abs_nonneg _) (strip_bound _ _))
+        (by norm_num)
+    · rw [abs_mul,abs_pow,abs_of_nonneg (energy_nn _)]
+      exact mul_le_of_le_one_left (energy_nn _)
+        (pow_le_one₀ (abs_nonneg _) (strip_bound _ _))
+  have lim : Tendsto (fun h => ∫ x, g h x) (𝓝[>] 0) (𝓝 0) := by
+    have l := tendsto_integral_filter_of_dominated_convergence
+      (l := 𝓝[>] 0) (F := g) (f := fun _ => 0) b
+      (.of_forall fun h => (cr h).abs.aestronglyMeasurable)
+      (.of_forall fun h => ae_of_all _ (hg h)) ib (s_ae.mono fun x hx => by
+        apply tendsto_const_nhds.congr'
+        filter_upwards [strip_away hx] with h hh
+        simp [g,remainder,hh])
+    simpa using l
+  have l : Tendsto (fun h => M * ∫ x, g h x) (𝓝[>] 0) (𝓝 0) := by
+    simpa using lim.const_mul M
+  filter_upwards [l.eventually (gt_mem_nhds zero_lt_one)] with h hh
+  intro P cap
+  have i : Integrable (remainder h v) P.prob := (cr h).integrable_of_hasCompactSupport (kr h)
+  refine ⟨i,lt_of_le_of_lt (abs_integral_le_integral_abs.trans ?_) hh⟩
+  rw [PDF.expect,← integral_const_mul]
+  exact integral_mono (P.expect_int.mp i.abs)
+    (((cr h).integrable_of_hasCompactSupport (kr h)).abs.const_mul M)
+    (fun x => mul_le_mul_of_nonneg_right (cap x) (abs_nonneg _))
+
+/-- A fixed mismatch between the two ramps forces the information above
+any prescribed finite level, uniformly over laws with the same density cap. -/
+theorem strip_jump (d : ContDiff ℝ ∞ κ) (k : HasCompactSupport κ)
+    {c C : ℝ} (p : 0 < c) (q : 0 < C) (M : ℝ) :
+    ∀ᶠ h in 𝓝[>] (0:ℝ), ∀ P : PDF (Config 2), (∀ x, P x ≤ M) →
+      c/4 ≤ (∫ x, quad κ (innerRamp h) x ∂P.prob) -
+        ∫ x, quad κ (outerRamp h) x ∂P.prob →
+      ENNReal.ofReal C < P.jointFisher := by
+  let a := 2*(C+2)/c
+  have ap : 0 < a := by unfold a; positivity
+  have ac : 2*a*(c/4) = C+2 := by unfold a; field_simp; ring
+  filter_upwards [strip_error (dilation d k a) M] with h hh
+  intro P b gap
+  obtain ⟨i,e⟩ := hh P b
+  have u : Integrable (quad κ (innerRamp h)) P.prob :=
+    (quad_smooth d (inner_smooth h)).continuous.integrable_of_hasCompactSupport (quad_compact k _)
+  have w : Integrable (quad κ (outerRamp h)) P.prob :=
+    (quad_smooth d (outer_smooth h)).continuous.integrable_of_hasCompactSupport (quad_compact k _)
+  by_contra! l
+  have z := (JointFisher.le_iff q.le).mp l (localField h (dilation d k a))
+  simp_rw [strip_identity] at z
+  rw [integral_add ((u.sub' w).const_mul (2*a)) i,integral_const_mul,integral_sub u w] at z
+  linarith only [z,ac,(abs_lt.mp e).1,mul_le_mul_of_nonneg_left gap (by positivity : 0 ≤ 2*a)]
+
+end KacLandau.Hard
+end
+end
+
+-- KacLandau.HardAngularMotion
+section
+/-! # The degree-two angular mode of the two-particle generator
+
+For two particles both ordered collisions rotate the same relative velocity.
+Summing the second variations over ordered pairs of axes gives twice the
+spherical Laplacian. A trace-free quadratic therefore contributes a factor
+of minus twelve.
+-/
+
+noncomputable section
+open Finset
+open scoped ContDiff
+namespace KacLandau.Hard
+
+theorem z_hit {i j : Fin 2} (h : i ≠ j) (a b : Axis) (t : ℝ) (x : Config 2) :
+    z (hit (i,j,a,b) t x) = turn a b t (z x) := by
+  have cases : i = 0 ∧ j = 1 ∨ i = 1 ∧ j = 0 := by omega
+  rcases cases with ⟨rfl,rfl⟩ | ⟨rfl,rfl⟩
+  · exact relative 0 1 a b t x
+  change collide 1 0 a b t x 0 - collide 1 0 a b t x 1 = turn a b t (x 0 - x 1)
+  rw [← neg_sub,relative,← neg_sub (x 1) (x 0),← neg_one_smul ℝ (x 1 - x 0),
+    turn_smul,neg_one_smul]
+
+private theorem eval (φ : Config 2 → ℝ) (d : ContDiff ℝ ∞ φ) (x : Config 2)
+    (c : ℝ) (e : ∀ i j : Fin 2, i ≠ j →
+      ∑ a : Axis, ∑ b : Axis, angular (i,j,a,b) φ x = c) :
+    L0 φ x = Appendix.cutoffProfile ‖z x‖ * (‖z x‖ ^ (-3 : ℝ) * c) := by
+  let rate (i j : Fin 2) := Appendix.cutoffProfile ‖x i - x j‖ * (‖x i - x j‖ ^ (-3 : ℝ))
+  have eq : L0 φ x = ∑ i : Fin 2, ∑ j : Fin 2,
+      rate i j * (∑ a : Axis, ∑ b : Axis, angular (i,j,a,b) φ x) / 2 := by
+    rw [L0,Barrier.regularized_angular _ _ _ (d.of_le (by norm_cast)),one_mul,add_sub_cancel_right]
+    simp only [Fintype.sum_prod_type,rel,div_one,Nat.cast_ofNat,rate,mul_sum,sum_div,mul_assoc]
+  have diag (i) : rate i i = 0 := by
+    simp only [rate,sub_self,norm_zero,Appendix.profile_zero 0 zero_le_one,zero_mul]
+  have flip : rate 1 0 = rate 0 1 := by simp only [rate,norm_sub_rev (x 1) (x 0)]
+  rw [eq]
+  simp only [Fin.sum_univ_two,diag,zero_mul,zero_div,zero_add,add_zero,flip,
+    e 0 1 (by decide),e 1 0 (by decide)]
+  unfold rate z
+  ring
+
+variable {κ B : ℝ → ℝ}
+
+theorem L0_radial (d : ContDiff ℝ ∞ κ) (b : ContDiff ℝ ∞ B) (x : Config 2) :
+    L0 (radial κ B) x = 0 := by
+  rw [eval _ (radial_smooth d b) x 0,mul_zero,mul_zero]
+  intro i j h
+  have eq (p q : Axis) :
+      orbit (i,j,p,q) (radial κ B) x = fun _ => radial κ B x := by
+    funext t
+    simp only [orbit,radial,scale_hit_energy,s,z_hit h,norm_turn]
+  simp only [angular,eq,deriv_const',sum_const_zero]
+
+private def variation (a b : Axis) (v : Velocity) (c : Axis) : ℝ :=
+  2 * ((spin a b v c)^2 + v c * spin a b (spin a b v) c)
+
+private theorem second (a b : Axis) (v : Velocity) :
+    deriv (deriv (fun t => (turn a b t v 0)^2 - (turn a b t v 1)^2)) 0 =
+      variation a b v 0 - variation a b v 1 := by
+  have first (c : Axis) (t : ℝ) :
+      HasDerivAt (fun r => turn a b r v c) (spin a b (turn a b t v) c) t :=
+    (EuclideanSpace.proj c : Velocity →L[ℝ] ℝ).hasFDerivAt.comp_hasDerivAt t (turn_deriv a b v t)
+  have next (c : Axis) :
+      HasDerivAt (fun r => spin a b (turn a b r v) c) (spin a b (spin a b (turn a b 0 v)) c) 0 :=
+    (EuclideanSpace.proj c : Velocity →L[ℝ] ℝ).hasFDerivAt.comp_hasDerivAt 0
+      ((spinCLM a b).hasFDerivAt.comp_hasDerivAt 0 (turn_deriv a b v 0))
+  have e : deriv (fun t => (turn a b t v 0)^2 - (turn a b t v 1)^2) =
+      fun t => 2 * (turn a b t v 0 * spin a b (turn a b t v) 0) -
+        2 * (turn a b t v 1 * spin a b (turn a b t v) 1) := by
+    funext t
+    refine ((first 0 t |>.pow 2).sub (first 1 t |>.pow 2)).deriv.trans ?_
+    norm_num
+    ring
+  rw [e]
+  refine (((first 0 0).mul (next 0) |>.const_mul 2).sub
+    ((first 1 0).mul (next 1) |>.const_mul 2)).deriv.trans ?_
+  simp only [variation,turn_zero]
+  ring
+
+private theorem variation_sum (v : Velocity) :
+    ∑ a : Axis, ∑ b : Axis, (variation a b v 0 - variation a b v 1) =
+      -12 * ((v 0)^2 - (v 1)^2) := by
+  simp [Axis,Fin.sum_univ_three,variation,spin_apply]
+  ring
+
+theorem L0_quad (d : ContDiff ℝ ∞ κ) (b : ContDiff ℝ ∞ B) (x : Config 2) :
+    L0 (quad κ B) x = Appendix.cutoffProfile ‖z x‖ *
+      (‖z x‖ ^ (-3 : ℝ) * (-12 * quad κ B x)) := by
+  apply eval _ (quad_smooth d b)
+  intro i j h
+  have e (p q : Axis) : angular (i,j,p,q) (quad κ B) x =
+      radial κ B x * (variation p q (z x) 0 - variation p q (z x) 1) := by
+    have eq : orbit (i,j,p,q) (quad κ B) x =
+        fun t => radial κ B x * ((turn p q t (z x) 0)^2 - (turn p q t (z x) 1)^2) := by
+      funext t
+      simp only [orbit,quad,radial,scale_hit_energy,s,A,z_hit h,norm_turn]
+    rw [angular,eq]
+    have dc (c : ℝ) (f : ℝ → ℝ) :
+        deriv (fun t => c * f t) = fun t => c * deriv f t := by
+      funext t
+      rw [deriv_const_mul_field]
+    rw [dc,deriv_const_mul_field,second]
+  simp only [e,← mul_sum,variation_sum,radial,quad,A]
+  ring
+
+end KacLandau.Hard
+end
+end
+
+-- KacLandau.HardAngular
+section
+/-! # Interior invariants and exterior preimages for the hard cutoff
+
+Inside the inactive ball a quadrupole probe is in the kernel of the collision
+operator. Away from its boundary on the active side the same kind of probe
+lies in the image of that operator on smooth compactly supported tests.
+-/
+
+noncomputable section
+open Filter
+open scoped ContDiff Topology
+namespace KacLandau.Hard
+
+variable {κ B : ℝ → ℝ}
+
+theorem L0_inside (d : ContDiff ℝ ∞ κ) (b : ContDiff ℝ ∞ B)
+    (h : ∀ r, 1 < r → B r = 0) (x : Config 2) : L0 (quad κ B) x = 0 := by
+  rw [L0_quad d b]
+  rcases le_or_gt ‖z x‖ 1 with u|u
+  · rw [Appendix.profile_zero _ u,zero_mul]
+  have a : 1 < s x := by unfold s; nlinarith
+  simp only [quad,h _ a,mul_zero,zero_mul]
+
+/-- Reciprocal of the quadrupole eigenvalue times a radial probe. -/
+private def preimageB (B : ℝ → ℝ) (r : ℝ) : ℝ :=
+  B r * (Real.sqrt r)^3 / (-12 * Appendix.cutoffProfile (Real.sqrt r))
+
+private theorem preimageB_smooth (b : ContDiff ℝ ∞ B)
+    {δ : ℝ} (p : 0 < δ) (h : ∀ r, r ≤ 1 + δ → B r = 0) :
+    ContDiff ℝ ∞ (preimageB B) := by
+  rw [contDiff_iff_contDiffAt]
+  intro r
+  rcases le_or_gt r 1 with u|u
+  · refine (contDiffAt_const (c := (0:ℝ))).congr_of_eventuallyEq ?_
+    filter_upwards [gt_mem_nhds (show r < 1 + δ by linarith)] with a ha
+    simp only [preimageB,h a ha.le,zero_mul,zero_div]
+  have pos : 0 < r := zero_lt_one.trans u
+  have sq : ContDiffAt ℝ ∞ Real.sqrt r :=
+    (contDiffAt_id (x := r)).sqrt pos.ne'
+  have a : 1 < Real.sqrt r := by
+    nlinarith [Real.sq_sqrt pos.le,Real.sqrt_nonneg r]
+  have k : 0 < Appendix.cutoffProfile (Real.sqrt r) :=
+    Real.smoothTransition.pos_of_pos (sub_pos.mpr a)
+  exact (b.contDiffAt.mul (sq.pow 3)).div
+    (contDiffAt_const.mul (Appendix.profile_smooth.contDiffAt.comp r sq))
+    (mul_ne_zero (by norm_num) k.ne')
+
+theorem L0_outside (d : ContDiff ℝ ∞ κ) (b : ContDiff ℝ ∞ B) (k : HasCompactSupport κ)
+    {δ : ℝ} (p : 0 < δ) (h : ∀ r, r ≤ 1 + δ → B r = 0) :
+    ∃ φ, ContDiff ℝ ∞ φ ∧ HasCompactSupport φ ∧ ∀ x, L0 φ x = quad κ B x := by
+  have w := preimageB_smooth b p h
+  refine ⟨quad κ (preimageB B),quad_smooth d w,quad_compact k _,fun x => ?_⟩
+  rw [L0_quad d w]
+  rcases le_or_gt ‖z x‖ 1 with u|u
+  · have a : s x ≤ 1 + δ := by unfold s; nlinarith [norm_nonneg (z x)]
+    rw [Appendix.profile_zero _ u,zero_mul,quad,h _ a,mul_zero,zero_mul]
+  have nz := (zero_lt_one.trans u).ne'
+  have c : 0 < Appendix.cutoffProfile ‖z x‖ :=
+    Real.smoothTransition.pos_of_pos (sub_pos.mpr u)
+  rw [quad,quad,preimageB,show Real.sqrt (s x) = ‖z x‖ from Real.sqrt_sq (norm_nonneg _),
+    Real.rpow_neg (norm_nonneg _),show (3:ℝ) = ↑(3:ℕ) by norm_num,Real.rpow_natCast]
+  field_simp
+
+end KacLandau.Hard
+end
+end
+
+-- KacLandau.HardScaleDensity
+section
+/-! # Spatial dilations of joint laws and Fisher information -/
+
+noncomputable section
+open MeasureTheory Set Filter
+open scoped Topology ContDiff ENNReal
+namespace KacLandau.HardScale
+
+variable {X : Type*} [NormedAddCommGroup X] [NormedSpace ℝ X] [MeasureSpace X]
+    [BorelSpace X] [FiniteDimensional ℝ X] [(volume : Measure X).IsAddHaarMeasure]
+    {c M : ℝ} {n : ℕ}
+
+/-- The density of the image of a law under multiplication by `c`. -/
+def dilate (p : 0 < c) (P : PDF X) : PDF X where
+  val x := (c ^ Module.finrank ℝ X)⁻¹ * P (c⁻¹ • x)
+  meas := measurable_const.mul (P.meas.comp (measurable_const.smul measurable_id))
+  nonneg x := mul_nonneg (by positivity) (P.nonneg _)
+  int := (P.int.comp_smul (inv_ne_zero p.ne')).const_mul _
+  mass := by
+    rw [integral_const_mul,Measure.integral_comp_inv_smul_of_nonneg volume P.val p.le,
+      P.mass,smul_eq_mul,mul_one,inv_mul_cancel₀ (pow_ne_zero _ p.ne')]
+
+theorem dilate_apply (p : 0 < c) (P : PDF X) (x : X) :
+    dilate p P x = (c ^ Module.finrank ℝ X)⁻¹ * P (c⁻¹ • x) := rfl
+
+theorem dilate_smooth (p : 0 < c) {P : PDF X} (d : ContDiff ℝ ∞ P.val) :
+    ContDiff ℝ ∞ (dilate p P).val :=
+  contDiff_const.mul (d.comp (contDiff_const.smul contDiff_id))
+
+theorem dilate_cap (p : 0 < c) {P : PDF X} (b : ∀ x, P x ≤ M) (x : X) :
+    dilate p P x ≤ (c ^ Module.finrank ℝ X)⁻¹ * M :=
+  mul_le_mul_of_nonneg_left (b _) (by positivity)
+
+private theorem pdf_ext {X : Type*} [MeasureSpace X] {P Q : PDF X} (h : ∀ x, P x = Q x) : P = Q := by
+  cases P
+  cases Q
+  exact (PDF.mk.injEq ..).mpr (funext h)
+
+theorem dilate_inv (p : 0 < c) (P : PDF X) :
+    dilate (inv_pos.mpr p) (dilate p P) = P := by
+  apply pdf_ext
+  intro x
+  rw [dilate_apply,dilate_apply,inv_inv,inv_smul_smul₀ p.ne',inv_pow,inv_inv,
+    ← mul_assoc,mul_inv_cancel₀ (pow_ne_zero _ p.ne'),one_mul]
+
+theorem dilate_tensor (p : 0 < c) (P : PDF Velocity) (n : ℕ) :
+    dilate p (P.tensor n) = (dilate p P).tensor n := by
+  apply pdf_ext
+  intro x
+  simp only [dilate_apply, PDF.tensor_apply, Pi.smul_apply, Finset.prod_mul_distrib,
+    Module.finrank_pi_fintype, Finset.prod_const, Finset.sum_const, smul_eq_mul,
+    inv_pow, ← pow_mul]
+  ring_nf
+
+theorem dilate_expect (p : 0 < c) (P : PDF X) (φ : X → ℝ) :
+    ∫ x, φ x ∂(dilate p P).prob = ∫ x, φ (c • x) ∂P.prob := by
+  rw [PDF.expect,PDF.expect]
+  have e (x : X) : dilate p P x * φ x = (c ^ Module.finrank ℝ X)⁻¹ *
+      (P (c⁻¹ • x) * φ (c • (c⁻¹ • x))) := by
+    rw [smul_inv_smul₀ p.ne',dilate_apply,mul_assoc]
+  simp_rw [e]
+  rw [integral_const_mul,Measure.integral_comp_inv_smul_of_nonneg volume
+    (fun x => P x * φ (c • x)) p.le,smul_eq_mul,← mul_assoc,
+    inv_mul_cancel₀ (pow_ne_zero _ p.ne'),one_mul]
+
+theorem dilate_prob (p : 0 < c) (P : PDF X) :
+    (dilate p P).prob = P.prob.map (fun x => c • x) := by
+  apply Measure.ext
+  intro s hs
+  have h := dilate_expect p P (s.indicator fun _ => (1:ℝ))
+  have m : Measurable (fun x : X => c • x) := by fun_prop
+  rw [integral_indicator hs,setIntegral_const,smul_eq_mul,mul_one] at h
+  have e : (fun x => s.indicator (fun _ => (1:ℝ)) (c • x)) =
+      ((fun x => c • x) ⁻¹' s).indicator (fun _ => (1:ℝ)) := by
+    ext x
+    by_cases hx : c • x ∈ s
+    · rw [indicator_of_mem hx,indicator_of_mem]
+      exact hx
+    rw [indicator_of_notMem hx,indicator_of_notMem]
+    exact hx
+  rw [e,integral_indicator (m hs),setIntegral_const,smul_eq_mul,mul_one] at h
+  rw [Measure.map_apply m hs]
+  exact (ENNReal.toReal_eq_toReal_iff' (measure_ne_top _ _) (measure_ne_top _ _)).mp h
+
+open JointFisher
+
+/-- Pullback of test vector fields with the factor dictated by the gradient. -/
+def pull (p : 0 < c) (v : Field n) : Field n where
+  val x := c • v.val (c • x)
+  smooth := (v.smooth.comp (contDiff_id.const_smul c)).const_smul c
+  support := (v.support.comp_homeomorph (Homeomorph.smul (Units.mk0 c p.ne'))).comp_left
+    (g := fun x => c • x) (smul_zero c)
+
+theorem pull_fderiv (p : 0 < c) (v : Field n) (x : Config n) :
+    fderiv ℝ (pull p v).val x = (c^2) • fderiv ℝ v.val (c • x) := by
+  have d := (((v.smooth.differentiable one_ne_zero (c • x)).hasFDerivAt.comp x
+    ((hasFDerivAt_id (𝕜 := ℝ) x).const_smul c))).const_smul c
+  refine d.fderiv.trans ?_
+  ext w
+  simp [sq,mul_smul]
+
+theorem pull_integrand (p : 0 < c) (v : Field n) (x : Config n) :
+    integrand (pull p v) x = c ^ 2 * integrand v (c • x) := by
+  simp only [integrand, JointFisher.div, pull_fderiv, ContinuousLinearMap.toLinearMap_smul,
+    map_smul, smul_eq_mul]
+  rw [show (pull p v).val x = c • v.val (c • x) from rfl]
+  rw [Barrier.Heat.energy_smul]
+  ring
+
+theorem dilate_fisher_le (p : 0 < c) (P : PDF (Config n)) :
+    (dilate p P).jointFisher ≤ ENNReal.ofReal (c⁻¹ ^ 2) * P.jointFisher := by
+  rw [PDF.jointFisher,PDF.jointFisher,ENNReal.mul_iSup]
+  refine iSup_le fun v => le_iSup_of_le (pull p v) ?_
+  simp only [dilate_expect,pull_integrand,integral_const_mul,
+    ← ENNReal.ofReal_mul (sq_nonneg c⁻¹),← mul_assoc,← mul_pow,inv_mul_cancel₀ p.ne',
+    one_pow,one_mul,le_refl]
+
+theorem dilate_fisher (p : 0 < c) (P : PDF (Config n)) :
+    (dilate p P).jointFisher = ENNReal.ofReal (c⁻¹ ^ 2) * P.jointFisher := by
+  refine le_antisymm (dilate_fisher_le p P) ?_
+  have h := dilate_fisher_le (inv_pos.mpr p) (dilate p P)
+  rw [dilate_inv,inv_inv] at h
+  refine (mul_le_mul_right h _).trans ?_
+  rw [← mul_assoc,← ENNReal.ofReal_mul (sq_nonneg c⁻¹),← mul_pow,
+    inv_mul_cancel₀ p.ne',one_pow,ENNReal.ofReal_one,one_mul]
+
+end KacLandau.HardScale
+end
+end
+
+-- KacLandau.HardScale
+section
+/-! # Rescaling the classical positive-viscosity solutions of Appendix A
+
+Length ε and time ε³ reduce the Coulomb hard cutoff to the fixed unit
+cutoff. The viscosity in these variables is ε². All time changes are
+made directly in the integrated equation, without a regularity assumption
+on derivatives of the law at the initial time.
+-/
+
+noncomputable section
+open MeasureTheory Set Filter
+open scoped Topology ContDiff
+namespace KacLandau.HardScale
+open Barrier Appendix Parabolic.Interior
+
+variable {n : ℕ} {P : PDF (Config n)} {F : ℝ → PDF (Config n)} {ε T M : ℝ}
+
+private theorem time_change {g : ℝ → ℝ} {c : ℝ} (a : 0 < c) (b : 0 < T)
+    (h : IntegrableOn g (Icc 0 (c * T))) :
+    IntegrableOn (fun s => c * g (c * s)) (Icc 0 T) ∧
+    ∀ t ≥ 0, (∫ s in Ioc 0 t, c * g (c * s)) = ∫ s in Ioc 0 (c * t), g s := by
+  have i := ((intervalIntegrable_iff_integrableOn_Icc_of_le
+    (mul_pos a b).le).mpr h).comp_mul_left (c := c)
+  rw [zero_div,mul_div_cancel_left₀ _ a.ne'] at i
+  refine ⟨((intervalIntegrable_iff_integrableOn_Icc_of_le b.le).mp i).const_mul c,?_⟩
+  intro t ht
+  rw [integral_const_mul,← intervalIntegral.integral_of_le ht,
+    intervalIntegral.integral_comp_mul_left g a.ne', mul_zero,
+    intervalIntegral.integral_of_le (mul_nonneg a.le ht),smul_eq_mul,
+    ← mul_assoc,mul_inv_cancel₀ a.ne',one_mul]
+
+def rescale (p : 0 < ε) (F : ℝ → PDF (Config n)) (t : ℝ) :=
+  dilate (inv_pos.mpr p) (F (ε^3 * t))
+
+theorem rescale_fisher (p : 0 < ε) (F : ℝ → PDF (Config n)) (t : ℝ) :
+    (rescale p F t).jointFisher = ENNReal.ofReal (ε^2) * (F (ε^3 * t)).jointFisher := by
+  rw [rescale,dilate_fisher,inv_inv]
+
+theorem rescale_weak (p : 0 < ε) (tpos : 0 < T) (i : F 0 = dilate p P)
+    (b : ∀ t x, rescale p F t x ≤ M)
+    (w : IntegratedWeak (regularized (-3) ε cutoffProfile n) (ε^3 * T) (dilate p P) F) :
+    IntegratedWeak (gen ε n) T P (rescale p F) := by
+  refine ⟨?_,⟨M,ae_of_all _ fun s => ae_of_all _ (b s)⟩,?_⟩
+  · rw [rescale,mul_zero,i,dilate_inv]
+  intro φ d k
+  let ψ := fun x => φ (ε⁻¹ • x)
+  have a : ContDiff ℝ 2 ψ := d.comp (contDiff_id.const_smul ε⁻¹)
+  have u : HasCompactSupport ψ :=
+    k.comp_homeomorph (Homeomorph.smul (Units.mk0 ε⁻¹ (inv_ne_zero p.ne')))
+  let g (s : ℝ) := ∫ x, regularized (-3) ε cutoffProfile n ψ x ∂(F s).prob
+  have e (s : ℝ) : (∫ x, gen ε n φ x ∂(rescale p F s).prob) = ε^3 * g (ε^3 * s) := by
+    rw [rescale,dilate_expect]
+    simp_rw [← regularized_scale p d]
+    exact integral_const_mul _ _
+  obtain ⟨i',eq⟩ := w.equation ψ a u
+  have c := pow_pos p 3
+  obtain ⟨j,z⟩ := time_change (g := g) c tpos i'
+  simp_rw [e]
+  refine ⟨j,fun t ht => ?_⟩
+  have r := eq (ε^3 * t) ⟨mul_nonneg c.le ht.1,mul_le_mul_of_nonneg_left ht.2 c.le⟩
+  rw [dilate_expect] at r
+  simp only [ψ,inv_smul_smul₀ p.ne'] at r
+  rw [rescale,dilate_expect,z t ht.1]
+  exact r
+
+/-- Classical solutions of the original hard-cutoff equation and the
+uniform cap and exact weak equation in the rescaled variables. -/
+theorem exists_scaled (p : 0 < ε) (d : ContDiff ℝ ∞ P.val) (m : 0 < M)
+    (b : ∀ x, P x ≤ M) :
+    ∃ F : ℝ → PDF (Config n),
+      Enhanced (-3) ε cutoffProfile (fun t => (F t).val) ∧ F 0 = dilate p P ∧
+      (∀ T > 0, IntegratedWeak (regularized (-3) ε cutoffProfile n) T (dilate p P) F) ∧
+      (∀ t x, rescale p F t x ≤ M) ∧ ∀ T > 0, IntegratedWeak (gen ε n) T P (rescale p F) := by
+  obtain ⟨F,h,i,u,w,_⟩ := classical_bounded (γ := -3) le_rfl (by norm_num) p
+    (profile_truncation : ViscousWalk.Profile cutoffProfile)
+    (smooth_rate (-3) p profile_smooth profile_zero) (dilate_smooth p d)
+    (mul_pos (inv_pos.mpr (pow_pos p _)) m) (dilate_cap p b)
+  have v (t x) : rescale p F t x ≤ M := by
+    have r := dilate_cap (inv_pos.mpr p) (u (ε^3 * t)) x
+    rw [inv_pow,inv_inv,← mul_assoc,mul_inv_cancel₀ (pow_ne_zero _ p.ne'),one_mul] at r
+    exact r
+  exact ⟨F,h,i,w,v,fun _ a => rescale_weak p a i v (w _ (mul_pos (pow_pos p _) a))⟩
+
+end KacLandau.HardScale
+end
+end
+
+-- KacLandau.HardScaleMixture
+section
+/-!
+# Positive tensor data with controlled joint information
+
+A small mixture is taken in the one-particle law, before tensorization.
+The Fisher bound uses convexity for one particle and additivity for the
+mixture. Mixing the two joint laws would destroy independence.
+-/
+
+noncomputable section
+open MeasureTheory Set Filter Finset
+open scoped Topology ContDiff ENNReal
+namespace KacLandau.HardScale
+
+open Appendix
+variable {P Q : PDF Velocity} {δ ε M : ℝ} {n : ℕ}
+
+def mix (d : δ ∈ Icc (0:ℝ) 1) (P Q : PDF Velocity) : PDF Velocity where
+  val x := (1 - δ) * P x + δ * Q x
+  meas := (measurable_const.mul P.meas).add (measurable_const.mul Q.meas)
+  nonneg x := add_nonneg (mul_nonneg (sub_nonneg.mpr d.2) (P.nonneg x))
+    (mul_nonneg d.1 (Q.nonneg x))
+  int := (P.int.const_mul _).add (Q.int.const_mul _)
+  mass := by
+    rw [integral_add (P.int.const_mul _) (Q.int.const_mul _), integral_const_mul,
+      integral_const_mul, P.mass, Q.mass]
+    ring
+
+theorem mix_apply (d : δ ∈ Icc (0:ℝ) 1) (P Q : PDF Velocity) (x : Velocity) :
+    mix d P Q x = (1 - δ) * P x + δ * Q x := rfl
+
+theorem dilate_mix (p : 0 < ε) (d : δ ∈ Icc (0:ℝ) 1) (P Q : PDF Velocity) :
+    dilate p (mix d P Q) = mix d (dilate p P) (dilate p Q) := by
+  apply (PDF.mk.injEq ..).mpr
+  funext x
+  change dilate p (mix d P Q) x = mix d (dilate p P) (dilate p Q) x
+  simp only [mix_apply, dilate_apply]
+  ring
+
+theorem mix_smooth (d : δ ∈ Icc (0:ℝ) 1) (a : ContDiff ℝ ∞ P.val)
+    (b : ContDiff ℝ ∞ Q.val) : ContDiff ℝ ∞ (mix d P Q).val :=
+  (contDiff_const.mul a).add (contDiff_const.mul b)
+
+theorem tensor_smooth (h : ContDiff ℝ ∞ P.val) (n : ℕ) :
+    ContDiff ℝ ∞ (P.tensor n).val := by
+  change ContDiff ℝ ∞ (fun x : Config n => ∏ i, P (x i))
+  exact contDiff_prod (f := fun i (x : Config n) => P (x i)) fun i _ =>
+    h.comp (show ContDiff ℝ ∞ (fun x : Config n => x i) by fun_prop)
+
+theorem mix_gaussian (d : δ ∈ Icc (0:ℝ) 1) (u : 0 < δ) (a : ContDiff ℝ ∞ P.val)
+    (k : HasCompactSupport P.val) : GaussianBounds (mix d P Equilibrium.law) := by
+  obtain ⟨C,c⟩ := core_le_gaussian k a.continuous
+  refine ⟨δ,C+δ,u,fun x => ⟨le_add_of_nonneg_left
+    (mul_nonneg (sub_nonneg.mpr d.2) (P.nonneg _)),?_⟩⟩
+  rw [mix_apply,add_mul]
+  exact add_le_add ((mul_le_of_le_one_left (P.nonneg _) (sub_le_self _ d.1)).trans (c x)) le_rfl
+
+/-- The positive mixture agrees with a multiple of the Maxwellian off a
+compact set. Its logarithmic gradient therefore has all the required
+weighted moments, even if the compact part vanishes at some points. -/
+theorem mix_initial (d : δ ∈ Icc (0:ℝ) 1) (u : 0 < δ) (a : ContDiff ℝ ∞ P.val)
+    (k : HasCompactSupport P.val) (γ : ℝ) : FiniteFisher γ (mix d P Equilibrium.law) := by
+  let R := mix d P Equilibrium.law
+  have r : ContDiff ℝ 1 R.val := (mix_smooth d a maxwell_smooth).of_le (by norm_cast)
+  have pos : ∀ x, 0 < R x := (mix_gaussian d u a k).positive
+  let s (v : Velocity) := grad (fun x => Real.log (R x)) v
+  let q (v : Velocity) := br (fisherOrder γ) v * vecSq (fun i => -v i)
+  have m : Growth q := (br_growth _).mul (growth_sum univ (h := fun i v => (-v i)^2)
+      fun i _ => (axis_growth i).neg.pow 2)
+  have i : Integrable (fun v => R v * q v) := by
+    simp only [R,mix_apply,add_mul,mul_assoc]
+    exact (((a.continuous.mul m.cont).integrable_of_hasCompactSupport
+      k.mul_right).const_mul _).add
+      ((Equilibrium.law.expect_int.mp (Equilibrium.moment q m)).const_mul _)
+  have eq (v) (hv : v ∉ tsupport P.val) : s v = fun i => -v i := by
+    have b : R.val =ᶠ[𝓝 v] fun x => δ * Equilibrium.law x := by
+      filter_upwards [isClosed_tsupport P.val |>.isOpen_compl |>.mem_nhds hv] with x hx
+      simp only [R,mix_apply,image_eq_zero_of_notMem_tsupport (show x ∉ tsupport P.val from hx),
+        mul_zero,zero_add]
+    funext j
+    change fderiv ℝ (fun x => Real.log (R x)) v (basis j) = _
+    rw [(((r.differentiable one_ne_zero v).hasFDerivAt.log (pos v).ne').fderiv),
+      _root_.smul_apply,smul_eq_mul, b.fderiv_eq,
+      fderiv_const_mul (maxwell_smooth.differentiable (by simp) v),
+      _root_.smul_apply,smul_eq_mul]
+    have e : fderiv ℝ Equilibrium.law.val v (basis j) = Equilibrium.law v * -v j :=
+      Equilibrium.law_dx j v
+    have t : R v = δ * Equilibrium.law v := b.self_of_nhds
+    rw [e,← mul_assoc δ,← t,← mul_assoc,inv_mul_cancel₀ (pos v).ne',one_mul]
+  apply FiniteFisher.of_log r
+  rw [PDF.expect_int]
+  let g (v : Velocity) := R v * (br (fisherOrder γ) v * vecSq (s v))
+  have c : Continuous g := by
+    have l := r.log (fun x => (pos x).ne')
+    have f (j) : Continuous (fun v => s v j) :=
+      (l.continuous_fderiv (by decide)).clm_apply continuous_const
+    exact r.continuous.mul ((br_cont _).mul (continuous_finsetSum _ fun j _ => (f j).pow 2))
+  have z : HasCompactSupport (fun v => g v - R v * q v) := by
+    apply HasCompactSupport.intro k.isCompact
+    intro v hv
+    simp only [g,q,eq v hv,sub_self]
+  have j : Integrable (fun v => g v - R v * q v) := (c.sub (r.continuous.mul m.cont)).integrable_of_hasCompactSupport z
+  change Integrable g
+  simpa only [sub_add_cancel] using j.fun_add i
+
+theorem tensor_factor {γ : ℝ} (f : FiniteFisher γ P) (n : ℕ) :
+    (P.tensor n).jointFisher = ENNReal.ofReal (n:ℝ) * (P.tensor 1).jointFisher := by
+  obtain ⟨s,i⟩ := f
+  rw [i.tensor_jointFisher n,i.tensor_jointFisher 1,Nat.cast_one,one_mul,
+    ENNReal.ofReal_mul (Nat.cast_nonneg n)]
+
+theorem dilated_factor {γ : ℝ} (f : FiniteFisher γ P) (p : 0 < ε) (n : ℕ) :
+    ((dilate p P).tensor n).jointFisher =
+      ENNReal.ofReal (n:ℝ) * ((dilate p P).tensor 1).jointFisher := by
+  rw [← dilate_tensor,← dilate_tensor,dilate_fisher,dilate_fisher,tensor_factor f n,
+    mul_left_comm]
+
+open JointFisher
+
+/-- Convexity, stated with a common upper bound for the two component laws. -/
+theorem mix_one_le (d : δ ∈ Icc (0:ℝ) 1) (m : 0 ≤ M)
+    (a : (P.tensor 1).jointFisher ≤ ENNReal.ofReal M)
+    (b : (Q.tensor 1).jointFisher ≤ ENNReal.ofReal M) :
+    ((mix d P Q).tensor 1).jointFisher ≤ ENNReal.ofReal M := by
+  apply (JointFisher.le_iff m).mpr
+  intro v
+  have y := (JointFisher.le_iff m).mp a v
+  have z := (JointFisher.le_iff m).mp b v
+  obtain ⟨C,c⟩ := (integrand_support v).exists_bound_of_continuous (integrand_cont v)
+  have j (R : PDF Velocity) : Integrable (fun x : Config 1 => R (x 0) * integrand v x) := by
+    simpa only [PDF.tensor_apply, Fin.prod_univ_one] using (R.tensor 1).int.mul_bdd
+      (integrand_cont v).aestronglyMeasurable (ae_of_all _ c)
+  rw [PDF.expect] at y z ⊢
+  simp only [PDF.tensor_apply,Fin.prod_univ_one,mix_apply,add_mul,mul_assoc] at y z ⊢
+  rw [integral_add ((j P).const_mul _) ((j Q).const_mul _),integral_const_mul,integral_const_mul]
+  refine (add_le_add (mul_le_mul_of_nonneg_left y (sub_nonneg.mpr d.2))
+    (mul_le_mul_of_nonneg_left z d.1)).trans ?_
+  exact le_of_eq (by ring)
+
+end KacLandau.HardScale
+end
+end
+
+-- KacLandau.HardScaleGaussian
+section
+/-!
+# Gaussian perturbations in the original and rescaled variables
+
+For every fixed ε the one-particle perturbation is a small multiple of
+the fixed Maxwellian in physical variables. In cutoff units its variance
+is ε⁻². Both its density cap and its Fisher information are bounded
+independently of ε for 0 < ε ≤ 1.
+-/
+
+noncomputable section
+open MeasureTheory Set Filter Finset
+open scoped Topology ContDiff ENNReal
+namespace KacLandau.HardScale
+
+open Appendix
+variable {P Q : PDF Velocity} {δ ε M γ : ℝ} {n : ℕ}
+
+theorem dilate_compact (p : 0 < ε) (k : HasCompactSupport P.val) :
+    HasCompactSupport (dilate p P).val :=
+  (k.comp_homeomorph (Homeomorph.smul (Units.mk0 ε⁻¹ (inv_ne_zero p.ne')))).mul_left
+
+/-- The one-particle density in cutoff units. -/
+def perturb (p : 0 < ε) (d : δ ∈ Icc (0:ℝ) 1) (P : PDF Velocity) :=
+  mix d P (dilate (inv_pos.mpr p) Equilibrium.law)
+
+theorem perturb_eq (p : 0 < ε) (d : δ ∈ Icc (0:ℝ) 1) (P : PDF Velocity) :
+    perturb p d P = dilate (inv_pos.mpr p) (mix d (dilate p P) Equilibrium.law) := by
+  rw [dilate_mix,dilate_inv]
+  rfl
+
+theorem perturb_physical (p : 0 < ε) (d : δ ∈ Icc (0:ℝ) 1) (P : PDF Velocity) :
+    dilate p (perturb p d P) = mix d (dilate p P) Equilibrium.law := by
+  rw [perturb,dilate_mix]
+  have e : dilate p (dilate (inv_pos.mpr p) Equilibrium.law) = Equilibrium.law := by
+    simpa only [inv_inv] using dilate_inv (inv_pos.mpr p) Equilibrium.law
+  rw [e]
+
+theorem perturb_cap (p : 0 < ε) (q : ε ≤ 1) (d : δ ∈ Icc (0:ℝ) 1)
+    (b : ∀ x, P x ≤ M) (n : ℕ) (x : Config n) :
+    (perturb p d P).tensor n x ≤ (M + Equilibrium.cap)^n := by
+  have a (x : Velocity) : perturb p d P x ≤ M + Equilibrium.cap := by
+    rw [perturb,mix_apply]
+    refine add_le_add ((mul_le_of_le_one_left (P.nonneg _) (sub_le_self _ d.1)).trans (b x))
+      ((mul_le_of_le_one_left ((dilate _ _).nonneg _) d.2).trans ?_)
+    rw [dilate_apply,inv_pow,inv_inv]
+    exact (mul_le_of_le_one_left (Equilibrium.law.nonneg _)
+      (pow_le_one₀ p.le q)).trans (Equilibrium.bounded _)
+  rw [PDF.tensor_apply]
+  simpa only [prod_const,card_univ,Fintype.card_fin] using prod_le_prod (s := univ)
+    (f := fun i => perturb p d P (x i)) (g := fun _ => M + Equilibrium.cap)
+    (fun i _ => (perturb p d P).nonneg _) (fun i _ => a _)
+
+private theorem common_bound (f : FiniteFisher γ P) :
+    ∃ C : ℝ, 0 < C ∧ (P.tensor 1).jointFisher ≤ ENNReal.ofReal C ∧
+      (Equilibrium.law.tensor 1).jointFisher ≤ ENNReal.ofReal C := by
+  obtain ⟨s,i⟩ := f
+  obtain ⟨g,j⟩ := Equilibrium.fisher γ
+  refine ⟨1 + information γ P s + information γ Equilibrium.law g,?_,?_,?_⟩
+  · linarith [information_nn γ P s,information_nn γ Equilibrium.law g]
+  · refine (i.tensor_jointFisher_le 1).trans (ENNReal.ofReal_le_ofReal ?_)
+    norm_num
+    linarith [information_nn γ Equilibrium.law g]
+  refine (j.tensor_jointFisher_le 1).trans (ENNReal.ofReal_le_ofReal ?_)
+  norm_num
+  linarith [information_nn γ P s]
+
+theorem spread_fisher {L A : ℝ} (l : 0 < L) (u : 1 ≤ L)
+    (b : (P.tensor 1).jointFisher ≤ ENNReal.ofReal A) :
+    ((dilate l P).tensor 1).jointFisher ≤ ENNReal.ofReal A := by
+  rw [← dilate_tensor,dilate_fisher]
+  have w : ENNReal.ofReal (L⁻¹^2) ≤ 1 :=
+    ENNReal.ofReal_le_one.mpr (pow_le_one₀ (by positivity) (inv_le_one_of_one_le₀ u))
+  exact (mul_le_of_le_one_left bot_le w).trans b
+
+theorem spread_cap {L : ℝ} (l : 0 < L) (u : 1 ≤ L) (b : ∀ x, P x ≤ M)
+    (d : δ ∈ Icc (0:ℝ) 1) (x : Velocity) : mix d P (dilate l P) x ≤ M := by
+  have w : dilate l P x ≤ M := by
+    rw [dilate_apply,← inv_pow]
+    exact (mul_le_of_le_one_left (P.nonneg _)
+      (pow_le_one₀ (by positivity) (inv_le_one_of_one_le₀ u))).trans (b _)
+  exact (add_le_add (mul_le_mul_of_nonneg_left (b x) (sub_nonneg.mpr d.2))
+    (mul_le_mul_of_nonneg_left w d.1)).trans_eq (by ring)
+
+/-- Adding a dilute copy to correct the energy and then a Gaussian for
+strict positivity costs a uniformly bounded amount of information. -/
+theorem adjusted_fisher (h : ContDiff ℝ ∞ P.val) (k : HasCompactSupport P.val)
+    (f : FiniteFisher γ P) :
+    ∃ C : ℝ, 0 < C ∧ ∀ {ε δ L : ℝ} (p : 0 < ε), ε ≤ 1 →
+      ∀ (d : δ ∈ Icc (0:ℝ) 1), 0 < δ → ∀ (l : 0 < L), 1 ≤ L →
+      ((perturb p d (mix d P (dilate l P))).tensor 2).jointFisher ≤ ENNReal.ofReal C := by
+  obtain ⟨A,a,b,c⟩ := common_bound f
+  refine ⟨2 * A,by positivity,?_⟩
+  intro ε δ L p q d u l y
+  let R := mix d P (dilate l P)
+  have dr : ContDiff ℝ ∞ R.val := mix_smooth d h (dilate_smooth l h)
+  have kr : HasCompactSupport R.val := k.mul_left.add (dilate_compact l k).mul_left
+  have r := mix_initial d u (dilate_smooth p dr) (dilate_compact p kr) γ
+  have w := spread_fisher (inv_pos.mpr p) (one_le_inv₀ p |>.mpr q) c
+  have t : ((perturb p d R).tensor 1).jointFisher ≤ ENNReal.ofReal A :=
+    mix_one_le d a.le (mix_one_le d a.le b (spread_fisher l y b)) w
+  rw [perturb_eq,dilated_factor r,← perturb_eq]
+  refine (mul_le_mul_right t _).trans ?_
+  rw [← ENNReal.ofReal_mul (Nat.cast_nonneg _)]
+  norm_num
+
+end KacLandau.HardScale
+end
+end
+
+-- KacLandau.HardScaleSolution
+section
+/-! # Physical-space bounds for the rescaled counterexample -/
+
+noncomputable section
+open MeasureTheory Set Filter Finset
+open scoped Topology ContDiff ENNReal
+namespace KacLandau.HardScale
+open Barrier Appendix Parabolic.Interior
+
+variable {n : ℕ} {Q : PDF Velocity} {F : ℝ → PDF (Config n)} {ε : ℝ}
+
+theorem gaussian_high (g : GaussianBounds Q) (γ : ℝ) : HighMoment γ Q := by
+  obtain ⟨_,A,_,b⟩ := g
+  obtain ⟨m,r,i⟩ := Equilibrium.high γ
+  refine ⟨m,r,Q.expect_int.mpr (((Equilibrium.law.expect_int.mp i).const_mul A).mono'
+    (Q.meas.mul (br_cont m).measurable).aestronglyMeasurable ?_)⟩
+  refine ae_of_all _ fun x => ?_
+  rw [Real.norm_of_nonneg (mul_nonneg (Q.nonneg _) (br_pos _ _).le),← mul_assoc]
+  exact mul_le_mul_of_nonneg_right (b x).2 (br_pos _ _).le
+
+theorem gaussian_tensor (g : GaussianBounds Q) (n : ℕ) :
+    ∃ c A : ℝ, 0 < c ∧ ∀ x, c * Equilibrium.law.tensor n x ≤ Q.tensor n x ∧
+      Q.tensor n x ≤ A * Equilibrium.law.tensor n x := by
+  obtain ⟨c,A,p,b⟩ := g
+  refine ⟨c^n,A^n,pow_pos p n,fun x => ?_⟩
+  have a := prod_le_prod (s := univ)
+    (f := fun i => c * Equilibrium.law (x i)) (g := fun i => Q (x i))
+    (fun i _ => mul_nonneg p.le (Equilibrium.law.nonneg _)) (fun i _ => (b (x i)).1)
+  have u := prod_le_prod (s := univ)
+    (f := fun i => Q (x i)) (g := fun i => A * Equilibrium.law (x i))
+    (fun _ _ => Q.nonneg _) (fun i _ => (b (x i)).2)
+  simpa only [PDF.tensor_apply,prod_mul_distrib,prod_const,card_univ,Fintype.card_fin] using
+    And.intro a u
+
+/-- Uniqueness transfers the estimates between spreading Maxwellians to
+the very same solution used in the rescaled weak equation. -/
+theorem physical_bounds (p : 0 < ε) (d : ContDiff ℝ ∞ Q.val) (g : GaussianBounds Q)
+    (h : Enhanced (-3) ε cutoffProfile (fun t => (F t).val)) (i : F 0 = Q.tensor n) :
+    (∀ t ≥ 0, Exchangeable (F t).prob) ∧ (∀ t ≥ 0, ∀ x, 0 < F t x) ∧
+    ∃ c A : ℝ, 0 < c ∧ ∀ t ≥ 0, ∀ x, c * Heat.K (1 + 2*ε*t) x ≤ F t x ∧
+      F t x ≤ A * Heat.K (1 + 2*ε*t) x := by
+  obtain ⟨c,A,a,b⟩ := gaussian_tensor g n
+  obtain ⟨G,_,j,_,l,_,_,_,v,z,y⟩ := enhanced_gaussian (γ := -3) le_rfl (by norm_num) p
+    (profile_truncation : ViscousWalk.Profile cutoffProfile)
+    (smooth_rate (-3) p profile_smooth profile_zero) (tensor_smooth d n) a b
+  have eq (t) (u : 0 ≤ t) : (F t).val = (G t).val :=
+    (h.classical t).unique (v.classical t) p.le (fun r => ((profile_truncation : ViscousWalk.Profile cutoffProfile).range r).1)
+      (congrArg PDF.val (i.trans j.symm)) (right_mem_Icc.mpr u)
+  have e : Exchangeable (Q.tensor n).prob := by
+    rw [PDF.prob_tensor]
+    exact fun σ => mp_block Q.prob σ.injective
+  refine ⟨fun t u => ?_,fun t u => ?_,c,A,a,fun t u => ?_⟩
+  · unfold PDF.prob
+    rw [eq t u]
+    exact y e t
+  · rw [eq t u]
+    exact z t u
+  rw [eq t u]
+  exact l t u
+
+end KacLandau.HardScale
+end
+end
+
+-- KacLandau.HardInitialDilation
+section
+/-! # Averaging over dilations on a fixed block of rays -/
+
+noncomputable section
+open MeasureTheory Set Filter
+open scoped Topology ContDiff
+namespace KacLandau.Hard
+
+open Module
+
+/-- An integral lower bound on each of a set of rays yields a lower bound
+in the full configuration space. The Jacobian is in dimension six. -/
+theorem ray_comparison {K : Set (Config 2)} (k : IsCompact K)
+    {a b m : ℝ} (p : 0 < a) (q : a < b)
+    {G : Config 2 → ℝ} (d : Continuous G) (l : HasCompactSupport G)
+    (n : ∀ x, 0 ≤ G x) (lower : ∀ x ∈ K, m ≤ ∫ t in Icc a b, G (t • x)) :
+    volume.real K * m / ((b-a) * (a ^ finrank ℝ (Config 2))⁻¹) ≤ ∫ x, G x := by
+  have ab := sub_pos.mpr q
+  rw [div_le_iff₀ (by positivity),mul_comm (∫ x, G x),mul_assoc]
+  have f : Integrable (Function.uncurry (fun (x : Config 2) (t : ℝ) => G (t • x)))
+      ((volume.restrict K).prod (volume.restrict (Icc a b))) := by
+    rw [Measure.prod_restrict]
+    exact ContinuousOn.integrableOn_compact (k.prod isCompact_Icc)
+      (d.comp (continuous_snd.smul continuous_fst)).continuousOn
+  have h : volume.real K * m ≤ ∫ x in K, ∫ t in Icc a b, G (t • x) := by
+    rw [← smul_eq_mul,← setIntegral_const]
+    exact integral_mono_ae (integrableOn_const k.measure_lt_top.ne) f.integral_prod_left
+      ((ae_restrict_mem k.measurableSet).mono lower)
+  rw [integral_integral_swap f] at h
+  refine h.trans ?_
+  conv_rhs => rw [← max_eq_left ab.le,← Real.volume_real_Icc,← smul_eq_mul,← setIntegral_const]
+  refine integral_mono_ae f.integral_prod_right
+    (integrableOn_const (measure_Icc_lt_top (μ := volume)).ne) ?_
+  filter_upwards [ae_restrict_mem measurableSet_Icc] with t ht
+  have pt := p.trans_le ht.1
+  have i : Integrable (fun x => G (t • x)) :=
+    (d.comp (continuous_const.smul continuous_id)).integrable_of_hasCompactSupport
+      (l.comp_smul pt.ne')
+  refine (setIntegral_le_integral i (ae_of_all _ fun x => n _)).trans ?_
+  rw [Measure.integral_comp_smul_of_nonneg volume G t (hR := pt.le),smul_eq_mul]
+  exact mul_le_mul_of_nonneg_right
+    (inv_anti₀ (pow_pos p _) (pow_le_pow_left₀ p.le ht.1 _))
+    (integral_nonneg n)
+
+end KacLandau.Hard
+end
+end
+
+-- KacLandau.HardInitialRay
+section
+/-! # The derivative of the inner ramp along dilations -/
+
+noncomputable section
+open MeasureTheory Set Filter
+open scoped Topology ContDiff
+namespace KacLandau.Hard
+
+open Appendix
+
+private def raySlope (h r t : ℝ) :=
+  deriv cutoffProfile ((t^2*r-1)/h+3) * (2*t*r/h)
+
+private theorem slope_cont (h r : ℝ) : Continuous (raySlope h r) := by
+  unfold raySlope
+  have := profile_deriv_smooth.continuous
+  fun_prop
+
+private theorem slope_integral {a b r h : ℝ} (q : a ≤ b) (p : 0 < h)
+    (j : a^2*r ≤ 1 - 2*h) (l : 1 ≤ b^2*r) :
+    (∫ t in Icc a b, raySlope h r t) = 1 := by
+  let K (t : ℝ) := (t^2*r-1)/h + 3
+  have d (t : ℝ) : HasDerivAt K (2*t*r/h) t := by
+    have k := (((((hasDerivAt_id' t).pow 2).mul_const r).sub_const 1).div_const h).add_const 3
+    simpa only [K,Pi.pow_apply,Nat.cast_ofNat,Nat.reduceSub,pow_one,mul_one] using k
+  have e (t : ℝ) : HasDerivAt (cutoffProfile ∘ K) (raySlope h r t) t :=
+    (profile_smooth.differentiable (by simp) (K t)).hasDerivAt.comp t (d t)
+  have ia : K a ≤ 1 := by
+    have y := (div_le_iff₀ p).mpr (show a^2*r-1 ≤ (-2)*h by linarith)
+    unfold K
+    linarith
+  have ib : 2 ≤ K b := by
+    have y := div_nonneg (sub_nonneg.mpr l) p.le
+    unfold K
+    linarith
+  rw [integral_Icc_eq_integral_Ioc,← intervalIntegral.integral_of_le q,
+    intervalIntegral.integral_eq_sub_of_hasDerivAt (fun t _ => e t)
+      ((slope_cont h r).intervalIntegrable a b),Function.comp_apply,Function.comp_apply,
+    profile_zero _ ia,profile_truncation.far _ ib,sub_zero]
+
+private theorem inner_dilate (h t : ℝ) (x : Config 2) :
+    innerRamp h (s (t • x)) = t * raySlope h (s x) t := by
+  have e : z (t • x) = t • z x := by simp [z,smul_sub]
+  have r : s (t • x) = t^2 * s x := by
+    rw [s,e,norm_smul,mul_pow,Real.norm_eq_abs,sq_abs,s]
+  rw [r,innerRamp,raySlope]
+  ring
+
+/-- A ray crossing the entire inner strip sees a unit increment in the ramp.
+The positive lower bound does not deteriorate as the strip shrinks. -/
+theorem ray_lower {a b m h : ℝ} (p : 0 < a) (q : a < b) (u : 0 < m) (v : 0 < h)
+    {W : Config 2 → ℝ} (d : Continuous W) {x : Config 2}
+    (j : a^2*s x ≤ 1 - 2*h) (l : 1 ≤ b^2*s x)
+    (w : ∀ t ∈ Icc a b, m ≤ W (t • x)) :
+    m * a ≤ ∫ t in Icc a b, W (t • x) * innerRamp h (s (t • x)) := by
+  simp_rw [inner_dilate]
+  have i := slope_cont h (s x)
+  have c : Continuous (fun t : ℝ => W (t • x) * (t * raySlope h (s x) t)) :=
+    (d.comp (continuous_id.smul continuous_const)).mul (continuous_id.mul i)
+  calc
+    m * a = ∫ t in Icc a b, (m * a) * raySlope h (s x) t := by
+      rw [integral_const_mul,slope_integral q.le v j l,mul_one]
+    _ ≤ _ := by
+      refine integral_mono_ae ((i.integrableOn_Icc).const_mul _) c.integrableOn_Icc ?_
+      filter_upwards [ae_restrict_mem measurableSet_Icc] with t ht
+      have n : 0 ≤ raySlope h (s x) t :=
+        mul_nonneg (profile_deriv_nonneg _) (div_nonneg
+          (mul_nonneg (mul_nonneg (by norm_num) (p.le.trans ht.1)) (sq_nonneg _)) v.le)
+      rw [← mul_assoc]
+      exact mul_le_mul_of_nonneg_right
+        (mul_le_mul (w _ ht) ht.1 p.le (u.le.trans (w _ ht))) n
+
+end KacLandau.Hard
+end
+end
+
+-- KacLandau.HardInitialBlock
+section
+/-! # A uniform inner trace bound near a point of unit relative speed -/
+
+noncomputable section
+open MeasureTheory Set Filter
+open scoped Topology ContDiff
+namespace KacLandau.Hard
+
+open Module
+
+private theorem positive_block {W : Config 2 → ℝ} (d : Continuous W)
+    {y : Config 2} (sy : s y = 1) (wy : 0 < W y) :
+    ∃ (K : Set (Config 2)) (a b m δ : ℝ), IsCompact K ∧ 0 < volume.real K ∧
+      0 < a ∧ a < b ∧ 0 < m ∧ 0 < δ ∧ ∀ x ∈ K, a^2*s x ≤ 1 - 2*δ ∧
+        1 ≤ b^2*s x ∧ ∀ t ∈ Icc a b, m ≤ W (t • x) := by
+  let m := W y / 2
+  have u : 0 < m := half_pos wy
+  have e : {q : Config 2 × ℝ | m ≤ W (q.2 • q.1)} ∈ 𝓝 (y,1) := by
+    have c : Continuous (fun q : Config 2 × ℝ => W (q.2 • q.1)) :=
+      d.comp (continuous_snd.smul continuous_fst)
+    exact (c.continuousAt (x := (y,1))).preimage_mem_nhds
+      (Ici_mem_nhds (show m < W ((1:ℝ) • y) by rw [one_smul]; exact half_lt_self wy))
+  obtain ⟨U,j,V,k,w⟩ := mem_nhds_prod_iff.mp e
+  obtain ⟨a,b,_,f,g⟩ :=
+    exists_Icc_mem_subset_of_mem_nhds (inter_mem k (Ioi_mem_nhds (show (0:ℝ) < 1 by norm_num)))
+  obtain ⟨ha,hb⟩ := Icc_mem_nhds_iff.mp f
+  have h := ha.trans hb
+  have p : 0 < a := (g (left_mem_Icc.mpr h.le)).2
+  have r : a^2 < 1 := by nlinarith
+  let δ := (1-a^2)/4
+  have t : 0 < δ := by unfold δ; linarith
+  have i : {x | a^2*s x ≤ 1 - 2*δ} ∈ 𝓝 y := by
+    have c : Continuous (fun x => a^2*s x) := continuous_const.mul s_smooth.continuous
+    exact (c.continuousAt (x := y)).preimage_mem_nhds
+      (Iic_mem_nhds (show a^2*s y < 1 - 2*δ by rw [sy]; unfold δ; linarith))
+  have l : {x | 1 ≤ b^2*s x} ∈ 𝓝 y := by
+    have c : Continuous (fun x => b^2*s x) := continuous_const.mul s_smooth.continuous
+    exact (c.continuousAt (x := y)).preimage_mem_nhds
+      (Ici_mem_nhds (show 1 < b^2*s y by rw [sy]; nlinarith))
+  obtain ⟨ρ,o,bound⟩ :=
+    Metric.nhds_basis_closedBall.mem_iff.mp (inter_mem j (inter_mem i l))
+  have aK := isCompact_closedBall y ρ
+  refine ⟨_,a,b,m,δ,aK,?_,p,h,u,t,fun x hx => ?_⟩
+  · exact ENNReal.toReal_pos (Metric.measure_closedBall_pos volume y o).ne'
+      aK.measure_lt_top.ne
+  obtain ⟨hx₁,hx₂,hx₃⟩ := bound hx
+  exact ⟨hx₂,hx₃,fun v hv => @w (x,v) ⟨hx₁,(g hv).1⟩⟩
+
+private theorem ray_product_nonneg {W : Config 2 → ℝ}
+    (n : ∀ x, 1/2 ≤ s x → 0 ≤ W x) {h : ℝ} (p : 0 < h) (q : h < 1/4)
+    (x : Config 2) : 0 ≤ W x * innerRamp h (s x) := by
+  by_cases b : 1/2 ≤ s x
+  · exact mul_nonneg (n x b) (mul_nonneg (mul_nonneg (by norm_num) (sq_nonneg _))
+      (div_nonneg (profile_deriv_nonneg _) p.le))
+  have y := (div_lt_iff₀ p).mpr (show s x-1 < (-2)*h by linarith)
+  simp [innerRamp,profile_deriv_lt (show (s x - 1)/h + 3 < 1 by linarith)]
+
+/-- For continuous weights this only needs a positive value at one point of
+the sphere and nonnegativity of the weight on the nearby inner strip. -/
+theorem inner_trace {W : Config 2 → ℝ} (d : Continuous W) (k : HasCompactSupport W)
+    (n : ∀ x, 1/2 ≤ s x → 0 ≤ W x) {y : Config 2} (sy : s y = 1) (wy : 0 < W y) :
+    ∃ c : ℝ, 0 < c ∧ ∀ᶠ h in 𝓝[>] (0:ℝ), c ≤ ∫ x, W x * innerRamp h (s x) := by
+  obtain ⟨K,a,b,m,δ,f,g,p,q,u,v,i⟩ := positive_block d sy wy
+  refine ⟨volume.real K * (m*a) / ((b-a) * (a ^ finrank ℝ (Config 2))⁻¹),?_,?_⟩
+  · have := sub_pos.mpr q
+    positivity
+  filter_upwards [self_mem_nhdsWithin,
+    eventually_nhdsWithin_of_eventually_nhds (eventually_lt_nhds v),
+    eventually_nhdsWithin_of_eventually_nhds (eventually_lt_nhds (show (0:ℝ) < 1/4 by norm_num))]
+    with h ph yh zh
+  refine ray_comparison f p q (d.mul ((inner_smooth h).continuous.comp s_smooth.continuous))
+    k.mul_right (ray_product_nonneg n ph zh) ?_
+  intro x hx
+  obtain ⟨j,l,w⟩ := i x hx
+  exact ray_lower p q u ph d (by linarith) l w
+
+end KacLandau.Hard
+end
+end
+
+-- KacLandau.HardInitialScore
+section
+/-! # Smooth compactly supported squares have finite weighted information -/
+
+noncomputable section
+open MeasureTheory Set Filter
+open scoped Topology ContDiff
+namespace KacLandau.Hard
+
+set_option maxHeartbeats 600000 in
+theorem square_cost {P : PDF Velocity} {B : Velocity → ℝ}
+    (d : ContDiff ℝ 1 B) (k : HasCompactSupport B)
+    (h : P.val = fun v => B v ^ 2) (γ : ℝ) : FiniteFisher γ P := by
+  let p (v : Velocity) (i : Axis) := 2 * dx i B v / B v
+  have c (i) : Continuous (dx i B) :=
+    (d.continuous_fderiv (by decide)).clm_apply continuous_const
+  have m (i) : Measurable (fun v => p v i) :=
+    (measurable_const.mul (c i).measurable).div d.continuous.measurable
+  have D : ContDiff ℝ 1 P.val := h.symm ▸ (d.pow 2)
+  refine ⟨p,m,?_,?_⟩
+  · intro i φ e l
+    have r (v) : P v * p v i = dx i P.val v := by
+      rw [h,dx_sq _ _ (d.differentiable (by decide))]
+      unfold p
+      by_cases hv : B v = 0
+      · simp [hv]
+      field_simp
+    simp_rw [r]
+    have f : Continuous (dx i P.val) :=
+      (D.continuous_fderiv (by decide)).clm_apply continuous_const
+    have g : Continuous (dx i φ) :=
+      (e.continuous_fderiv (by decide)).clm_apply continuous_const
+    exact integral_mul_fderiv_eq_neg_fderiv_mul_of_integrable
+      ((f.mul e.continuous).integrable_of_hasCompactSupport l.mul_left)
+      ((D.continuous.mul g).integrable_of_hasCompactSupport (l.fderiv_apply ℝ (basis i)).mul_left)
+      ((D.continuous.mul e.continuous).integrable_of_hasCompactSupport l.mul_left)
+      (fun x _ => D.differentiable (by decide) x) (fun x _ => e.differentiable (by decide) x)
+  rw [PDF.expect_int]
+  let F (i : Axis) (v : Velocity) := br (fisherOrder γ) v * (2 * dx i B v) ^ 2
+  have j (i) : Integrable (F i) := by
+    have q : HasCompactSupport (dx i B) := k.fderiv_apply ℝ (basis i)
+    have r : HasCompactSupport (fun v => (2 * dx i B v)^2) :=
+      q.comp_left (g := fun a : ℝ => (2*a)^2) (by simp)
+    have a : Continuous (F i) := (br_cont _).mul ((continuous_const.mul (c i)).pow 2)
+    exact a.integrable_of_hasCompactSupport r.mul_left
+  have u : Measurable (fun v => vecSq (p v)) :=
+    Finset.measurable_fun_sum _ fun i _ => (m i).pow_const _
+  refine (integrable_finsetSum Finset.univ (fun i _ => j i)).mono'
+    (P.meas.mul ((br_cont _).measurable.mul u)).aestronglyMeasurable (ae_of_all _ fun v => ?_)
+  rw [Real.norm_eq_abs,abs_of_nonneg (mul_nonneg (P.nonneg v) (mul_nonneg (br_pos _ _).le (vecSq_nn _))),h]
+  simp only [vecSq,Finset.mul_sum]
+  refine Finset.sum_le_sum fun i _ => ?_
+  unfold p F
+  by_cases hv : B v = 0
+  · rw [hv,show (0:ℝ)^2 = 0 by norm_num,zero_mul]
+    exact mul_nonneg (br_pos _ _).le (sq_nonneg _)
+  exact le_of_eq (by field_simp)
+
+end KacLandau.Hard
+end
+end
+
+-- KacLandau.HardInitialData
+section
+/-! # An exchangeable product that detects the inner face of the cutoff -/
+
+noncomputable section
+open MeasureTheory Set Filter
+open scoped Topology ContDiff
+namespace KacLandau.Hard
+
+private def packet (w : Velocity) : ContDiffBump w :=
+  ⟨1/16,1/8,by norm_num,by norm_num⟩
+
+private def packets (v : Velocity) :=
+  packet 0 v + (packet (basis 0) v + packet (-basis 0) v)
+
+private theorem packets_even (v : Velocity) : packets (-v) = packets v := by
+  have e (w : Velocity) : packet w (-v) = packet (-w) v := by
+    rw [ContDiffBump.apply,ContDiffBump.apply,show -v - w = -(v - -w) by abel,
+      smul_neg,ContDiffBumpBase.symmetric]
+    rfl
+  unfold packets
+  rw [e,e,e,neg_zero,neg_neg,add_comm (packet (-basis 0) v)]
+
+private theorem packets_smooth : ContDiff ℝ ∞ packets :=
+  (packet _).contDiff.add ((packet _).contDiff.add (packet _).contDiff)
+
+private theorem packets_compact : HasCompactSupport packets :=
+  (packet _).hasCompactSupport.add ((packet _).hasCompactSupport.add (packet _).hasCompactSupport)
+
+private theorem packets_pos : 0 < packets 0 ∧ 0 < packets (basis 0) := by
+  have e (v) : packet v v = 1 :=
+    (packet v).one_of_mem_closedBall (Metric.mem_closedBall_self (packet v).rIn_pos.le)
+  unfold packets
+  rw [e,e]
+  exact ⟨add_pos_of_pos_of_nonneg one_pos (add_nonneg (packet _).nonneg (packet _).nonneg),
+    add_pos_of_nonneg_of_pos (packet _).nonneg (add_pos_of_pos_of_nonneg one_pos (packet _).nonneg)⟩
+
+private theorem packet_transverse {v : Velocity} (p : packets v ≠ 0)
+    {j : Axis} (h : j ≠ 0) : |v j| ≤ 1/8 := by
+  by_contra! b
+  have out (w : Velocity) (e : w j = 0) : packet w v = 0 := by
+    apply (packet w).zero_of_le_dist
+    rw [dist_eq_norm]
+    have u := axis_bound (v-w) j
+    simp only [PiLp.sub_apply,e,sub_zero] at u
+    exact b.le.trans u
+  exact p (by rw [packets,out 0 rfl,out (basis 0) (by simp [h]),
+    out (-basis 0) (by simp [h]),zero_add,zero_add])
+
+private theorem transverse_sq (x : Config 2) (p : packets (x 0) ≠ 0)
+    (q : packets (x 1) ≠ 0) {j : Axis} (h : j ≠ 0) : (z x j)^2 ≤ 1/16 := by
+  have r := (abs_sub _ _).trans (add_le_add (packet_transverse p h) (packet_transverse q h))
+  change |z x j| ≤ _ at r
+  nlinarith [sq_abs (z x j),abs_nonneg (z x j)]
+
+private theorem packets_sign (x : Config 2) (p : packets (x 0) ≠ 0)
+    (q : packets (x 1) ≠ 0) (h : 1/2 ≤ s x) : 0 ≤ A x := by
+  have r : s x = (z x 0)^2 + (z x 1)^2 + (z x 2)^2 := by
+    simp [s,EuclideanSpace.norm_sq_eq,Fin.sum_univ_three,Real.norm_eq_abs]
+  unfold A
+  linarith [transverse_sq x p q (j := 1) (by decide),transverse_sq x p q (j := 2) (by decide)]
+
+private theorem square_pdf {f : Velocity → ℝ} (df : ContDiff ℝ ∞ f) (cf : HasCompactSupport f)
+    (ev : ∀ v, f (-v) = f v) (p : 0 < f 0) :
+    ∃ P : PDF Velocity, ContDiff ℝ ∞ P.val ∧ HasCompactSupport P.val ∧
+    (∀ v, P (-v) = P v) ∧ (∀ γ, FiniteFisher γ P) ∧ ∀ v, 0 < P v ↔ f v ≠ 0 := by
+  let m := ∫ v, f v ^ 2
+  have sqk : HasCompactSupport (fun v => f v ^ 2) :=
+    cf.comp_left (g := fun a : ℝ => a^2) (by simp)
+  have i : Integrable (fun v => f v ^ 2) :=
+    (df.continuous.pow 2).integrable_of_hasCompactSupport sqk
+  have b : 0 < m := integral_pos_of_integrable_nonneg_nonzero
+    (df.continuous.pow 2) i (fun v => sq_nonneg _) (pow_ne_zero 2 p.ne')
+  let B (v) := f v / Real.sqrt m
+  have d : ContDiff ℝ ∞ B := df.div_const _
+  have k : HasCompactSupport B := cf.comp_left (g := fun a => a / Real.sqrt m) (by simp)
+  have l : HasCompactSupport (fun v => B v ^ 2) :=
+    k.comp_left (g := fun a : ℝ => a^2) (by simp)
+  have mass : (∫ v, B v ^ 2) = 1 := by
+    simp only [B,div_pow,Real.sq_sqrt b.le]
+    rw [integral_div]
+    exact div_self b.ne'
+  let P : PDF Velocity := ⟨fun v => B v ^ 2,(d.pow 2).continuous.measurable,fun _ => sq_nonneg _,
+    (d.pow 2).continuous.integrable_of_hasCompactSupport l,mass⟩
+  refine ⟨P,d.pow 2,l,?_,square_cost (d.of_le (by simp)) k rfl,?_⟩
+  · intro v
+    change (f (-v) / Real.sqrt m)^2 = (f v / Real.sqrt m)^2
+    rw [ev]
+  intro v
+  change 0 < (f v / Real.sqrt m)^2 ↔ _
+  rw [sq_pos_iff]
+  exact ⟨fun x h => x (by rw [h,zero_div]),fun x => div_ne_zero x (Real.sqrt_pos.mpr b).ne'⟩
+
+/-- Three packets placed symmetrically on the first axis. The transverse support is narrow enough
+that the quadrupole is nonnegative on the part of the law near unit separation. -/
+theorem packet_law : ∃ P : PDF Velocity, ContDiff ℝ ∞ P.val ∧ HasCompactSupport P.val ∧
+    (∀ v, P (-v) = P v) ∧ (∀ γ, FiniteFisher γ P) ∧ 0 < P 0 ∧ 0 < P (basis 0) ∧
+    ∀ x : Config 2, 1/2 ≤ s x → 0 ≤ P.tensor 2 x * A x := by
+  obtain ⟨P,d,k,ev,f,pos⟩ := square_pdf packets_smooth packets_compact packets_even packets_pos.1
+  refine ⟨P,d,k,ev,f,(pos _).mpr packets_pos.1.ne',(pos _).mpr packets_pos.2.ne',?_⟩
+  intro x h
+  by_cases p : packets (x 0) = 0
+  · have a := le_antisymm ((not_lt.mp (fun v => (pos (x 0)).mp v p))) (P.nonneg _)
+    simp [PDF.tensor_apply,Fin.prod_univ_two,a]
+  by_cases q : packets (x 1) = 0
+  · have a := le_antisymm ((not_lt.mp (fun v => (pos (x 1)).mp v q))) (P.nonneg _)
+    simp [PDF.tensor_apply,Fin.prod_univ_two,a]
+  exact mul_nonneg ((P.tensor 2).nonneg _) (packets_sign _ p q h)
+
+end KacLandau.Hard
+end
+end
+
+-- KacLandau.HardInitial
+section
+/-! # A product datum with a strictly positive inner angular trace -/
+
+noncomputable section
+open MeasureTheory Set Filter
+open scoped Topology ContDiff
+namespace KacLandau.Hard
+
+/-- The lower bound survives arbitrarily thin inner ramps. It concerns the
+actual tensor probability measure, with finite one-particle weighted score
+at every exponent and finite joint Fisher information. -/
+theorem exists_initial :
+    ∃ (P : PDF Velocity) (κ : ℝ → ℝ) (c : ℝ), ContDiff ℝ ∞ P.val ∧ HasCompactSupport P.val ∧
+      (∀ v, P (-v) = P v) ∧ (P.tensor 2).jointFisher ≠ ⊤ ∧ (∀ γ, FiniteFisher γ P) ∧
+      ContDiff ℝ ∞ κ ∧ HasCompactSupport κ ∧ (∀ r, κ r ∈ Icc 0 1) ∧
+      0 < c ∧ ∀ᶠ h in 𝓝[>] (0:ℝ), c ≤ ∫ x, quad κ (innerRamp h) x ∂(P.tensor 2).prob := by
+  obtain ⟨P,d,k,ev,f,p,q,n⟩ := packet_law
+  let y : Config 2 := ![basis 0,0]
+  let κ := shellBump 1
+  let W (x : Config 2) := (P.tensor 2 x * A x) * κ (energy x)
+  have sp : s y = 1 := by simp [s,z,y]
+  have ep : energy y = 1 := by
+    simp [energy,total,kinetic,y,Fin.sum_univ_two]
+  have ap : A y = 1 := by simp [A,z,y]
+  have wp : 0 < W y := by
+    have e : κ (energy y) = 1 := κ.one_of_mem_closedBall (by
+      rw [Metric.mem_closedBall,Real.dist_eq,ep]
+      norm_num [κ,shellBump])
+    unfold W
+    rw [ap,e,mul_one,mul_one,PDF.tensor_apply,Fin.prod_univ_two]
+    exact mul_pos q p
+  have t : Continuous (P.tensor 2).val := by
+    change Continuous (fun x : Config 2 => ∏ i, P (x i))
+    exact continuous_finsetProd _ fun i _ => d.continuous.comp (continuous_apply i)
+  have c : Continuous W := (t.mul A_smooth.continuous).mul (κ.continuous.comp energy_cont)
+  have l : HasCompactSupport W := (energy_compact κ.hasCompactSupport).mul_left
+  have u (x : Config 2) (b : 1/2 ≤ s x) : 0 ≤ W x := mul_nonneg (n x b) κ.nonneg
+  obtain ⟨r,a,b⟩ := inner_trace c l u sp wp
+  refine ⟨P,κ,r,d,k,ev,?_,f,κ.contDiff,κ.hasCompactSupport,fun _ => ⟨κ.nonneg,κ.le_one⟩,a,?_⟩
+  · obtain ⟨w,g⟩ := f 0
+    rw [g.tensor_jointFisher]
+    exact ENNReal.ofReal_ne_top
+  filter_upwards [b] with h bh
+  rw [PDF.expect]
+  refine bh.trans_eq (integral_congr_ae (ae_of_all _ fun x => ?_))
+  unfold W quad
+  ring
+
+end KacLandau.Hard
+end
+end
+
+-- KacLandau.HardNormal
+section
+/-!
+# Energy and centering for perturbed hard-cutoff data
+
+A small second component, dilated far enough in cutoff units, supplies the
+missing energy. Its weight can be chosen arbitrarily small after ε is fixed.
+The subsequent Maxwellian perturbation preserves both normalizations.
+-/
+
+noncomputable section
+open MeasureTheory Set Filter
+open scoped Topology ContDiff
+namespace KacLandau.HardScale
+
+variable {P Q : PDF Velocity} {δ ε : ℝ}
+
+private theorem kinetic_pos (i : Integrable kinetic P.prob) :
+    0 < ∫ v, kinetic v ∂P.prob := by
+  have h : ∀ᵐ v ∂P.prob, v ≠ 0 := by
+    rw [ae_iff]
+    exact P.ac (by simp)
+  refine (integral_nonneg kinetic_nn).lt_of_ne ?_
+  intro z
+  have j := (integral_eq_zero_iff_of_nonneg_ae (ae_of_all _ kinetic_nn) i).mp z.symm
+  obtain ⟨v,y,t⟩ := (j.and h).exists
+  exact (pow_pos (norm_pos_iff.mpr t) 2).ne' y
+
+private theorem kinetic_mix (d : δ ∈ Icc (0:ℝ) 1)
+    (i : Integrable kinetic P.prob) (j : Integrable kinetic Q.prob) :
+    Integrable kinetic (mix d P Q).prob ∧
+    (∫ v, kinetic v ∂(mix d P Q).prob) =
+      (1 - δ) * (∫ v, kinetic v ∂P.prob) + δ * (∫ v, kinetic v ∂Q.prob) := by
+  rw [PDF.expect_int,PDF.expect,PDF.expect,PDF.expect]
+  simp only [mix_apply,add_mul,mul_assoc]
+  have a := (P.expect_int.mp i).const_mul (1-δ)
+  have b := (Q.expect_int.mp j).const_mul δ
+  exact ⟨a.add b,by rw [integral_add a b,integral_const_mul,integral_const_mul]⟩
+
+private theorem kinetic_dilate (p : 0 < ε) (i : Integrable kinetic P.prob) :
+    Integrable kinetic (dilate p P).prob ∧
+    (∫ v, kinetic v ∂(dilate p P).prob) = ε^2 * ∫ v, kinetic v ∂P.prob := by
+  have e (v : Velocity) : kinetic (ε • v) = ε^2 * kinetic v := by
+    simp [kinetic,norm_smul,mul_pow]
+  constructor
+  · rw [dilate_prob,integrable_map_measure kinetic_cont.aestronglyMeasurable
+      (show Measurable (fun v : Velocity => ε • v) by fun_prop).aemeasurable]
+    simpa only [Function.comp_def,e] using i.const_mul (ε^2)
+  rw [dilate_expect]
+  simp_rw [e, integral_const_mul]
+
+/-- The correction scale can be chosen for every positive mixture weight,
+uniformly for all sufficiently small positive cutoff radii. -/
+theorem correct_energy (h : ContDiff ℝ ∞ P.val) (k : HasCompactSupport P.val) :
+    ∀ᶠ ε in 𝓝[>] (0:ℝ), ∀ p : 0 < ε, ∀ {δ : ℝ} (d : δ ∈ Icc (0:ℝ) 1), 0 < δ →
+      ∃ (L : ℝ) (u : 0 < L), 1 ≤ L ∧ NormalEnergy (dilate p (mix d P (dilate u P))) := by
+  have i : Integrable kinetic P.prob :=
+    P.expect_int.mpr ((h.continuous.mul kinetic_cont).integrable_of_hasCompactSupport k.mul_right)
+  let K := ∫ v, kinetic v ∂P.prob
+  have a : 0 < K := kinetic_pos i
+  have l : Tendsto (fun ε : ℝ => ε^2 * K) (𝓝[>] (0:ℝ)) (𝓝 0) := by
+    have t : Tendsto (fun x => x) (𝓝[>] (0:ℝ)) (𝓝 0) := nhdsWithin_le_nhds
+    simpa using (t.pow 2).mul_const K
+  filter_upwards [l.eventually (gt_mem_nhds (by norm_num : (0:ℝ) < 3))] with ε b
+  intro p δ d r
+  let y := (3 / ε^2 - (1-δ)*K) / (δ*K)
+  have t : K ≤ 3 / ε^2 := (le_div_iff₀ (pow_pos p 2)).mpr (by rw [mul_comm]; exact b.le)
+  have z : 1 ≤ y := by
+    apply (le_div_iff₀ (mul_pos r a)).mpr
+    linarith
+  have u := Real.one_le_sqrt.mpr z
+  have v := zero_lt_one.trans_le u
+  obtain ⟨j,w⟩ := kinetic_dilate v i
+  obtain ⟨g,f⟩ := kinetic_mix d i j
+  obtain ⟨m,e⟩ := kinetic_dilate p g
+  refine ⟨Real.sqrt y,v,u,m,?_⟩
+  rw [e,f,w,Real.sq_sqrt (zero_le_one.trans z)]
+  change ε^2 * ((1-δ)*K + δ*(y*K)) = 3
+  unfold y
+  field_simp
+  ring
+
+theorem even_mean (e : ∀ v, P (-v) = P v) : (∫ v : Velocity, v ∂P.prob) = 0 := by
+  rw [PDF.prob,integral_withDensity_eq_integral_toReal_smul P.meas.ennreal_ofReal
+    (ae_of_all _ fun _ => ENNReal.ofReal_lt_top)]
+  simp only [ENNReal.toReal_ofReal (P.nonneg _)]
+  have a := integral_neg_eq_self (fun v : Velocity => P v • v) volume
+  simp only [e,smul_neg,integral_neg] at a
+  have z : (2:ℝ) • (∫ v : Velocity, P v • v) = 0 := by
+    rw [two_smul,← neg_eq_iff_add_eq_zero]
+    exact a
+  exact (smul_eq_zero.mp z).resolve_left (by norm_num)
+
+theorem normal_perturb (p : 0 < ε) (d : δ ∈ Icc (0:ℝ) 1) (e : ∀ v, P (-v) = P v)
+    (a : NormalEnergy (dilate p P)) :
+    NormalEnergy (dilate p (perturb p d P)) ∧
+    (∫ v : Velocity, v ∂(dilate p (perturb p d P)).prob) = 0 := by
+  rw [perturb_physical]
+  obtain ⟨i,w⟩ := kinetic_mix d a.int Equilibrium.normal.int
+  refine ⟨⟨i,?_⟩,even_mean ?_⟩
+  · rw [w,a.eq,Equilibrium.normal.eq]
+    ring
+  intro v
+  have z : Equilibrium.law (-v) = Equilibrium.law v := by
+    simp [Equilibrium.law,Equilibrium.weight,size,kinetic]
+  simp only [mix_apply,z,dilate_apply,smul_neg,e]
+
+end KacLandau.HardScale
+end
+end
+
+-- KacLandau.HardPerturb
+section
+/-! # Uniform pairing control for the energy correction
+
+Adding a small mass of a dilate can fix the second moment. A further
+Maxwellian component gives strict positivity. After both mixtures a fixed
+fraction of the original product density remains. Consequently the same
+choice of the two mixing weights works for all dilation and cutoff scales.
+-/
+
+noncomputable section
+open MeasureTheory Filter Set
+open scoped Topology
+namespace KacLandau.HardScale
+
+private theorem shared_mass {P Q : PDF (Config 2)} {r C : ℝ} (q : r ≤ 1)
+    (h : ∀ x, r * P x ≤ Q x) {φ : Config 2 → ℝ}
+    (a : Continuous φ) (w : ∀ x, ‖φ x‖ ≤ C) :
+    |(∫ x, φ x ∂Q.prob) - ∫ x, φ x ∂P.prob| ≤ 2 * (1 - r) * C := by
+  let B := fun x => Q x - r * P x + (1 - r) * P x
+  have b (x) : |Q x - P x| ≤ B x := by
+    have j := mul_nonneg (sub_nonneg.mpr q) (P.nonneg x)
+    unfold B
+    exact abs_le.mpr ⟨by linarith [h x],by linarith⟩
+  have i : Integrable B := (Q.int.sub (P.int.const_mul r)).add (P.int.const_mul _)
+  have m : (∫ x, B x) = 2 * (1 - r) := by
+    unfold B
+    erw [integral_add (Q.int.sub (P.int.const_mul r)) (P.int.const_mul (1-r))]
+    simp only [Pi.sub_apply]
+    rw [integral_sub Q.int (P.int.const_mul r),integral_const_mul,integral_const_mul,P.mass,Q.mass]
+    ring
+  rw [PDF.expect,PDF.expect,← integral_sub
+    (Q.int.mul_bdd a.aestronglyMeasurable (ae_of_all _ w))
+    (P.int.mul_bdd a.aestronglyMeasurable (ae_of_all _ w)),← Real.norm_eq_abs,← m,
+    ← integral_mul_const]
+  refine norm_integral_le_of_norm_le (i.mul_const C) (ae_of_all _ fun x => ?_)
+  rw [← sub_mul,norm_mul,Real.norm_eq_abs (Q x - P x)]
+  exact mul_le_mul (b x) (w x) (norm_nonneg _) ((abs_nonneg _).trans (b x))
+
+private theorem retained {δ : ℝ} (d : δ ∈ Icc (0:ℝ) 1) (P Q R : PDF Velocity)
+    (x : Config 2) :
+    (1 - δ)^4 * P.tensor 2 x ≤ (mix d (mix d P Q) R).tensor 2 x := by
+  have u := sub_nonneg.mpr d.2
+  have low (v) : (1 - δ)^2 * P v ≤ mix d (mix d P Q) R v := by
+    rw [sq,mul_assoc,mix_apply,mix_apply]
+    exact le_add_of_le_of_nonneg
+      (mul_le_mul_of_nonneg_left (le_add_of_nonneg_right (mul_nonneg d.1 (Q.nonneg _))) u)
+      (mul_nonneg d.1 (R.nonneg _))
+  rw [PDF.tensor_apply,PDF.tensor_apply,Fin.prod_univ_two,Fin.prod_univ_two]
+  refine le_trans (le_of_eq ?_) (mul_le_mul (low (x 0)) (low (x 1))
+    (mul_nonneg (sq_nonneg _) (P.nonneg _)) ((mix _ _ _).nonneg _))
+  ring
+
+/-- The mass estimate is uniform even when the two added laws are chosen
+after the weight, with no bound on their moments or densities. -/
+theorem adjust_uniform (P : PDF Velocity) {φ : Config 2 → ℝ}
+    (a : Continuous φ) (k : HasCompactSupport φ) {η : ℝ} (u : 0 < η) :
+    ∃ (δ : ℝ) (d : δ ∈ Icc (0:ℝ) 1), 0 < δ ∧ ∀ Q R : PDF Velocity,
+      |(∫ x, φ x ∂((mix d (mix d P Q) R).tensor 2).prob) -
+        ∫ x, φ x ∂(P.tensor 2).prob| < η := by
+  obtain ⟨C,w⟩ := k.exists_bound_of_continuous a
+  have c : Tendsto (fun j => 2 * (1 - (1 - shrink j)^4) * C) atTop (𝓝 0) := by
+    simpa using (((((shrink_lim.const_sub 1).pow 4).const_sub 1).const_mul 2).mul_const C)
+  obtain ⟨j,hj⟩ := (c.eventually (gt_mem_nhds u)).exists
+  have d : shrink j ∈ Icc (0:ℝ) 1 := ⟨(shrink_pos j).le,shrink_le j⟩
+  refine ⟨shrink j,d,shrink_pos j,?_⟩
+  intro Q R
+  exact (shared_mass (pow_le_one₀ (sub_nonneg.mpr d.2) (sub_le_self _ d.1))
+    (retained d P Q R) a w).trans_lt hj
+
+end KacLandau.HardScale
+end
+end
+
+-- KacLandau.HardBalanced
+section
+/-! # Normalized Gaussian data with a prescribed inner pairing -/
+
+noncomputable section
+open MeasureTheory Set Filter
+open scoped Topology ContDiff ENNReal
+namespace KacLandau.HardScale
+
+open Appendix
+variable {P : PDF Velocity} {γ : ℝ}
+
+/-- In cutoff units the density cap and Fisher budget are uniform.
+In the original variables the mass, momentum and energy are exactly
+those of the normalized initial data of the paper. -/
+theorem balanced_data (h : ContDiff ℝ ∞ P.val) (k : HasCompactSupport P.val)
+    (sym : ∀ v, P (-v) = P v) (i : FiniteFisher γ P) :
+    ∃ C M : ℝ, 0 < C ∧ 0 < M ∧ ∀ᶠ ε in 𝓝[>] (0:ℝ), ∀ p : 0 < ε, ε ≤ 1 →
+      ∀ {φ : Config 2 → ℝ}, Continuous φ → HasCompactSupport φ → ∀ {η : ℝ}, 0 < η →
+      ∃ Q : PDF Velocity, ContDiff ℝ ∞ Q.val ∧ GaussianBounds (dilate p Q) ∧
+      NormalEnergy (dilate p Q) ∧ (∫ v : Velocity, v ∂(dilate p Q).prob) = 0 ∧
+      (∀ γ, FiniteFisher γ (dilate p Q)) ∧
+      (∀ x, Q.tensor 2 x ≤ M) ∧ (Q.tensor 2).jointFisher ≤ ENNReal.ofReal C ∧
+      |(∫ x, φ x ∂(Q.tensor 2).prob) - ∫ x, φ x ∂(P.tensor 2).prob| < η := by
+  obtain ⟨C,c,w⟩ := adjusted_fisher h k i
+  obtain ⟨B,b⟩ := k.exists_bound_of_continuous h.continuous
+  have cap (x) := (le_abs_self (P x)).trans (b x)
+  have r : 0 < B + Equilibrium.cap :=
+    add_pos_of_nonneg_of_pos ((P.nonneg 0).trans (cap 0)) (zero_lt_one.trans_le Equilibrium.cap_one)
+  refine ⟨C,_,c,pow_pos r 2,?_⟩
+  filter_upwards [correct_energy h k] with ε he
+  intro p q φ a u η e
+  obtain ⟨δ,d,t,y⟩ := adjust_uniform P a u e
+  obtain ⟨L,l,j,g⟩ := he p d t
+  let R := mix d P (dilate l P)
+  have dr : ContDiff ℝ ∞ R.val := mix_smooth d h (dilate_smooth l h)
+  have kr : HasCompactSupport R.val := k.mul_left.add (dilate_compact l k).mul_left
+  have er (v) : R (-v) = R v := by simp only [R,mix_apply,dilate_apply,smul_neg,sym]
+  obtain ⟨N,Z⟩ := normal_perturb p d er g
+  refine ⟨perturb p d R,mix_smooth _ dr (dilate_smooth _ maxwell_smooth),?_,N,Z,?_,
+    perturb_cap p q _ (spread_cap l j cap d) 2,w p q _ t l j,y (dilate l P) (dilate (inv_pos.mpr p) Equilibrium.law)⟩
+  · rw [perturb_physical]
+    exact mix_gaussian d t (dilate_smooth p dr) (dilate_compact p kr)
+  rw [perturb_physical]
+  exact mix_initial d t (dilate_smooth p dr) (dilate_compact p kr)
+
+end KacLandau.HardScale
+end
+end
+
+-- KacLandau.HardAmplification
+section
+/-! # Prescribed amplification for all sufficiently small positive viscosities -/
+
+noncomputable section
+open MeasureTheory Set Filter
+open scoped Topology ContDiff ENNReal
+namespace KacLandau.Hard
+
+open Appendix Barrier HardScale Parabolic.Interior
+
+/-- For any prescribed factor, the same two test functions work for all
+sufficiently small positive viscosities. The datum is allowed to vary. -/
+theorem scaled_growth {D : ℝ} (p : 0 < D) :
+    ∀ᶠ ε in 𝓝[>] (0:ℝ), ∃ (Q : PDF Velocity) (F : ℝ → PDF (Config 2)),
+      ContDiff ℝ ∞ Q.val ∧ GaussianBounds Q ∧ NormalEnergy Q ∧
+      (∫ v : Velocity, v ∂Q.prob) = 0 ∧ (∀ γ, FiniteFisher γ Q) ∧
+      Enhanced (-3) ε cutoffProfile (fun t => (F t).val) ∧ F 0 = Q.tensor 2 ∧
+      (∀ T > 0, IntegratedWeak (regularized (-3) ε cutoffProfile 2) T (Q.tensor 2) F) ∧
+      ∃ t ∈ Ioo 0 ε, ENNReal.ofReal D * (F 0).jointFisher < (F t).jointFisher := by
+  obtain ⟨P,κ,c,d,k,sym,_,f,a,b,_,q,l⟩ := exists_initial
+  obtain ⟨C,M,m,u,v⟩ := balanced_data d k sym (f 0)
+  obtain ⟨h,hp,h₁,h₂⟩ := ((show ∀ᶠ h in 𝓝[>] (0:ℝ), 0 < h from self_mem_nhdsWithin).and
+    (l.and (strip_jump a b q (mul_pos p m) M))).exists
+  obtain ⟨ψ,j,w,z⟩ := L0_outside a (outer_smooth h) b (half_pos hp) (outer_vanish hp)
+  have y := quad_smooth a (inner_smooth h)
+  have r := quad_compact b (innerRamp h)
+  obtain ⟨T,tpos,L⟩ := separate q (y.of_le (by simp)) r
+    (L0_inside a (inner_smooth h) (inner_vanish hp)) (j.of_le (by simp)) w z
+    (quad_smooth a (outer_smooth h)).continuous (quad_compact b _)
+  filter_upwards [self_mem_nhdsWithin,mem_nhdsWithin_of_mem_nhds (gt_mem_nhds zero_lt_one),
+    heat_small T zero_lt_one,L,v] with ε (e : 0 < ε) (o : ε < 1) et test choose
+  obtain ⟨Q,g,G,N,Z,H,B,I,U⟩ := choose e o.le y.continuous r (by positivity : 0 < c/4)
+  obtain ⟨F,E,i,X,Y,W⟩ := exists_scaled e (tensor_smooth g 2) u B
+  obtain ⟨t,ht,gap⟩ := test (W T tpos) (by linarith only [h₁,(abs_lt.mp U).1])
+  have amp := h₂ _ (Y t) gap
+  rw [dilate_tensor] at i X
+  refine ⟨dilate e Q,F,dilate_smooth e g,G,N,Z,H,E,i,X,ε^3*t,
+    ⟨mul_pos (pow_pos e _) ht.1,?_⟩,?_⟩
+  · calc
+      ε^3*t ≤ ε^3*T := mul_le_mul_of_nonneg_left ht.2 (by positivity)
+      _ = ε*(ε^2*T) := by ring
+      _ < ε := mul_lt_of_lt_one_right e et
+  have left : ENNReal.ofReal (ε^2) * (F 0).jointFisher = (Q.tensor 2).jointFisher := by
+    have s₀ := rescale_fisher e F 0
+    rw [mul_zero] at s₀
+    rw [← s₀,rescale,mul_zero,i,← dilate_tensor,dilate_inv]
+  rw [rescale_fisher,ENNReal.ofReal_mul p.le] at amp
+  by_contra! bad
+  have z₀ := mul_le_mul_right bad (ENNReal.ofReal (ε^2))
+  rw [mul_left_comm,left] at z₀
+  exact (not_lt_of_ge (z₀.trans (mul_le_mul_right I (ENNReal.ofReal D)))) amp
+
+end KacLandau.Hard
+end
+end
+
+-- KacLandau.HardAngularThermal
+section
+/-! # Detecting strict Fisher growth at finite values
+
+The entropy balance supplies integrability of the Euclidean Fisher density
+in space-time. Continuity of the compact variational tests then lets us
+move a strict inequality to an earlier time with finite Fisher information.
+-/
+
+noncomputable section
+open MeasureTheory Filter Set
+open scoped Topology
+namespace KacLandau.Hard
+open JointFisher Barrier Parabolic.Interior
+
+variable {n : ℕ} {γ ε t : ℝ} {F : ℝ → PDF (Config n)}
+
+/-- Positive viscosity controls the complete Fisher information for almost
+every time, without a logarithmic slope assumption on the cutoff. -/
+theorem fisher_ae (a : Enhanced γ ε Appendix.cutoffProfile (fun t => (F t).val))
+    (p : 0 < ε) (m : Integrable energy (F 0).prob)
+    (b : ∀ t ≥ 0, ∀ x, 0 < F t x) (ht : 0 < t) :
+    ∀ᵐ r ∂volume.restrict (Ioc 0 t), (F r).jointFisher ≠ ⊤ := by
+  have cut : Entropy.Cut Appendix.cutoffProfile :=
+    ⟨Appendix.profile_truncation,Appendix.profile_smooth.continuous,
+      fun r hr _ => Appendix.profile_zero r hr⟩
+  have flow : Entropy.Flow γ ε Appendix.cutoffProfile t F :=
+    ⟨cut,p,a.classical t,a.rhs.mono (Set.prod_mono Icc_subset_Ici_self (Subset.refl _)),
+      fun r hr => b r hr.1,m⟩
+  have i := flow.thermal_finite (right_mem_Icc.mpr ht.le)
+  simp only [Entropy.cylinder,Angular.Full.Trajectory.thermal_eq] at i
+  filter_upwards [i.prod_right_ae,ae_restrict_mem measurableSet_Ioc] with r hr h
+  rw [PDF.jointFisher_eq_lintegral (flow.pde.smooth r h),
+    ← ofReal_integral_eq_lintegral_ofReal hr (ae_of_all _ (density_nn _))]
+  exact ENNReal.ofReal_ne_top
+
+private theorem left_limit {χ : ℝ → ℝ}
+    (a : ClassicalSolution γ ε χ t (fun r => (F r).val)) (ht : 0 < t) (v : Field n) :
+    Tendsto (fun r => ∫ x, integrand v x ∂(F r).prob)
+      (𝓝[<] t) (𝓝 (∫ x, integrand v x ∂(F t).prob)) := by
+  obtain ⟨M,u⟩ := a.bounded
+  simp_rw [PDF.expect]
+  refine tendsto_integral_filter_of_dominated_convergence
+    (fun x => M * ‖integrand v x‖)
+    (Eventually.of_forall fun r => ((F r).meas.mul (integrand_cont v).measurable).aestronglyMeasurable)
+    ?_ ((integrand_int v).norm.const_mul M) ?_
+  · have q : ∀ᶠ r in 𝓝[<] t, r ∈ Icc 0 t :=
+      mem_nhdsLT_iff_exists_Ioo_subset.mpr ⟨0,ht,Ioo_subset_Icc_self⟩
+    exact q.mono fun r h => ae_of_all _ fun x => by
+      rw [norm_mul,Real.norm_eq_abs (F r x)]
+      exact mul_le_mul_of_nonneg_right (u r h x) (norm_nonneg _)
+  exact ae_of_all _ fun x =>
+    ((a.equation t (right_mem_Ioc.mpr ht) x).continuousAt.tendsto.mono_left
+      nhdsWithin_le_nhds).mul_const _
+
+/-- The strict increase can always be witnessed between finite values. -/
+theorem finite_before (a : Enhanced γ ε Appendix.cutoffProfile (fun t => (F t).val))
+    (p : 0 < ε) (m : Integrable energy (F 0).prob)
+    (b : ∀ t ≥ 0, ∀ x, 0 < F t x) (ht : 0 < t) {C : ENNReal}
+    (h : C < (F t).jointFisher) :
+    ∃ r ∈ Ioo 0 t, C < (F r).jointFisher ∧ (F r).jointFisher ≠ ⊤ := by
+  obtain ⟨v,hv⟩ := lt_iSup_iff.mp h
+  have q := (ENNReal.continuous_ofReal.continuousAt.tendsto.comp
+    (left_limit (F := F) (a.classical t) ht v)).eventually (lt_mem_nhds hv)
+  obtain ⟨u,hu,sub⟩ := mem_nhdsLT_iff_exists_Ioo_subset.mp q
+  have pos : volume (Ioo (max 0 u) t) ≠ 0 := by
+    rw [Real.volume_Ioo]
+    exact ENNReal.ofReal_ne_zero_iff.mpr (sub_pos.mpr (max_lt ht hu))
+  have : NeZero (volume.restrict (Ioo (max 0 u) t)) :=
+    ⟨fun e => pos (Measure.restrict_eq_zero.mp e)⟩
+  have r : Ioo (max 0 u) t ⊆ Ioc 0 t :=
+    fun _ hy => ⟨(max_lt_iff.mp hy.1).1,hy.2.le⟩
+  obtain ⟨s,hs,fin⟩ := ((ae_restrict_mem (μ := volume) measurableSet_Ioo).and
+    (ae_restrict_of_ae_restrict_of_subset r (fisher_ae a p m b ht))).exists
+  have gt : C < ENNReal.ofReal (∫ x, integrand v x ∂(F s).prob) :=
+    sub (show s ∈ Ioo u t from ⟨(max_lt_iff.mp hs.1).2,hs.2⟩)
+  exact ⟨s,⟨(r hs).1,hs.2⟩,gt.trans_le (le_iSup
+    (fun w : Field n => ENNReal.ofReal (∫ x, integrand w x ∂(F s).prob)) v),fin⟩
+
+end KacLandau.Hard
+end
+end
+
+-- KacLandau.HardFlux
+section
+/-! # Divergence of the hard-truncated diffusion matrix -/
+
+noncomputable section
+open MeasureTheory Set Filter
+open scoped Topology ContDiff ENNReal
+namespace KacLandau.Hard
+
+open Finset Appendix
+variable {ε : ℝ}
+
+/-- Writing the radial multiplier as a function of squared distance lets
+us use the chain rule at every relative velocity, including zero. -/
+def weight (γ ε r : ℝ) := cutoffProfile (Real.sqrt r / ε) * Real.sqrt r ^ γ
+
+theorem weight_diff (γ : ℝ) (p : 0 < ε) : Differentiable ℝ (weight γ ε) := by
+  intro r
+  rcases lt_or_ge r (ε^2) with h|h
+  · apply (differentiableAt_const (x := r) (0:ℝ)).congr_of_eventuallyEq
+    filter_upwards [gt_mem_nhds h] with u hu
+    have l : Real.sqrt u ≤ ε := (Real.sqrt_le_iff.mpr ⟨p.le,le_of_lt hu⟩)
+    rw [weight,profile_zero _ ((div_le_one p).mpr l),zero_mul]
+  have t := lt_of_lt_of_le (pow_pos p 2) h
+  have a : DifferentiableAt ℝ Real.sqrt r := (differentiableAt_id (x := r)).sqrt t.ne'
+  exact (((profile_smooth.differentiable (by simp)) _).comp r (a.div_const ε)).mul
+    (a.rpow_const (Or.inl (Real.sqrt_pos.mpr t).ne'))
+
+def entry (γ ε : ℝ) (i j : Axis) (v : Velocity) :=
+  cutoffProfile (‖v‖/ε) * diffusion γ v i j
+
+theorem entry_eq (γ ε : ℝ) (i j : Axis) :
+    entry γ ε i j = fun v => weight γ ε (kinetic v) * transverse v i j := by
+  ext v
+  rw [entry,diffusion,weight,kinetic,Real.sqrt_sq (norm_nonneg v),mul_assoc]
+
+theorem entry_diff (γ : ℝ) (p : 0 < ε) (i j : Axis) :
+    Differentiable ℝ (entry γ ε i j) := by
+  rw [entry_eq]
+  exact ((weight_diff γ p).comp kinetic_diff).mul (transverse_diff i j)
+
+/-- All radial derivatives cancel because the diffusion matrix annihilates
+the relative velocity. The remaining divergence is the truncated drift. -/
+theorem entry_div (γ : ℝ) (p : 0 < ε) (i : Axis) (v : Velocity) :
+    ∑ j, dx j (entry γ ε i j) v = cutoffProfile (‖v‖/ε) * drift γ v i := by
+  let W := weight γ ε
+  have d : Differentiable ℝ W := weight_diff γ p
+  have a (j : Axis) : dx j (entry γ ε i j) v =
+      W (kinetic v) * dx j (fun y => transverse y i j) v +
+        (2 * deriv W (kinetic v)) * (v j * transverse v i j) := by
+    rw [entry_eq,dx_mul _ _ (f := fun y => W (kinetic y)) (d.comp kinetic_diff)
+      (transverse_diff i j),dx_comp_scalar (d _).hasDerivAt kinetic_diff,dx_kinetic]
+    ring
+  simp only [a,sum_add_distrib,← mul_sum,div_transverse,transverse_null,mul_zero,add_zero]
+  unfold W
+  rw [weight,kinetic,Real.sqrt_sq (norm_nonneg _),drift]
+  ring
+
+end KacLandau.Hard
+end
+end
+
+-- KacLandau.HardDivergence
+section
+/-! # The ordered pair divergence in Appendix A -/
+
+noncomputable section
+open MeasureTheory Set Filter
+open scoped Topology ContDiff ENNReal
+namespace KacLandau.Hard
+
+open Finset Barrier Appendix
+variable {n : ℕ} {ε : ℝ} {φ : Config n → ℝ}
+
+/-- The component along axis a of the flux of the ordered pair i,j.
+The symmetric matrix is written with its contracted index first. -/
+def flux (γ ε : ℝ) (i j : Fin n) (φ : Config n → ℝ) (a : Axis) (x : Config n) :=
+  ∑ b, entry γ ε b a (x i - x j) * relGrad i j φ x b
+
+/-- Apply the relative divergence before summing the ordered pairs. -/
+def divergenceForm (γ ε : ℝ) (n : ℕ) : Generator (Config n) :=
+  fun φ x => (∑ i, ∑ j, ∑ a, dir (kick i j (basis a)) (flux γ ε i j φ a) x) /
+    (2 * (n:ℝ)) + ε * laplacian φ x
+
+private theorem pair_entry (γ : ℝ) (p : 0 < ε) {i j : Fin n} (h : i ≠ j)
+    (a b : Axis) (x : Config n) :
+    dir (kick i j (basis a)) (fun y => entry γ ε b a (y i - y j)) x =
+      2 * dx a (entry γ ε b a) (x i - x j) := by
+  let L := ContinuousLinearMap.proj (R := ℝ) (φ := fun _ : Fin n => Velocity) i -
+    ContinuousLinearMap.proj (R := ℝ) (φ := fun _ : Fin n => Velocity) j
+  have k : L (kick i j (basis a)) = (2:ℝ) • basis a := by
+    change kick i j (basis a) i - kick i j (basis a) j = _
+    rw [kick_left _ _ _ h,kick_right _ _ _ h,sub_neg_eq_add,two_smul]
+  change dir (kick i j (basis a)) (fun y => entry γ ε b a (L y)) x = _
+  rw [dir_comp _ _ L (fun _ => L.hasFDerivAt) (entry_diff γ p b a),k,dir,map_smul,smul_eq_mul]
+  rfl
+
+private theorem flux_dir (γ : ℝ) (p : 0 < ε) {i j : Fin n} (h : i ≠ j)
+    (d : ContDiff ℝ 2 φ) (a : Axis) (x : Config n) :
+    dir (kick i j (basis a)) (flux γ ε i j φ a) x =
+      ∑ b, (entry γ ε b a (x i - x j) * relHess i j φ x a b +
+        relGrad i j φ x b * (2 * dx a (entry γ ε b a) (x i - x j))) := by
+  let A (b : Axis) (y : Config n) := entry γ ε b a (y i - y j)
+  let D (b : Axis) := dir (kick i j (basis b)) φ
+  have u (b) : Differentiable ℝ (A b) :=
+    (entry_diff γ p _ _).comp (show Differentiable ℝ (fun y : Config n => y i - y j) by fun_prop)
+  have v (b) : Differentiable ℝ (D b) := (dir_d _ d).differentiable (by decide)
+  change fderiv ℝ (fun y => ∑ b, A b y * D b y) x (kick i j (basis a)) = _
+  rw [fderiv_fun_sum (A := fun b y => A b y * D b y)
+    (fun b _ => ((u b).mul (v b)) x),_root_.sum_apply]
+  refine sum_congr rfl fun b _ => ?_
+  rw [← dir,dir_mul _ _ (u b) (v b)]
+  unfold A D
+  rw [pair_entry γ p h,dir_dir _ _ _ d]
+  rfl
+
+theorem flux_div (γ : ℝ) (p : 0 < ε) (i j : Fin n)
+    (d : ContDiff ℝ 2 φ) (x : Config n) :
+    ∑ a, dir (kick i j (basis a)) (flux γ ε i j φ a) x =
+      cutoffProfile (‖x i - x j‖/ε) *
+        pairOp γ (x i - x j) (relGrad i j φ x) (relHess i j φ x) := by
+  by_cases h : i = j
+  · subst j
+    simp [dir,profile_zero _ zero_le_one]
+  let z := x i - x j
+  let q := cutoffProfile (‖z‖ / ε)
+  have r (a b) : entry γ ε b a z = q * diffusion γ z a b := by
+    rw [entry,diffusion_symm]
+  simp only [flux_dir γ p h d,sum_add_distrib,pairOp,mul_add]
+  congr 1
+  · unfold contract
+    rw [mul_sum]
+    refine sum_congr rfl fun a _ => ?_
+    rw [mul_sum]
+    exact sum_congr rfl fun b _ => by rw [← mul_assoc,r]
+  rw [sum_comm]
+  unfold dot
+  rw [mul_sum,mul_sum]
+  refine sum_congr rfl fun b _ => ?_
+  rw [← mul_sum,← mul_sum,entry_div γ p]
+  ring
+
+/-- Pointwise equality on C² functions, including all collision diagonals. -/
+theorem divergence_eq (γ : ℝ) (p : 0 < ε) (d : ContDiff ℝ 2 φ) :
+    divergenceForm γ ε n φ = regularized γ ε cutoffProfile n φ := by
+  funext x
+  simp only [divergenceForm,flux_div γ p _ _ d,regularized]
+
+end KacLandau.Hard
+end
+end
+
+-- KacLandau.HardCounterexample
+section
+/-! # Appendix A. Failure of Fisher monotonicity for the hard cutoff
+
+The exponent is the Coulomb endpoint and the particle number is two.
+The viscosity and cutoff radius coincide and remain fixed along each
+trajectory. The initial law is a smooth positive tensor product. Its
+one-particle factor may depend on the viscosity and on the target factor.
+-/
+
+noncomputable section
+open MeasureTheory Set Filter
+open scoped Topology ContDiff ENNReal
+namespace KacLandau.Appendix
+open Hard Barrier Parabolic.Interior
+
+/-- The particular profile in the example satisfies all the radial
+cutoff conditions of Appendix A, including bounds at every order. -/
+theorem hard_cutoff_admissible :
+    ContDiff ℝ ∞ cutoffProfile ∧ (∀ r, cutoffProfile r ∈ Icc 0 1) ∧
+      (∀ r ≤ 1, cutoffProfile r = 0) ∧ (∀ r ≥ 2, cutoffProfile r = 1) ∧
+      ∀ n : ℕ, ∃ C : ℝ, ∀ r, |iteratedDeriv n cutoffProfile r| ≤ C := by
+  refine ⟨profile_smooth,profile_truncation.unit,profile_zero,profile_truncation.far,?_⟩
+  have k : HasCompactSupport (deriv cutoffProfile) := by
+    apply HasCompactSupport.intro (isCompact_Icc (a := (1:ℝ)) (b := 2))
+    intro r hr
+    rcases lt_or_ge r 1 with a|a
+    · exact profile_deriv_lt a
+    exact profile_deriv_gt (lt_of_not_ge fun u => hr ⟨a,u⟩)
+  have l (n : ℕ) : HasCompactSupport (iteratedDeriv n (deriv cutoffProfile)) := by
+    induction n with
+    | zero => rwa [iteratedDeriv_zero]
+    | succ n h => rw [iteratedDeriv_succ]; exact h.deriv
+  rintro (_|n)
+  · refine ⟨1,fun r => ?_⟩
+    rw [iteratedDeriv_zero,abs_of_nonneg (profile_truncation.unit r).1]
+    exact (profile_truncation.unit r).2
+  rw [iteratedDeriv_succ']
+  exact (l n).exists_bound_of_continuous
+    (profile_deriv_smooth.continuous_iteratedDeriv n (by simp))
+
+/-- Fix the desired amplification before taking the viscosity sufficiently
+small. Both Fisher values are finite and the later time is below ε. -/
+theorem hard_cutoff_amplification {D : ℝ} (p : 0 < D) :
+    ∃ δ > 0, ∀ ε ∈ Ioo (0:ℝ) δ, ∃ (Q : PDF Velocity) (F : ℝ → PDF (Config 2)),
+      ContDiff ℝ ∞ Q.val ∧ GaussianBounds Q ∧ NormalEnergy Q ∧
+      (∫ v : Velocity, v ∂Q.prob) = 0 ∧ (∀ γ, FiniteFisher γ Q ∧ HighMoment γ Q) ∧
+      F 0 = Q.tensor 2 ∧ Enhanced (-3) ε cutoffProfile (fun t => (F t).val) ∧
+      (∀ T > 0, IntegratedWeak (regularized (-3) ε cutoffProfile 2) T (Q.tensor 2) F) ∧
+      (∀ t ≥ 0, Exchangeable (F t).prob) ∧ (∀ t ≥ 0, ∀ x, 0 < F t x) ∧
+      (F 0).jointFisher < ⊤ ∧ ∃ t ∈ Ioo 0 ε,
+        ENNReal.ofReal D * (F 0).jointFisher < (F t).jointFisher ∧ (F t).jointFisher < ⊤ := by
+  obtain ⟨δ,hδ,u⟩ := mem_nhdsGT_iff_exists_Ioo_subset.mp (scaled_growth p)
+  refine ⟨δ,hδ,fun ε hε => ?_⟩
+  obtain ⟨Q,F,d,g,N,Z,f,a,i,w,t,ht,j⟩ := u hε
+  obtain ⟨e,b,_⟩ := HardScale.physical_bounds hε.1 d g a i
+  have m : Integrable energy (F 0).prob := by rw [i]; exact Entropy.initial_energy g 2
+  obtain ⟨r,hr,y,z⟩ := finite_before a hε.1 m b ht.1 j
+  refine ⟨Q,F,d,g,N,Z,fun γ => ⟨f γ,HardScale.gaussian_high g γ⟩,i,a,w,e,b,?_,
+    r,⟨hr.1,hr.2.trans ht.2⟩,y,lt_top_iff_ne_top.mpr z⟩
+  obtain ⟨s,l⟩ := f 0
+  rw [i,l.tensor_jointFisher]
+  exact ENNReal.ofReal_lt_top
+
+private theorem finite_integral {P : PDF (Config 2)} (d : ContDiff ℝ ∞ P.val)
+    (b : ∀ x, 0 < P x) (f : P.jointFisher < ⊤) :
+    Integrable (JointFisher.density P) ∧
+      P.jointFisher.toReal = ∫ x, JointFisher.density P x := by
+  have v : Continuous (JointFisher.density P) := continuous_finsetSum _ fun i _ =>
+    ((JointFisher.partial_cont (d.of_le (by simp)) i).pow 2).div d.continuous fun x => (b x).ne'
+  have n := ae_of_all (volume : Measure (Config 2)) (JointFisher.density_nn P)
+  rw [PDF.jointFisher_eq_lintegral (d.of_le (by simp))] at f ⊢
+  exact ⟨⟨v.aestronglyMeasurable,(hasFiniteIntegral_iff_ofReal n).mpr f⟩,
+    (integral_eq_lintegral_of_nonneg_ae n v.aestronglyMeasurable).symm⟩
+
+/-- The strict inequality holds for the ordinary integrals of the full
+Cartesian Fisher densities of the very same classical solution. -/
+theorem hard_cutoff_counterexample :
+    ∃ δ > 0, ∀ ε ∈ Ioo (0:ℝ) δ, ∃ (Q : PDF Velocity) (F : ℝ → PDF (Config 2)),
+      ContDiff ℝ ∞ Q.val ∧ GaussianBounds Q ∧ NormalEnergy Q ∧
+      (∫ v : Velocity, v ∂Q.prob) = 0 ∧ FiniteFisher (-3) Q ∧ HighMoment (-3) Q ∧
+      F 0 = Q.tensor 2 ∧ (∀ T, ClassicalSolution (-3) ε cutoffProfile T (fun t => (F t).val)) ∧
+      (∀ t ≥ 0, Exchangeable (F t).prob) ∧ (∀ t ≥ 0, ∀ x, 0 < F t x) ∧
+      (∀ t > 0, ∀ x, HasDerivAt (fun r => F r x)
+        (divergenceForm (-3) ε 2 (F t).val x) t) ∧
+      (¬ AntitoneOn (fun t => (F t).jointFisher) (Icc 0 ε)) ∧
+      ∃ t ∈ Ioo 0 ε, Integrable (JointFisher.density (F 0)) ∧
+        Integrable (JointFisher.density (F t)) ∧
+        (∫ x, JointFisher.density (F 0) x) < ∫ x, JointFisher.density (F t) x := by
+  obtain ⟨δ,p,u⟩ := hard_cutoff_amplification zero_lt_one
+  refine ⟨δ,p,fun ε hε => ?_⟩
+  obtain ⟨Q,F,d,g,N,Z,m,i,a,_,e,b,h,t,ht,j,k⟩ := u ε hε
+  rw [ENNReal.ofReal_one,one_mul] at j
+  obtain ⟨u₀,w₀⟩ := finite_integral (a.smooth 0 le_rfl) (b 0 le_rfl) h
+  obtain ⟨u₁,w₁⟩ := finite_integral (a.smooth t ht.1.le) (b t ht.1.le) k
+  refine ⟨Q,F,d,g,N,Z,(m _).1,(m _).2,i,a.classical,e,b,?_,?_,t,ht,u₀,u₁,?_⟩
+  · intro r hr x
+    rw [divergence_eq _ hε.1 ((a.smooth r hr.le).of_le (by simp))]
+    exact (a.classical r).equation r (right_mem_Ioc.mpr hr) x
+  · exact fun z => j.not_ge (z (left_mem_Icc.mpr hε.1.le) (Ioo_subset_Icc_self ht) ht.1.le)
+  rw [← w₀,← w₁]
+  exact (ENNReal.toReal_lt_toReal h.ne k.ne).mpr j
+
+/-- A single exponent in the proposed interval refutes the full-range
+claim even with two particles and smooth positive product data. -/
+theorem not_hard_cutoff_antitone :
+    ¬ (∀ γ ∈ Icc (-3:ℝ) 1, ∀ ε > (0:ℝ), ∀ (Q : PDF Velocity) (F : ℝ → PDF (Config 2)),
+      ContDiff ℝ ∞ Q.val → GaussianBounds Q → NormalEnergy Q →
+      (∫ v : Velocity, v ∂Q.prob) = 0 → FiniteFisher γ Q → HighMoment γ Q →
+      F 0 = Q.tensor 2 → (∀ T, ClassicalSolution γ ε cutoffProfile T (fun t => (F t).val)) →
+      (∀ t ≥ 0, Exchangeable (F t).prob) → (∀ t ≥ 0, ∀ x, 0 < F t x) →
+      (∀ t > 0, ∀ x, HasDerivAt (fun r => F r x)
+        (divergenceForm γ ε 2 (F t).val x) t) →
+      AntitoneOn (fun t => (F t).jointFisher) (Icc 0 ε)) := by
+  intro h
+  obtain ⟨δ,p,u⟩ := hard_cutoff_counterexample
+  obtain ⟨ε,hε⟩ := exists_between p
+  obtain ⟨Q,F,d,g,N,Z,b,m,i,a,e,y,w,v,_⟩ := u ε hε
+  exact v (h (-3) ⟨le_rfl,by norm_num⟩ ε hε.1 Q F d g N Z b m i a e y w)
+
+end KacLandau.Appendix
+end
+end
+
 -- KacLandau
 section
 /-! # Kac's program for the Landau equation, ARMA 250, Article 72 (2026) -/
@@ -84233,6 +86553,34 @@ open scoped Topology ContDiff
 #check KacLandau.JointFisher.Recovery.strong_score
 #check KacLandau.JointFisher.Recovery.weak_root
 #check KacLandau.IntegratedWeak.entropy_and_jointFisher
+
+#check KacLandau.HardScale.dilate_fisher
+#check KacLandau.HardScale.regularized_scale
+#check KacLandau.HardScale.exists_scaled
+#check KacLandau.HardScale.adjusted_fisher
+#check KacLandau.HardScale.correct_energy
+#check KacLandau.HardScale.normal_perturb
+#check KacLandau.HardScale.adjust_uniform
+#check KacLandau.HardScale.balanced_data
+#check KacLandau.HardScale.physical_bounds
+#check KacLandau.Hard.L0_quad
+#check KacLandau.Hard.L0_inside
+#check KacLandau.Hard.L0_outside
+#check KacLandau.Hard.inner_trace
+#check KacLandau.Hard.exists_initial
+#check KacLandau.Hard.strip_identity
+#check KacLandau.Hard.strip_jump
+#check KacLandau.Hard.separate
+#check KacLandau.Hard.scaled_growth
+#check KacLandau.Hard.fisher_ae
+#check KacLandau.Hard.finite_before
+#check KacLandau.Hard.entry_div
+#check KacLandau.Hard.flux_div
+#check KacLandau.Hard.divergence_eq
+#check KacLandau.Appendix.hard_cutoff_admissible
+#check KacLandau.Appendix.hard_cutoff_amplification
+#check KacLandau.Appendix.hard_cutoff_counterexample
+#check KacLandau.Appendix.not_hard_cutoff_antitone
 
 #print axioms KacLandau.paper
 #print axioms KacLandau.Article.bounded_tests
@@ -84802,6 +87150,34 @@ open scoped Topology ContDiff
 #print axioms KacLandau.JointFisher.Recovery.strong_score
 #print axioms KacLandau.JointFisher.Recovery.weak_root
 #print axioms KacLandau.IntegratedWeak.entropy_and_jointFisher
+
+#print axioms KacLandau.HardScale.dilate_fisher
+#print axioms KacLandau.HardScale.regularized_scale
+#print axioms KacLandau.HardScale.exists_scaled
+#print axioms KacLandau.HardScale.adjusted_fisher
+#print axioms KacLandau.HardScale.correct_energy
+#print axioms KacLandau.HardScale.normal_perturb
+#print axioms KacLandau.HardScale.adjust_uniform
+#print axioms KacLandau.HardScale.balanced_data
+#print axioms KacLandau.HardScale.physical_bounds
+#print axioms KacLandau.Hard.L0_quad
+#print axioms KacLandau.Hard.L0_inside
+#print axioms KacLandau.Hard.L0_outside
+#print axioms KacLandau.Hard.inner_trace
+#print axioms KacLandau.Hard.exists_initial
+#print axioms KacLandau.Hard.strip_identity
+#print axioms KacLandau.Hard.strip_jump
+#print axioms KacLandau.Hard.separate
+#print axioms KacLandau.Hard.scaled_growth
+#print axioms KacLandau.Hard.fisher_ae
+#print axioms KacLandau.Hard.finite_before
+#print axioms KacLandau.Hard.entry_div
+#print axioms KacLandau.Hard.flux_div
+#print axioms KacLandau.Hard.divergence_eq
+#print axioms KacLandau.Appendix.hard_cutoff_admissible
+#print axioms KacLandau.Appendix.hard_cutoff_amplification
+#print axioms KacLandau.Appendix.hard_cutoff_counterexample
+#print axioms KacLandau.Appendix.not_hard_cutoff_antitone
 
 section
 open KacLandau.Article
