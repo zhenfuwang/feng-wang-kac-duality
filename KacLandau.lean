@@ -26,5 +26,9 @@ import KacLandau.FisherSoft
 import KacLandau.HierarchyPhysicalUniqueness
 import KacLandau.JointFisher
 import KacLandau.ParabolicProduct
+import KacLandau.AppendixJoint
+import KacLandau.AppendixProductClassical
+import KacLandau.HierarchyDirectArticle
+import KacLandau.HierarchyIdentifyWeakStarArticle
 
 /-! # Kac's program for the Landau equation, ARMA 250, Article 72 (2026) -/

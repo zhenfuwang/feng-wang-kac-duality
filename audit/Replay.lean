@@ -51,11 +51,11 @@ def checkRepeat (env : Kernel.Environment) (t : TheoremVal) (i : Nat) : IO Unit 
   | .ok _ => pure ()
   | .error e => throw (IO.userError s!"repeat {t.name}: {← (e.toMessageData {}).toString}")
 
-/-- Follow the project dependencies of the hierarchy argument. External
+/-- Follow the project dependencies of a proof. External
 libraries were loaded before the project, so no path through an external
 declaration can lead back to a project theorem. -/
-def checkHierarchy (env : Kernel.Environment) (locals : Std.HashSet Name) (root : Name) :
-    IO Unit := do
+def reachable (env : Kernel.Environment) (locals : Std.HashSet Name) (root : Name) :
+    IO (Std.HashSet Name) := do
   let mut seen : Std.HashSet Name := {}
   let mut pending := #[root]
   while !pending.isEmpty do
@@ -63,12 +63,95 @@ def checkHierarchy (env : Kernel.Environment) (locals : Std.HashSet Name) (root 
     pending := pending.pop
     if seen.contains name then continue
     seen := seen.insert name
-    if [`KacLandau.Duality.concentration, `KacLandau.Duality.variance_limit,
-        `KacLandau.Hierarchy.realized_profile, `KacLandau.Hierarchy.hierarchy_integrals].contains name then
-      throw (IO.userError s!"unexpected hierarchy dependency {name} in {root}")
     let some ci := env.find? name | throw (IO.userError s!"missing constant {name}")
     for dep in ci.getUsedConstantsAsSet do
       if locals.contains dep && !seen.contains dep then pending := pending.push dep
+  return seen
+
+def checkAppendix (env : Kernel.Environment) (locals : Std.HashSet Name) (root : Name) :
+    IO Unit := do
+  let seen ← reachable env locals root
+  for name in [`KacLandau.Parabolic.Interior.EquilibriumEq.gradient,
+      `KacLandau.Parabolic.Interior.EquilibriumEq.bootstrap,
+      `KacLandau.Parabolic.Interior.spatial_orders,
+      `KacLandau.Parabolic.Interior.precise_smooth,
+      `KacLandau.Parabolic.Interior.initial_generator,
+      `KacLandau.Parabolic.Interior.initial_gradient,
+      `KacLandau.Appendix.enhanced_gaussian] do
+    unless seen.contains name do throw (IO.userError s!"missing spatial proof {name} in {root}")
+  if root == `KacLandau.Appendix.product_classical then
+    for name in [`KacLandau.Appendix.classical_continuum_limit,
+        `KacLandau.IntegratedWeak.jointFisher_antitone_exchangeable,
+        `KacLandau.JointFisher.Recovery.upper_approximation,
+        `KacLandau.JointFisher.Recovery.Flow.fisher_le,
+        `KacLandau.JointFisher.Angular.Full.spectral,
+        `KacLandau.JointFisher.Angular.Full.coercive,
+        `KacLandau.JointFisher.Angular.Full.soft_frequency,
+        `KacLandau.JointFisher.Angular.Full.soft_flow,
+        `KacLandau.IntegratedWeak.unique_master] do
+      unless seen.contains name do throw (IO.userError s!"missing Fisher step {name} in {root}")
+  IO.println s!"APPENDIX {root} local={seen.size} spatial-regularity=yes"
+
+def checkHierarchy (env : Kernel.Environment) (locals : Std.HashSet Name) (root : Name) :
+    IO Unit := do
+  let seen ← reachable env locals root
+  for name in [`KacLandau.Duality.concentration, `KacLandau.Duality.variance_limit,
+      `KacLandau.Hierarchy.realized_profile, `KacLandau.Hierarchy.hierarchy_integrals] do
+    if seen.contains name then throw (IO.userError s!"unexpected hierarchy dependency {name} in {root}")
+  if [`KacLandau.Hierarchy.Exchange.Physical.Direct.projected,
+      `KacLandau.Hierarchy.Exchange.Physical.Direct.unique,
+      `KacLandau.Hierarchy.Exchange.Identify.extracted,
+      `KacLandau.Hierarchy.Exchange.Identify.representative,
+      `KacLandau.Article.proposition_2_3_hierarchy,
+      `KacLandau.Article.theorem_1_1_hierarchy].contains root then
+    for name in [`KacLandau.Hierarchy.Exchange.Physical.Distributional.positive_levels,
+        `KacLandau.Hierarchy.Exchange.Physical.Distributional.unique,
+        `KacLandau.Hierarchy.Exchange.Physical.Distributional.differential,
+        `KacLandau.Hierarchy.Exchange.LinearSystem.unique,
+        `KacLandau.Hierarchy.Exchange.uniqueness,
+        `KacLandau.Hierarchy.Exchange.Distribution.tail,
+        `KacLandau.Duality.along_start, `KacLandau.Duality.expect_difference] do
+      if seen.contains name then throw (IO.userError s!"unexpected alternate proof {name} in {root}")
+    if root != `KacLandau.Hierarchy.Exchange.Physical.Direct.projected && root != `KacLandau.Hierarchy.Exchange.Physical.Direct.unique then
+      for name in [`KacLandau.Hierarchy.Bridge.spatial_identity,
+          `KacLandau.Hierarchy.finite_hierarchy, `KacLandau.Hierarchy.Bridge.ramp_convergence,
+          `KacLandau.Hierarchy.Exchange.Identify.symmetric,
+          `KacLandau.Hierarchy.Exchange.Identify.identified,
+          `KacLandau.Hierarchy.Exchange.Physical.ProductEquation.distributional,
+          `KacLandau.Hierarchy.Exchange.Identify.scalar_ramps] do
+        unless seen.contains name do throw (IO.userError s!"missing identification step {name} in {root}")
+    if root == `KacLandau.Hierarchy.Exchange.Identify.extracted then
+      for name in [`KacLandau.Hierarchy.Bridge.measurable_energy_uniqueness,
+          `KacLandau.Hierarchy.Exchange.Physical.Direct.differential] do
+        if seen.contains name then throw (IO.userError s!"premature use of {name} in {root}")
+      IO.println s!"HIERARCHY {root} local={seen.size} identified=yes uniqueness=no concentration=no"
+      return
+    for name in [`KacLandau.Hierarchy.Exchange.Physical.Direct.cancel,
+        `KacLandau.Hierarchy.Exchange.Physical.Direct.young,
+        `KacLandau.Hierarchy.Exchange.Physical.Direct.slot_sign,
+        `KacLandau.Hierarchy.Exchange.Physical.Direct.weak_sign,
+        `KacLandau.Hierarchy.Exchange.Physical.Direct.balance,
+        `KacLandau.Hierarchy.Exchange.Physical.Direct.heat_bound,
+        `KacLandau.Hierarchy.Exchange.Physical.Direct.adjusted_limit,
+        `KacLandau.Hierarchy.Exchange.Physical.Direct.differential,
+        `KacLandau.Hierarchy.Bridge.Moll.Local.identity] do
+      unless seen.contains name do throw (IO.userError s!"missing gradient step {name} in {root}")
+    if root == `KacLandau.Hierarchy.Exchange.Physical.Direct.projected then
+      if seen.contains `KacLandau.Hierarchy.Bridge.measurable_energy_uniqueness then
+        throw (IO.userError "projection estimate depends on uniqueness")
+    else
+      unless seen.contains `KacLandau.Hierarchy.Bridge.measurable_energy_uniqueness do
+        throw (IO.userError s!"missing energy uniqueness in {root}")
+    if [`KacLandau.Hierarchy.Exchange.Physical.Direct.projected, `KacLandau.Hierarchy.Exchange.Identify.representative,
+        `KacLandau.Article.theorem_1_1_hierarchy].contains root then
+      unless seen.contains `KacLandau.Hierarchy.Bridge.Exhaustive.differential_limit do
+        throw (IO.userError s!"missing projection limit in {root}")
+    if root == `KacLandau.Article.theorem_1_1_hierarchy then
+      for name in [`KacLandau.Hierarchy.Exchange.Identify.endpoint,
+          `KacLandau.Hierarchy.Exchange.Identify.fourteen] do
+        unless seen.contains name do throw (IO.userError s!"missing finite step {name} in {root}")
+    IO.println s!"HIERARCHY {root} local={seen.size} direct-gradient=yes concentration=no"
+    return
   if root == `KacLandau.Hierarchy.Exchange.Physical.Distributional.unique ||
       root == `KacLandau.Hierarchy.Exchange.Physical.Distributional.differential then
     for name in [`KacLandau.Hierarchy.Bridge.Moll.Local.renormalized_inequality,
@@ -167,6 +250,14 @@ def run (dir : System.FilePath) : IO Unit := do
   checkHierarchy env names `KacLandau.Hierarchy.Bridge.projection_limit
   checkHierarchy env names `KacLandau.Hierarchy.Bridge.energy_sequence
   checkHierarchy env names `KacLandau.Hierarchy.Bridge.projected_energy_limit
+  checkHierarchy env names `KacLandau.Hierarchy.Exchange.Physical.Direct.projected
+  checkHierarchy env names `KacLandau.Hierarchy.Exchange.Physical.Direct.unique
+  checkHierarchy env names `KacLandau.Hierarchy.Exchange.Identify.extracted
+  checkHierarchy env names `KacLandau.Hierarchy.Exchange.Identify.representative
+  checkHierarchy env names `KacLandau.Article.proposition_2_3_hierarchy
+  checkHierarchy env names `KacLandau.Article.theorem_1_1_hierarchy
+  checkAppendix env names `KacLandau.Appendix.classical_entropy_limit
+  checkAppendix env names `KacLandau.Appendix.product_classical
   IO.println s!"TOTAL modules={processed.size} declarations={names.size} theorems={theorems.size} excluded=0 entries={count} repeated={repeated}"
   axiomCheck env roots names
   axiomCheck env names.toArray names extra

@@ -252,6 +252,89 @@ open scoped Topology ContDiff
 #check KacLandau.Hierarchy.Exchange.Physical.Distributional.differential
 #check KacLandau.Hierarchy.Exchange.Physical.Distributional.nonnegative
 
+#check KacLandau.Hierarchy.Exchange.Physical.Direct.cancel
+#check KacLandau.Hierarchy.Exchange.Physical.Direct.young
+#check KacLandau.Hierarchy.Exchange.Physical.Direct.section_sign
+#check KacLandau.Hierarchy.Exchange.Physical.Direct.slot_sign
+#check KacLandau.Hierarchy.Exchange.Physical.Direct.smooth_sign
+#check KacLandau.Hierarchy.Exchange.Physical.Direct.thermal_limit
+#check KacLandau.Hierarchy.Exchange.Physical.Direct.weak_sign
+#check KacLandau.Hierarchy.Exchange.Physical.Direct.balance
+#check KacLandau.Hierarchy.Exchange.Physical.Direct.heat_bound
+#check KacLandau.Hierarchy.Exchange.Physical.Direct.source_limit
+#check KacLandau.Hierarchy.Exchange.Physical.Direct.adjusted_limit
+#check KacLandau.Hierarchy.Exchange.Physical.Direct.tail
+#check KacLandau.Hierarchy.Exchange.Physical.Direct.differential
+#check KacLandau.Hierarchy.Exchange.Physical.Direct.projected
+#check KacLandau.Hierarchy.Exchange.Physical.Direct.local_vanish
+#check KacLandau.Hierarchy.Exchange.Physical.Direct.positive_levels
+#check KacLandau.Hierarchy.Exchange.Physical.Direct.unique
+#check KacLandau.Hierarchy.Exchange.Physical.ProductEquation.distributional
+#check KacLandau.Hierarchy.Exchange.Identify.symmetric
+#check KacLandau.Hierarchy.Exchange.Identify.products
+#check KacLandau.Hierarchy.Exchange.Identify.identified
+#check KacLandau.Hierarchy.Exchange.Identify.extracted
+#check KacLandau.Hierarchy.Exchange.Identify.scalar_ramps
+#check KacLandau.Hierarchy.Exchange.Identify.cluster_equation
+#check KacLandau.Hierarchy.Exchange.Identify.weak_convergence
+#check KacLandau.Hierarchy.Exchange.Identify.positive_convergence
+#check KacLandau.Hierarchy.Exchange.Identify.representative
+#check KacLandau.Hierarchy.Exchange.Identify.fourteen
+#check KacLandau.Hierarchy.Exchange.Identify.all_correlations
+#check KacLandau.Hierarchy.Exchange.Identify.endpoint
+#check KacLandau.Hierarchy.Exchange.Identify.marginal
+#check KacLandau.Article.proposition_2_3_hierarchy
+#check KacLandau.Article.theorem_1_1_hierarchy
+#check KacLandau.Appendix.classical_solvability
+#check KacLandau.Appendix.classical_bounded
+#check KacLandau.Appendix.enhanced_gaussian
+#check KacLandau.Appendix.classical_viscous
+#check KacLandau.Parabolic.Interior.EquilibriumEq.gradient
+#check KacLandau.Parabolic.Interior.EquilibriumEq.bootstrap
+#check KacLandau.Parabolic.Interior.spatial_orders
+#check KacLandau.Parabolic.Interior.precise_smooth
+#check KacLandau.Parabolic.Interior.classical_space
+#check KacLandau.Parabolic.Interior.Differential.positive
+#check KacLandau.Parabolic.Interior.short_time
+#check KacLandau.Parabolic.Interior.initial_generator
+#check KacLandau.Parabolic.Interior.initial_gradient
+#check KacLandau.Parabolic.Interior.enhanced_of_limit
+#check KacLandau.JointFisher.Angular.Full.spectral
+#check KacLandau.JointFisher.Angular.Full.coercive
+#check KacLandau.JointFisher.Angular.Full.local_integrable
+#check KacLandau.JointFisher.Angular.Full.derivative_le
+#check KacLandau.JointFisher.Angular.Full.Trajectory.antitone
+#check KacLandau.JointFisher.Angular.Full.local_regularized
+#check KacLandau.JointFisher.Angular.Full.soft_frequency
+#check KacLandau.JointFisher.Angular.Full.enhanced_antitone
+#check KacLandau.JointFisher.Angular.ClassicalMaster.antitone_exchangeable
+#check KacLandau.JointFisher.Angular.limit_le_exchangeable
+#check KacLandau.IntegratedWeak.jointFisher_of_classical
+#check KacLandau.Appendix.classical_entropy_limit
+#check KacLandau.JointFisher.Angular.Full.soft_trajectory
+#check KacLandau.JointFisher.Angular.Full.soft_flow
+#check KacLandau.JointFisher.Recovery.Flow.exists_limit
+#check KacLandau.JointFisher.Recovery.Flow.converges
+#check KacLandau.JointFisher.Recovery.Flow.fisher_le
+#check KacLandau.JointFisher.Recovery.weak_fisher_of_recovery
+#check KacLandau.JointFisher.Recovery.upper_approximation
+#check KacLandau.JointFisher.Recovery.law_distance
+#check KacLandau.JointFisher.Recovery.law_exchange
+#check KacLandau.IntegratedWeak.jointFisher_le_exchangeable
+#check KacLandau.IntegratedWeak.jointFisher_antitone_exchangeable
+#check KacLandau.IntegratedWeak.jointFisher_tensor
+#check KacLandau.IntegratedWeak.jointFisher_bound
+#check KacLandau.IntegratedWeak.jointScore
+#check KacLandau.CbWeak.jointFisher_antitone_exchangeable
+#check KacLandau.Appendix.master_jointFisher
+#check KacLandau.Appendix.product_classical
+#check KacLandau.Article.jointFisher
+#check KacLandau.JointFisher.Recovery.exact_recovery
+#check KacLandau.JointFisher.Recovery.roots_limit
+#check KacLandau.JointFisher.Recovery.strong_score
+#check KacLandau.JointFisher.Recovery.weak_root
+#check KacLandau.IntegratedWeak.entropy_and_jointFisher
+
 #print axioms KacLandau.paper
 #print axioms KacLandau.Article.bounded_tests
 #print axioms KacLandau.Article.sqrt_version
@@ -737,6 +820,89 @@ open scoped Topology ContDiff
 #print axioms KacLandau.Hierarchy.Exchange.Physical.Distributional.unique
 #print axioms KacLandau.Hierarchy.Exchange.Physical.Distributional.differential
 #print axioms KacLandau.Hierarchy.Exchange.Physical.Distributional.nonnegative
+
+#print axioms KacLandau.Hierarchy.Exchange.Physical.Direct.cancel
+#print axioms KacLandau.Hierarchy.Exchange.Physical.Direct.young
+#print axioms KacLandau.Hierarchy.Exchange.Physical.Direct.section_sign
+#print axioms KacLandau.Hierarchy.Exchange.Physical.Direct.slot_sign
+#print axioms KacLandau.Hierarchy.Exchange.Physical.Direct.smooth_sign
+#print axioms KacLandau.Hierarchy.Exchange.Physical.Direct.thermal_limit
+#print axioms KacLandau.Hierarchy.Exchange.Physical.Direct.weak_sign
+#print axioms KacLandau.Hierarchy.Exchange.Physical.Direct.balance
+#print axioms KacLandau.Hierarchy.Exchange.Physical.Direct.heat_bound
+#print axioms KacLandau.Hierarchy.Exchange.Physical.Direct.source_limit
+#print axioms KacLandau.Hierarchy.Exchange.Physical.Direct.adjusted_limit
+#print axioms KacLandau.Hierarchy.Exchange.Physical.Direct.tail
+#print axioms KacLandau.Hierarchy.Exchange.Physical.Direct.differential
+#print axioms KacLandau.Hierarchy.Exchange.Physical.Direct.projected
+#print axioms KacLandau.Hierarchy.Exchange.Physical.Direct.local_vanish
+#print axioms KacLandau.Hierarchy.Exchange.Physical.Direct.positive_levels
+#print axioms KacLandau.Hierarchy.Exchange.Physical.Direct.unique
+#print axioms KacLandau.Hierarchy.Exchange.Physical.ProductEquation.distributional
+#print axioms KacLandau.Hierarchy.Exchange.Identify.symmetric
+#print axioms KacLandau.Hierarchy.Exchange.Identify.products
+#print axioms KacLandau.Hierarchy.Exchange.Identify.identified
+#print axioms KacLandau.Hierarchy.Exchange.Identify.extracted
+#print axioms KacLandau.Hierarchy.Exchange.Identify.scalar_ramps
+#print axioms KacLandau.Hierarchy.Exchange.Identify.cluster_equation
+#print axioms KacLandau.Hierarchy.Exchange.Identify.weak_convergence
+#print axioms KacLandau.Hierarchy.Exchange.Identify.positive_convergence
+#print axioms KacLandau.Hierarchy.Exchange.Identify.representative
+#print axioms KacLandau.Hierarchy.Exchange.Identify.fourteen
+#print axioms KacLandau.Hierarchy.Exchange.Identify.all_correlations
+#print axioms KacLandau.Hierarchy.Exchange.Identify.endpoint
+#print axioms KacLandau.Hierarchy.Exchange.Identify.marginal
+#print axioms KacLandau.Article.proposition_2_3_hierarchy
+#print axioms KacLandau.Article.theorem_1_1_hierarchy
+#print axioms KacLandau.Appendix.classical_solvability
+#print axioms KacLandau.Appendix.classical_bounded
+#print axioms KacLandau.Appendix.enhanced_gaussian
+#print axioms KacLandau.Appendix.classical_viscous
+#print axioms KacLandau.Parabolic.Interior.EquilibriumEq.gradient
+#print axioms KacLandau.Parabolic.Interior.EquilibriumEq.bootstrap
+#print axioms KacLandau.Parabolic.Interior.spatial_orders
+#print axioms KacLandau.Parabolic.Interior.precise_smooth
+#print axioms KacLandau.Parabolic.Interior.classical_space
+#print axioms KacLandau.Parabolic.Interior.Differential.positive
+#print axioms KacLandau.Parabolic.Interior.short_time
+#print axioms KacLandau.Parabolic.Interior.initial_generator
+#print axioms KacLandau.Parabolic.Interior.initial_gradient
+#print axioms KacLandau.Parabolic.Interior.enhanced_of_limit
+#print axioms KacLandau.JointFisher.Angular.Full.spectral
+#print axioms KacLandau.JointFisher.Angular.Full.coercive
+#print axioms KacLandau.JointFisher.Angular.Full.local_integrable
+#print axioms KacLandau.JointFisher.Angular.Full.derivative_le
+#print axioms KacLandau.JointFisher.Angular.Full.Trajectory.antitone
+#print axioms KacLandau.JointFisher.Angular.Full.local_regularized
+#print axioms KacLandau.JointFisher.Angular.Full.soft_frequency
+#print axioms KacLandau.JointFisher.Angular.Full.enhanced_antitone
+#print axioms KacLandau.JointFisher.Angular.ClassicalMaster.antitone_exchangeable
+#print axioms KacLandau.JointFisher.Angular.limit_le_exchangeable
+#print axioms KacLandau.IntegratedWeak.jointFisher_of_classical
+#print axioms KacLandau.Appendix.classical_entropy_limit
+#print axioms KacLandau.JointFisher.Angular.Full.soft_trajectory
+#print axioms KacLandau.JointFisher.Angular.Full.soft_flow
+#print axioms KacLandau.JointFisher.Recovery.Flow.exists_limit
+#print axioms KacLandau.JointFisher.Recovery.Flow.converges
+#print axioms KacLandau.JointFisher.Recovery.Flow.fisher_le
+#print axioms KacLandau.JointFisher.Recovery.weak_fisher_of_recovery
+#print axioms KacLandau.JointFisher.Recovery.upper_approximation
+#print axioms KacLandau.JointFisher.Recovery.law_distance
+#print axioms KacLandau.JointFisher.Recovery.law_exchange
+#print axioms KacLandau.IntegratedWeak.jointFisher_le_exchangeable
+#print axioms KacLandau.IntegratedWeak.jointFisher_antitone_exchangeable
+#print axioms KacLandau.IntegratedWeak.jointFisher_tensor
+#print axioms KacLandau.IntegratedWeak.jointFisher_bound
+#print axioms KacLandau.IntegratedWeak.jointScore
+#print axioms KacLandau.CbWeak.jointFisher_antitone_exchangeable
+#print axioms KacLandau.Appendix.master_jointFisher
+#print axioms KacLandau.Appendix.product_classical
+#print axioms KacLandau.Article.jointFisher
+#print axioms KacLandau.JointFisher.Recovery.exact_recovery
+#print axioms KacLandau.JointFisher.Recovery.roots_limit
+#print axioms KacLandau.JointFisher.Recovery.strong_score
+#print axioms KacLandau.JointFisher.Recovery.weak_root
+#print axioms KacLandau.IntegratedWeak.entropy_and_jointFisher
 
 section
 open KacLandau.Article

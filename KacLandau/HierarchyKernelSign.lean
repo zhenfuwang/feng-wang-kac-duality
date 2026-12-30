@@ -42,14 +42,13 @@ private theorem lower_kernel {μ : Measure Velocity} [IsProbabilityMeasure μ]
     cases n <;> simp [gradientTerm,gradientDensity,slotGradient]
   simpa only [production,z,zero_add] using production_lower 0 _ k i j x
 
-include e in
-theorem Exhaustive.tail_of_sign (h : SmoothSolution γ M f a) (info : FiniteFisher γ (f 0))
-    (mom : HighMoment γ (f 0)) (sp : Rows.Spatial f T v)
+theorem growth_of_differential (h : SmoothSolution γ M f a) (info : FiniteFisher γ (f 0))
+    (mom : HighMoment γ (f 0)) (tp : 0 < T) (sp : Rows.Spatial f T v)
     (m : ∀ k, Rows.Joint (v k)) (cap : ∀ k, Cap (times T) volume (lift f (v k)) A)
-    (sign : D.nonnegativeTails l) :
+    (sign : ∀ᵐ t ∂volume.restrict (Ioc 0 T),
+      0 ≤ -levelEnergy f v n t / 2 - ∫ x in Ioc t T, interactions γ f a n (v n) v x) :
     ∀ᵐ t ∂volume.restrict (Ioc 0 T), levelEnergy f v n t ≤
       ∫ s in Ioc t T, budget γ f a v n s := by
-  have tp := (D.positive 0).trans (D.lt 0)
   obtain ⟨i,k⟩ := interaction_control h info mom tp
   let K := interactions γ f a n (v n) v
   have a' : IntegrableOn K (Ioc 0 T) := kernel_integrable h info mom tp (m n) (m _)
@@ -58,19 +57,33 @@ theorem Exhaustive.tail_of_sign (h : SmoothSolution γ M f a) (info : FiniteFish
     filter_upwards [k,ae_restrict_of_ae_restrict_of_subset Ioc_subset_Icc_self (sp n),
       ae_restrict_of_ae_restrict_of_subset Ioc_subset_Icc_self (sp (n+2))] with t kt it jt
     exact lower_kernel kt it jt
-  filter_upwards [ae_restrict_mem measurableSet_Ioc,
-    e.differential_limit l h info mom sp m cap,sign] with t ht r s
+  filter_upwards [ae_restrict_mem measurableSet_Ioc,sign] with t ht s
   have sub : Ioc t T ⊆ Ioc 0 T := Ioc_subset_Ioc ht.1.le le_rfl
   have b := integral_mono_ae ((budget_integrable cap i n).mono_set sub).integrable.neg
     ((a'.mono_set sub).integrable.const_mul 2) (ae_restrict_of_ae_restrict_of_subset sub low)
   simp only [Pi.neg_apply,integral_neg,integral_const_mul] at b
+
+  unfold K at b
+  linarith only [b,s]
+
+include e in
+theorem Exhaustive.tail_of_sign (h : SmoothSolution γ M f a) (info : FiniteFisher γ (f 0))
+    (mom : HighMoment γ (f 0)) (sp : Rows.Spatial f T v)
+    (m : ∀ k, Rows.Joint (v k)) (cap : ∀ k, Cap (times T) volume (lift f (v k)) A)
+    (sign : D.nonnegativeTails l) :
+    ∀ᵐ t ∂volume.restrict (Ioc 0 T), levelEnergy f v n t ≤
+      ∫ s in Ioc t T, budget γ f a v n s := by
+  have tp := (D.positive 0).trans (D.lt 0)
+  refine growth_of_differential h info mom tp sp m cap ?_
+  let K := interactions γ f a n (v n) v
+  filter_upwards [e.differential_limit l h info mom sp m cap,sign] with t r s
   have pos : 0 ≤ -levelEnergy f v n t / 2 - ∫ x in Ioc t T, K x := by
     by_contra! bad
     obtain ⟨ε,hε,lε⟩ := exists_between (neg_pos.mpr bad)
     have z := r.eventually (gt_mem_nhds (show -levelEnergy f v n t / 2 -
       (∫ x in Ioc t T, K x) < -ε by linarith))
     exact (s ε hε) (z.mono fun _ hx => not_le.mpr hx)
-  linarith
+  exact pos
 
 theorem vanish_of_sign (h : SmoothSolution γ M f a) (info : FiniteFisher γ (f 0))
     (mom : HighMoment γ (f 0)) (tp : 0 < T) (sp : Rows.Spatial f T v)

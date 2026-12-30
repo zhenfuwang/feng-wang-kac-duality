@@ -108,14 +108,18 @@ theorem kernel_domain (γ : ℝ) (n : ℕ) (p : 0 < d) : Domain γ (K d : Config
   exact ⟨fun _ => 0,fun _ => 0,
     ⟨fun s => hasDerivAt_const s _,fun s => hasDerivAt_const s _,continuousAt_const⟩,by simp⟩
 
-theorem kernel_valid (γ : ℝ) (p : 0 < ε) (cut : Truncation χ) (n : ℕ)
-    (b : 0 < d) : (walk γ p cut n).Valid (K d) (fun x => ε * laplacian (K d) x) := by
+theorem kernel_valid_profile (γ : ℝ) (p : 0 < ε) (cut : Profile χ) (n : ℕ)
+    (b : 0 < d) : (walk_profile γ p cut n).Valid (K d) (fun x => ε * laplacian (K d) x) := by
   have z := valid γ p cut (K_smooth d) (kernel_dom n b) (kernel_domain γ n b)
   have y : regularized γ ε χ n (K d) = fun x => ε * laplacian (K d) x := by
     ext x
     rw [K_lap]
     exact Entropy.gaussian_generator _ _ _ _ _ _
   rwa [y] at z
+
+theorem kernel_valid (γ : ℝ) (p : 0 < ε) (cut : Truncation χ) (n : ℕ)
+    (b : 0 < d) : (walk γ p cut n).Valid (K d) (fun x => ε * laplacian (K d) x) :=
+  kernel_valid_profile γ p (cut : Profile χ) n b
 
 end KacLandau.Barrier.ViscousWalk
 end

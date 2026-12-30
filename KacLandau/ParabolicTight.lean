@@ -80,15 +80,21 @@ theorem exists_limit (c : S.Consistent (regularized γ ε χ n)) (t : ℝ) :
   exact ⟨q,fun x => (b x).2,l,(shells n).test_lim (F := q) l⟩
 
 /-- Construction for a fixed positive viscosity and arbitrary bounded initial density. -/
-theorem solution (p : 0 < ε) (cut : Truncation χ) (lo : -3 ≤ γ) (hi : γ ≤ 1)
+theorem solution_profile (p : 0 < ε) (cut : Profile χ) (lo : -3 ≤ γ) (hi : γ ≤ 1)
     (hp : 0 < M) (cap : ∀ᵐ x, P x ≤ M) :
     ∃ F : ℝ → PDF (Config n), (∀ t x, F t x ≤ M) ∧
       ∀ T : ℝ, 0 < T → IntegratedWeak (regularized γ ε χ n) T P F := by
   obtain ⟨s⟩ := Scheme.Start.exists_of_cap hp cap
-  have c := consistent γ p cut n lo hi
-  choose F l using exists_limit s (reversible γ p cut n) c
+  have c := consistent_profile γ p cut n lo hi
+  choose F l using exists_limit s (reversible_profile γ p cut n) c
   exact ⟨F,fun t => (l t).cap,fun T hT =>
     (integrated_iff hT (fun φ d k => (c φ d k).int')).mpr (c.weak l)⟩
+
+theorem solution (p : 0 < ε) (cut : Truncation χ) (lo : -3 ≤ γ) (hi : γ ≤ 1)
+    (hp : 0 < M) (cap : ∀ᵐ x, P x ≤ M) :
+    ∃ F : ℝ → PDF (Config n), (∀ t x, F t x ≤ M) ∧
+      ∀ T : ℝ, 0 < T → IntegratedWeak (regularized γ ε χ n) T P F :=
+  solution_profile p (cut : Profile χ) lo hi hp cap
 
 end KacLandau.Barrier.ViscousWalk
 end

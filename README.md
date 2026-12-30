@@ -4,7 +4,7 @@ Xuanrui Feng and Zhenfu Wang, [*Kac’s Program for the Landau Equation*](https:
 
 This repository formalizes the main results of §1.3 (pp. 8–10) in Lean 4 with Mathlib. The numbering agrees with [arXiv:2506.14309v2](https://arxiv.org/html/2506.14309v2#S1.SS3). The proofs cover all interaction exponents $-3\leq\gamma\leq1$ in three dimensions, including the Coulomb case $\gamma=-3$.
 
-For the particle SDE, correlation hierarchy and viscosity argument, see [the guide to the original proof](OriginalProof.md). It distinguishes the verified steps from the remaining analytic hypotheses.
+For the particle SDE, correlation hierarchy and viscosity argument, see [the guide to the original proof](OriginalProof.md). It records the distributional formulation, the terminal condition and the choice of regularization for each estimate.
 
 **Start with [Article.lean](KacLandau/Article.lean).** The theorem `KacLandau.paper` spells out the hypotheses and returns [`UniformChaos`](KacLandau/UniformResults.lean). All four limits hold uniformly in time on every finite interval $[0,T]$. For a prescribed weak solution, [Article.uniform_of_weak and Article.uniform_of_cb](KacLandau/ParticleRealization.lean) prove the same conclusions without a uniqueness hypothesis on the particle equations. The table gives the statements at a fixed time $t\in[0,T]$ and omits the namespace `KacLandau`.
 
@@ -30,10 +30,12 @@ This estimate concerns the mean absolute deviation of the log density per partic
 
 | Paper | Lean theorem | What the proof establishes |
 | --- | --- | --- |
+| Theorem 1.1 by the hierarchy | [`Article.theorem_1_1_hierarchy`](KacLandau/HierarchyDirectArticle.lean) | Integrating the finite order-zero equation and passing to the limit via Lemma 4.5 |
 | Theorem 1.1 by duality | [`Article.theorem_1_1_duality`](KacLandau/DualChaos.lean) | A direct proof at any positive final time using the squared deviation of the terminal statistic |
 | §2.1 | [`Duality.identity`](KacLandau/DualIdentity.lean) | The difference of product and marginal expectations as the time integral of the derivative of a backward pairing |
 | §2.1 | [`Reference.directed_cancellation`](KacLandau/DirectedCentering.lean) | Cancellation in each velocity variable of the paper’s nonsymmetric kernel $V_f$ |
 | Proposition 2.2 | [`Article.proposition_2_2`](KacLandau/Directed.lean) | Weighted space-time square integrability for $V_f(v,w)$ and $V_f(v,v)$, and time integrability of the spatial $L^2$ norm |
+| Proposition 2.3 | [`Article.proposition_2_3_hierarchy`](KacLandau/HierarchyIdentifyWeakStarArticle.lean) | Weak-star convergence of both rescaled correlations for the dual, with no particle ensemble as input |
 | Proposition 2.3 | [`Article.proposition_2_3`](KacLandau/Correlations.lean) | The spatial squared norms of $C_{N,1}$ and $N C_{N,2}$ tend to zero uniformly on $[0,T]$ for the constructed dual |
 | Proposition 2.3 | [`Article.proposition_2_3_weak_star`](KacLandau/CorrelationTests.lean) | Convergence of the time-integrated pairings against the tests specified by [`WeakStarZero`](KacLandau/WeakStar.lean) |
 | Lemma 2.4 | [`Cluster.lemma_2_4`](KacLandau/Cluster.lean) | The binomial $L^2$ bound from cluster inversion, centering, orthogonality and Parseval’s identity |
@@ -94,13 +96,17 @@ The [proof map](ProofMap.md) explains the argument. The probabilistic part draws
 
 The [section-by-section guide](OriginalProof.md) links the proofs to the corresponding displays in arXiv v2 and records the changes to the initial regularization, barrier and entropy coefficients.
 
-| Topic | Verified results | Remaining inputs |
+| Topic | Verified results | Scope |
 | --- | --- | --- |
-| §§2 and 4 | [Finite spatial identities](KacLandau/HierarchySpatial.lean), [fourteen tested limits](KacLandau/HierarchyIntegralTrace.lean), [traces](KacLandau/HierarchyRegularLimit.lean), [projection limits](KacLandau/HierarchyKernelLimits.lean) and [distributional uniqueness at every level and the projected sign](KacLandau/HierarchyPhysicalUniqueness.lean) | Identifying the rates of the extracted product tests with the [physical distributional equation](KacLandau/HierarchyPhysicalEquation.lean) on arbitrary compact spatial tests |
-| §1.2 | [Article.sde_exists](KacLandau/SDEMeshArticle.lean) constructs continuous particles and adapted antisymmetric Brownian drivers for bounded product data. It proves joint-past independence and convergence in probability of the ordered sums | No additional stochastic assumptions for bounded product data |
-| Appendix A | [Weak well-posedness](KacLandau/AppendixNextUnique.lean), [entropy dissipation](KacLandau/AppendixNextDissipation.lean), [strong viscosity convergence](KacLandau/ParabolicProduct.lean), [classical solutions for invariant data](KacLandau/ParabolicInvariant.lean) and [joint Fisher estimates](OriginalProof.md#joint-fisher-information) | General classical regularity for $n\ge2$ and full joint Fisher monotonicity for weak solutions with $\gamma\ne0$ |
+| §§2 and 4 | [Identification of extracted limits](KacLandau/HierarchyIdentifyLimit.lean), [direct gradient estimate](KacLandau/HierarchyDirectSign.lean), [the fourteen limits and strong terminal trace](KacLandau/HierarchyIdentifySequence.lean), [Proposition 2.3](KacLandau/HierarchyIdentifyWeakStarArticle.lean) and [Theorem 1.1](KacLandau/HierarchyDirectArticle.lean) | Symmetry is proved for the extracted limits. The argument uses the finite equations and the signed energy limit. |
+| §1.2 | [Article.sde_exists](KacLandau/SDEMeshArticle.lean) constructs continuous particles and adapted antisymmetric Brownian drivers, proves joint-past independence and identifies the ordered stochastic integrals | Bounded product data |
+| Appendix A | [Classical viscous solutions](KacLandau/ParabolicSpaceSolvability.lean), [entropy and dissipation](KacLandau/ParabolicSpaceLimit.lean), [product approximation](KacLandau/AppendixProductClassical.lean) and [joint Fisher monotonicity](KacLandau/JointFullWeak.lean) | All particle numbers and $-3\le\gamma\le1$. The Fisher result is for the weak master law with exchangeable initial data. |
 
-The kernel checks the dependencies of `Hierarchy.Bridge.regular_limit`, `projected_sequence`, `projection_limit`, `projected_energy_limit` and `energy_sequence` on the finite hierarchy. For `Hierarchy.Exchange.Physical.Distributional.unique` and `Distributional.differential`, it checks the source representation, coefficient extension, local chain rule, tensor transport, exchange estimate, boundary control and generating function argument. All seven checks exclude the concentration estimate. The separate construction in `Hierarchy.hierarchy_integrals` uses the collision-walk concentration estimate. [Article.all_positive_levels](KacLandau/HierarchyAllLevels.lean) proves strong decay of the binomially weighted correlations of the collision-walk dual, uniformly in time, for every choice of positive level as a function of the particle number.
+[Kernel replay](audit/Replay.lean) checks the hierarchy proof in stages. The identification of the extracted equation precedes uniqueness. The sign of the integrated differential term follows from the exchange cancellation and the diffusion estimate. Theorem 1.1 then uses uniqueness, the finite endpoint identity and all fourteen limits. These dependency checks exclude the concentration and variance arguments.
+
+For Fisher information, the proof uses a positive smooth angular frequency and identifies the same limiting weak law by uniqueness. [The cutoff discussion](OriginalProof.md#joint-fisher-information) explains why the logarithmic slope estimate does not apply to the paper’s cutoff at fixed viscosity. The proof of classical solvability and the entropy argument use the original cutoff.
+
+[Article.all_positive_levels](KacLandau/HierarchyAllLevels.lean) separately proves strong decay of the binomially weighted correlations of the collision-walk dual, uniformly in time, even when the positive level varies with the particle number.
 
 ## Building and checking the proofs
 
@@ -136,6 +142,6 @@ The default is two concurrent compilation jobs. To resume an interrupted check, 
 
 The project was checked using both `lake --no-cache build KacLandau` and the independent module build in `verify.py`. The kernel replays of the two builds agreed byte for byte. The [modular interface output](audit/statements.log) and [standalone output](audit/standalone.log) also agree byte for byte and show the hypotheses and conclusions printed by Lean.
 
-The [kernel replay](audit/kernel.log) covers 735 local modules and 10,001 distinct declarations, including 7,512 theorems. It separately checks 27 repeated proofs of identically named theorems. The dependency closures of the [481 audited theorems](audit/roots.txt) and of all local declarations use only `propext`, `Classical.choice` and `Quot.sound`. The checked declarations use no custom axioms or proof placeholders.
+The [kernel replay](audit/kernel.log) covers 892 local modules and 11,430 distinct declarations, including 8,672 theorems. It separately checks 36 repeated proofs of identically named theorems. The dependency closures of the [563 audited theorems](audit/roots.txt) and of all local declarations use only `propext`, `Classical.choice` and `Quot.sound`. The checked declarations use no custom axioms or proof placeholders.
 
 The [full report](audit/verification.json) records the toolchain, dependencies, compiler flags, source hashes and log hashes. The [input record](audit/inputs.json) includes the hashes of the arXiv source files. The recorded verification platform is macOS ARM64. No Linux container check is claimed.

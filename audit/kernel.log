@@ -588,7 +588,7 @@ REPLAY KacLandau.HierarchyKernelBounds 5
 RECHECK KacLandau.HierarchyKernelProjection KacLandau.Hierarchy.Bridge.System.project.congr_simp
 REPLAY KacLandau.HierarchyKernelProjection 2
 REPLAY KacLandau.HierarchyKernelDifferential 6
-REPLAY KacLandau.HierarchyKernelSign 5
+REPLAY KacLandau.HierarchyKernelSign 6
 REPLAY KacLandau.HierarchyKernelLimits 1
 REPLAY KacLandau.FisherCutoff 4
 REPLAY KacLandau.FisherSoft 15
@@ -649,7 +649,7 @@ REPLAY KacLandau.HierarchyChargeTensorPoint 7
 REPLAY KacLandau.HierarchyChargeTensorLocal 4
 REPLAY KacLandau.HierarchyChargeTensorIntegral 3
 REPLAY KacLandau.HierarchyChargeTensor 1
-REPLAY KacLandau.HierarchyChargeDistribution 17
+REPLAY KacLandau.HierarchyChargeDistribution 19
 REPLAY KacLandau.HierarchyChargeZero 6
 REPLAY KacLandau.HierarchyPhysicalPrice 2
 REPLAY KacLandau.HierarchyPhysicalDual 1
@@ -741,14 +741,14 @@ REPLAY KacLandau.ParabolicCompact 4
 REPLAY KacLandau.ParabolicTime 29
 REPLAY KacLandau.ParabolicTrace 9
 REPLAY KacLandau.ParabolicInvariant 12
-REPLAY KacLandau.ParabolicWalk 40
+REPLAY KacLandau.ParabolicWalk 64
 REPLAY KacLandau.ParabolicShift 2
 REPLAY KacLandau.ParabolicConsistency 43
-REPLAY KacLandau.ParabolicTight 5
-REPLAY KacLandau.ParabolicGaussian 8
+REPLAY KacLandau.ParabolicTight 6
+REPLAY KacLandau.ParabolicGaussian 9
 REPLAY KacLandau.ParabolicPath 17
-REPLAY KacLandau.ParabolicCompare 5
-REPLAY KacLandau.ParabolicBounds 4
+REPLAY KacLandau.ParabolicCompare 7
+REPLAY KacLandau.ParabolicBounds 5
 REPLAY KacLandau.ParabolicCore 4
 REPLAY KacLandau.ParabolicPowers 7
 REPLAY KacLandau.ParabolicInitial 6
@@ -759,15 +759,189 @@ REPLAY KacLandau.ParabolicUniform 6
 REPLAY KacLandau.ParabolicVariation 3
 REPLAY KacLandau.ParabolicConvergence 1
 REPLAY KacLandau.ParabolicProduct 4
+REPLAY KacLandau.JointFullDivide 2
+REPLAY KacLandau.JointFullWeight 30
+REPLAY KacLandau.JointFullGap 7
+REPLAY KacLandau.JointFullGapDeriv 3
+REPLAY KacLandau.JointFullTurn 22
+REPLAY KacLandau.JointFullConjugate 14
+REPLAY KacLandau.JointFullParity 9
+REPLAY KacLandau.JointFullSplit 10
+REPLAY KacLandau.JointFullSector 5
+REPLAY KacLandau.JointFullAlgebra 16
+REPLAY KacLandau.JointFullAngular 18
+REPLAY KacLandau.JointFullLog 9
+REPLAY KacLandau.JointFullCoercivity 6
+REPLAY KacLandau.JointFullCross 19
+REPLAY KacLandau.JointFullPair 9
+REPLAY KacLandau.JointFullCut 6
+REPLAY KacLandau.JointFullDiagonal 5
+REPLAY KacLandau.JointFullLocal 12
+REPLAY KacLandau.JointFullSum 7
+REPLAY KacLandau.JointFullDerivative 2
+REPLAY KacLandau.JointFullExchange 2
+REPLAY KacLandau.JointFullSmooth 3
+REPLAY KacLandau.JointFullRates 22
+REPLAY KacLandau.JointFullLocalRate 7
+REPLAY KacLandau.JointFullVariation 7
+REPLAY KacLandau.JointFullLoss 7
+REPLAY KacLandau.JointFullDirection 5
+REPLAY KacLandau.JointFullHeat 18
+REPLAY KacLandau.JointFullViscous 6
+REPLAY KacLandau.JointFullTrajectory 24
+REPLAY KacLandau.JointFullDuhamel 4
+REPLAY KacLandau.JointFullHeatMass 6
+REPLAY KacLandau.JointFullMonotone 5
+REPLAY KacLandau.ParabolicSpaceBasic 32
+REPLAY KacLandau.ParabolicSpaceEstimate 17
+REPLAY KacLandau.ParabolicSpaceMatrix 15
+REPLAY KacLandau.ParabolicSpaceExpansion 9
+REPLAY KacLandau.ParabolicSpaceOrder 12
+REPLAY KacLandau.ParabolicSpaceDifferentiate 4
+REPLAY KacLandau.ParabolicSpaceCut 5
+REPLAY KacLandau.ParabolicSpaceLocal 9
+REPLAY KacLandau.ParabolicSpaceRay 16
+REPLAY KacLandau.ParabolicSpaceFTC 14
+REPLAY KacLandau.ParabolicSpaceUniform 14
+REPLAY KacLandau.ParabolicSpaceEmbedding 9
+REPLAY KacLandau.ParabolicSpaceRepresentative 10
+REPLAY KacLandau.ParabolicSpaceChain 22
+REPLAY KacLandau.ParabolicSpaceGraph 5
+REPLAY KacLandau.ParabolicSpaceEvaluation 13
+REPLAY KacLandau.ParabolicSpacePositive 15
+REPLAY KacLandau.ParabolicSpaceTaylor 17
+REPLAY KacLandau.ParabolicSpaceDual 13
+REPLAY KacLandau.ParabolicSpaceRemainder 2
+REPLAY KacLandau.ParabolicSpaceSlope 3
+REPLAY KacLandau.ParabolicSpaceInterpolation 10
+REPLAY KacLandau.ParabolicSpaceInitial 6
+REPLAY KacLandau.ParabolicSpaceEnhanced 16
+REPLAY KacLandau.ParabolicSpaceClassical 2
+RECHECK KacLandau.ParabolicSpaceEquivariance KacLandau.Barrier.ViscousWalk.thermal.congr_simp
+RECHECK KacLandau.ParabolicSpaceEquivariance KacLandau.Barrier.ViscousWalk.thermal.eq_1
+RECHECK KacLandau.ParabolicSpaceEquivariance KacLandau.Barrier.ViscousWalk.axis.eq_1
+RECHECK KacLandau.ParabolicSpaceEquivariance KacLandau.Barrier.ViscousWalk.choices.eq_1
+RECHECK KacLandau.ParabolicSpaceEquivariance KacLandau.Barrier.ViscousWalk.rotation.eq_1
+REPLAY KacLandau.ParabolicSpaceEquivariance 7
+REPLAY KacLandau.ParabolicSpaceDensity 3
+REPLAY KacLandau.ParabolicSpaceGaussian 1
+REPLAY KacLandau.JointFullEnhanced 5
+REPLAY KacLandau.JointFullSoft 2
+REPLAY KacLandau.JointFullSoftProfile 22
+REPLAY KacLandau.JointFullSoftSlope 13
+REPLAY KacLandau.JointFullExistence 2
+REPLAY KacLandau.JointRecoveryFrequency 15
+REPLAY KacLandau.JointRecoveryGenerator 7
+REPLAY KacLandau.JointRecoveryCompact 6
+REPLAY KacLandau.JointRecoveryLimit 3
+REPLAY KacLandau.JointFullTransfer 3
+REPLAY KacLandau.JointRecoveryCutoff 12
+REPLAY KacLandau.JointRecoveryCore 15
+REPLAY KacLandau.JointRecoveryConvolution 9
+REPLAY KacLandau.JointRecoveryMixture 17
+REPLAY KacLandau.JointRecoveryInformation 12
+REPLAY KacLandau.JointRecoverySymmetry 6
+REPLAY KacLandau.JointFullWeak 3
+REPLAY KacLandau.JointFullArticle 6
+REPLAY KacLandau.JointRecoveryExact 10
+REPLAY KacLandau.JointRecoveryScores 14
+REPLAY KacLandau.JointRecoveryStrong 4
+REPLAY KacLandau.JointRecoveryRootParts 8
+REPLAY KacLandau.JointRecoveryRoot 4
+REPLAY KacLandau.AppendixJoint 1
+REPLAY KacLandau.ParabolicSpaceRough 12
+REPLAY KacLandau.ParabolicSpaceSolvability 3
+REPLAY KacLandau.ParabolicSpaceLimit 2
+REPLAY KacLandau.AppendixProductClassical 1
+REPLAY KacLandau.HierarchyIdentifyEquation 6
+REPLAY KacLandau.HierarchyDirectKernel 27
+REPLAY KacLandau.HierarchyDirectAverage 9
+REPLAY KacLandau.HierarchyDirectDensity 3
+REPLAY KacLandau.HierarchyDirectTime 9
+REPLAY KacLandau.HierarchyDirectRamp 6
+REPLAY KacLandau.HierarchyDirectEquation 6
+REPLAY KacLandau.HierarchyDirectSymmetry 4
+REPLAY KacLandau.HierarchyDirectVector 34
+REPLAY KacLandau.HierarchyDirectParts 22
+REPLAY KacLandau.HierarchyDirectCancel 14
+REPLAY KacLandau.HierarchyDirectYoung 6
+REPLAY KacLandau.HierarchyIdentifyMixed 3
+REPLAY KacLandau.HierarchyIdentifySlices 24
+REPLAY KacLandau.HierarchyIdentifyEdge 10
+REPLAY KacLandau.HierarchyIdentifyLabels 14
+REPLAY KacLandau.HierarchyIdentifySelect 4
+REPLAY KacLandau.HierarchyIdentifyPair 16
+REPLAY KacLandau.HierarchyIdentifyCharge 3
+REPLAY KacLandau.HierarchyDirectSlot 16
+REPLAY KacLandau.HierarchyDirectContinuity 7
+REPLAY KacLandau.HierarchyDirectRelabel 12
+REPLAY KacLandau.HierarchyDirectSource 9
+REPLAY KacLandau.HierarchyDirectTruncate 16
+REPLAY KacLandau.HierarchyDirectBoundary 9
+REPLAY KacLandau.HierarchyDirectThermal 9
+REPLAY KacLandau.HierarchyDirectSmoothSign 6
+REPLAY KacLandau.HierarchyDirectTransfer 3
+REPLAY KacLandau.HierarchyDirectWeakSign 3
+REPLAY KacLandau.HierarchyDirectBalance 4
+REPLAY KacLandau.HierarchyDirectBlock 5
+REPLAY KacLandau.HierarchyDirectHeat 2
+REPLAY KacLandau.HierarchyDirectDiscount 7
+REPLAY KacLandau.HierarchyDirectClipLimit 3
+REPLAY KacLandau.HierarchyDirectUpper 1
+REPLAY KacLandau.HierarchyDirectMajorant 7
+REPLAY KacLandau.HierarchyIdentifyIterate 3
+REPLAY KacLandau.HierarchyIdentifyAdjoint 3
+RECHECK KacLandau.HierarchyIdentifyExchange KacLandau.Hierarchy.Exchange.split.eq_1
+REPLAY KacLandau.HierarchyIdentifyExchange 12
+REPLAY KacLandau.HierarchyIdentifyShift 1
+REPLAY KacLandau.HierarchyIdentifyOuter 34
+RECHECK KacLandau.HierarchyIdentifyKeep KacLandau.Hierarchy.Exchange.Identify.kernel.eq_1
+REPLAY KacLandau.HierarchyIdentifyKeep 24
+REPLAY KacLandau.HierarchyIdentifyPoint 9
+REPLAY KacLandau.HierarchyIdentifyDiagonal 1
+RECHECK KacLandau.HierarchyIdentifyRow KacLandau.Hierarchy.Exchange.source.eq_1
+RECHECK KacLandau.HierarchyIdentifyRow KacLandau.Hierarchy.Exchange.single.eq_1
+REPLAY KacLandau.HierarchyIdentifyRow 6
+REPLAY KacLandau.HierarchyIdentifyTruncate 21
+REPLAY KacLandau.HierarchyIdentifyPass 5
+REPLAY KacLandau.HierarchyIdentifyConvergence 4
+REPLAY KacLandau.HierarchyIdentifyRate 10
+REPLAY KacLandau.HierarchyDirectAdjusted 2
+REPLAY KacLandau.HierarchyDirectRight 5
+REPLAY KacLandau.HierarchyDirectTail 3
+REPLAY KacLandau.HierarchyDirectSign 4
+REPLAY KacLandau.HierarchyIdentifyProduct 3
+REPLAY KacLandau.HierarchyIdentifyZeroth 2
+REPLAY KacLandau.HierarchyIdentifyLimit 3
+REPLAY KacLandau.HierarchyIdentifySequence 6
+REPLAY KacLandau.HierarchyDirectUnique 1
+REPLAY KacLandau.HierarchyDirectPlain 13
+REPLAY KacLandau.HierarchyDirectEndpoint 2
+REPLAY KacLandau.HierarchyDirectDual 2
+REPLAY KacLandau.HierarchyDirectArticle 1
+REPLAY KacLandau.HierarchyIdentifyWeakStar 22
+REPLAY KacLandau.HierarchyIdentifyWeakStarBound 9
+REPLAY KacLandau.HierarchyIdentifyWeakStarExtension 2
+REPLAY KacLandau.HierarchyIdentifyWeakStarLimit 2
+REPLAY KacLandau.HierarchyIdentifyWeakStarScale 5
+REPLAY KacLandau.HierarchyIdentifyWeakStarArticle 2
 REPLAY KacLandau 0
-HIERARCHY KacLandau.Hierarchy.Exchange.Physical.Distributional.unique local=2514 localized=yes concentration=no
-HIERARCHY KacLandau.Hierarchy.Exchange.Physical.Distributional.differential local=2801 localized=yes concentration=no
+HIERARCHY KacLandau.Hierarchy.Exchange.Physical.Distributional.unique local=2516 localized=yes concentration=no
+HIERARCHY KacLandau.Hierarchy.Exchange.Physical.Distributional.differential local=2803 localized=yes concentration=no
 HIERARCHY KacLandau.Hierarchy.Bridge.regular_limit local=2726 finite=yes concentration=no
 HIERARCHY KacLandau.Hierarchy.Bridge.projected_sequence local=2862 finite=yes concentration=no
 HIERARCHY KacLandau.Hierarchy.Bridge.projection_limit local=2889 finite=yes concentration=no
 HIERARCHY KacLandau.Hierarchy.Bridge.energy_sequence local=3081 finite=yes concentration=no
 HIERARCHY KacLandau.Hierarchy.Bridge.projected_energy_limit local=2981 finite=yes concentration=no
-TOTAL modules=735 declarations=10001 theorems=7512 excluded=0 entries=10028 repeated=27
-CLOSURE roots=481 local=7748 total=74861 axioms=[Quot.sound, Classical.choice, propext]
-CLOSURE roots=10001 local=10001 total=77395 axioms=[Quot.sound, Classical.choice, propext]
+HIERARCHY KacLandau.Hierarchy.Exchange.Physical.Direct.projected local=2958 direct-gradient=yes concentration=no
+HIERARCHY KacLandau.Hierarchy.Exchange.Physical.Direct.unique local=2726 direct-gradient=yes concentration=no
+HIERARCHY KacLandau.Hierarchy.Exchange.Identify.extracted local=3162 identified=yes uniqueness=no concentration=no
+HIERARCHY KacLandau.Hierarchy.Exchange.Identify.representative local=4172 direct-gradient=yes concentration=no
+HIERARCHY KacLandau.Article.proposition_2_3_hierarchy local=4031 direct-gradient=yes concentration=no
+HIERARCHY KacLandau.Article.theorem_1_1_hierarchy local=4393 direct-gradient=yes concentration=no
+APPENDIX KacLandau.Appendix.classical_entropy_limit local=1980 spatial-regularity=yes
+APPENDIX KacLandau.Appendix.product_classical local=2399 spatial-regularity=yes
+TOTAL modules=892 declarations=11430 theorems=8672 excluded=0 entries=11466 repeated=36
+CLOSURE roots=563 local=8911 total=76086 axioms=[Quot.sound, Classical.choice, propext]
+CLOSURE roots=11430 local=11430 total=78888 axioms=[Quot.sound, Classical.choice, propext]
 KERNEL REPLAY PASSED

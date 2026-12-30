@@ -57,10 +57,10 @@ theorem choose_between (l : Scheme.Limit a r t F)
       (integral_congr_ae e).trans F.mass⟩
   exact ⟨G,replace_limit l e (fun x => (y x).trans (k x)),fun x => ⟨j x,y x⟩⟩
 
-theorem gaussian_limits (p : 0 < ε) (cut : Truncation χ) (lo : -3 ≤ γ) (hi : γ ≤ 1)
+theorem gaussian_limits_profile (p : 0 < ε) (cut : Profile χ) (lo : -3 ≤ γ) (hi : γ ≤ 1)
     (cp : 0 < c) (b : ∀ x, c * Heat.law n x ≤ P x ∧ P x ≤ A * Heat.law n x) :
     ∃ (s : Scheme.Start P (A * C n)) (G : ℝ → PDF (Config n)), G 0 = P ∧
-      (∀ t, Scheme.Limit s (reversible γ p cut n) t (G t)) ∧
+      (∀ t, Scheme.Limit s (reversible_profile γ p cut n) t (G t)) ∧
       ∀ t ≥ 0, ∀ x, c * spread ε n t x ≤ G t x ∧ G t x ≤ A * spread ε n t x := by
   have ca : c ≤ A := le_of_mul_le_mul_right ((b 0).1.trans (b 0).2)
     (by rw [law_eq]; exact K_pos _ _)
@@ -68,9 +68,9 @@ theorem gaussian_limits (p : 0 < ε) (cut : Truncation χ) (lo : -3 ≤ γ) (hi 
   have k (t) (x : Config n) := mul_le_mul_of_nonneg_left (spread_cap p t x) ap.le
   have cap (x) : P x ≤ A * C n := (b x).2.trans (by simpa only [zero_width] using k 0 x)
   obtain ⟨s⟩ := Scheme.Start.exists_of_cap (mul_pos ap amplitude) (ae_of_all _ cap)
-  have a (t : ℝ) : ∃ G : PDF (Config n), Scheme.Limit s (reversible γ p cut n) t G ∧
+  have a (t : ℝ) : ∃ G : PDF (Config n), Scheme.Limit s (reversible_profile γ p cut n) t G ∧
       (t = 0 → G = P) ∧ (0 ≤ t → ∀ x, c * spread ε n t x ≤ G x ∧ G x ≤ A * spread ε n t x) := by
-    obtain ⟨F,l⟩ := exists_limit s (reversible γ p cut n) (consistent γ p cut n lo hi) t
+    obtain ⟨F,l⟩ := exists_limit s (reversible_profile γ p cut n) (consistent_profile γ p cut n lo hi) t
     rcases lt_trichotomy t 0 with h|h|h
     · exact ⟨F,l,fun e => (h.ne e).elim,fun e => (h.not_ge e).elim⟩
     · subst t
@@ -78,10 +78,17 @@ theorem gaussian_limits (p : 0 < ε) (cut : Truncation χ) (lo : -3 ≤ γ) (hi 
       exact ⟨P,replace_limit l (PDF.same e.symm) cap,fun _ => rfl,
         fun _ => by simpa only [zero_width] using b⟩
     obtain ⟨G,g,y⟩ := choose_between l (spread ε n t) (K_smooth _).continuous.measurable
-      cp ca (K_pos _) (k t) (sandwich p cut lo hi (ae_of_all _ b) h.le l)
+      cp ca (K_pos _) (k t) (sandwich_profile p cut lo hi (ae_of_all _ b) h.le l)
     exact ⟨G,g,fun e => (h.ne' e).elim,fun _ => y⟩
   choose G g i y using a
   exact ⟨s,G,i 0 rfl,g,y⟩
+
+theorem gaussian_limits (p : 0 < ε) (cut : Truncation χ) (lo : -3 ≤ γ) (hi : γ ≤ 1)
+    (cp : 0 < c) (b : ∀ x, c * Heat.law n x ≤ P x ∧ P x ≤ A * Heat.law n x) :
+    ∃ (s : Scheme.Start P (A * C n)) (G : ℝ → PDF (Config n)), G 0 = P ∧
+      (∀ t, Scheme.Limit s (reversible γ p cut n) t (G t)) ∧
+      ∀ t ≥ 0, ∀ x, c * spread ε n t x ≤ G t x ∧ G t x ≤ A * spread ε n t x :=
+  gaussian_limits_profile p (cut : Profile χ) lo hi cp b
 
 end KacLandau.Barrier.ViscousWalk
 end

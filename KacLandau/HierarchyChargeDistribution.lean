@@ -21,7 +21,9 @@ set_option maxHeartbeats 600000 in
 def Cylinder.patch (p : Cylinder γ T f a v n k s b) (h : SmoothSolution γ M f a)
     (mom : HighMoment γ (f 0)) (hs : 0 < s) (sb : s < b) (bt : b ≤ T) :
     Patch γ T f a v n k s b := by
-  obtain ⟨y,d,u⟩ := (larger (n+1) k).choose_spec
+  have y := (larger (n+1) k).choose_spec.1
+  have d := (larger (n+1) k).choose_spec.2.1
+  have u := (larger (n+1) k).choose_spec.2.2
   have q : ∀ᵐ z ∂space (n+1) T, active (densityTest f k s b) (densityTime f a k s b) z →
       hood (n+1) k =ᶠ[𝓝 z.2] fun _ => 1 :=
     ae_of_all _ fun z a' => u _ (active_support f a sb a').2
