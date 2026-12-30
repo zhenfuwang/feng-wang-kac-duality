@@ -106,6 +106,10 @@ The [section-by-section guide](OriginalProof.md) links the proofs to the corresp
 
 **At fixed positive viscosity the hard cutoff can increase joint Fisher information.** [Appendix.hard_cutoff_counterexample](KacLandau/HardCounterexample.lean) gives a positive classical solution with $N=2$, $\gamma=-3$ and smooth product data between Gaussian bounds. The one-particle density has mass one, zero momentum and kinetic energy three. For each $D>0$ and all sufficiently small $\varepsilon>0$, suitable data give $D I(F(0))<I(F(t))<\infty$ at some $0<t<\varepsilon$. The data may depend on $D$ and $\varepsilon$. See the [proof and exact scope](OriginalProof.md#fixed-positive-viscosity).
 
+**The formula printed in Appendix A also admits a fixed-input counterexample.** [Printed.fixed_input_counterexample](KacLandau/PrintedCounterexample.lean) keeps one smooth compactly supported $f_0$, one mollifier and one cutoff throughout the family. At $N=2$, $\gamma=-3$, one member has strictly increasing information between time zero and a time $0<t<\varepsilon_*$, with both values finite. Normalizing by the conserved mass preserves this inequality. The violating $\varepsilon_*$ can be chosen below any prescribed threshold, with $f_0$ and the cutoff allowed to depend on the threshold.
+
+For the formula as printed, [Printed.no_uniform_bound](KacLandau/PrintedCounterexample.lean) proves $I(F_\varepsilon(t))\to+\infty$ uniformly on each bounded time interval for **every** fixed input probability density and every $-3\le\gamma\le1$ at $N=2$. This uses the unnormalized mass. See the [quantifiers and proof](OriginalProof.md#one-fixed-input-for-the-printed-family).
+
 For the limiting weak master law, the [monotonicity proof](OriginalProof.md#joint-fisher-information) uses a positive smooth angular frequency and uniqueness. The proof of classical solvability and the entropy argument use the original cutoff.
 
 [Article.all_positive_levels](KacLandau/HierarchyAllLevels.lean) separately proves strong decay of the binomially weighted correlations of the collision-walk dual, uniformly in time, even when the positive level varies with the particle number.
@@ -144,6 +148,6 @@ The default is two concurrent compilation jobs. To resume an interrupted check, 
 
 The project was checked using both `lake --no-cache build KacLandau` and the independent module build in `verify.py`. The kernel replays of the two builds agreed byte for byte. The [modular interface output](audit/statements.log) and [standalone output](audit/standalone.log) also agree byte for byte and show the hypotheses and conclusions printed by Lean.
 
-The [kernel replay](audit/kernel.log) covers 920 local modules and 11,696 distinct declarations, including 8,911 theorems. It separately checks 47 repeated proofs of identically named theorems. The dependency closures of the [590 audited theorems](audit/roots.txt) and of all local declarations use only `propext`, `Classical.choice` and `Quot.sound`. The checked declarations use no custom axioms or proof placeholders.
+The [kernel replay](audit/kernel.log) covers 984 local modules and 12,478 distinct declarations, including 9,569 theorems. It separately checks 56 repeated proofs of identically named theorems. The dependency closures of the [606 audited theorems](audit/roots.txt) and of all local declarations use only `propext`, `Classical.choice` and `Quot.sound`. The checked declarations use no custom axioms or proof placeholders.
 
 The [full report](audit/verification.json) records the toolchain, dependencies, compiler flags, source hashes and log hashes. The [input record](audit/inputs.json) includes the hashes of the arXiv source files. The recorded verification platform is macOS ARM64. No Linux container check is claimed.

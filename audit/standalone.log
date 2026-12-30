@@ -2865,6 +2865,207 @@ KacLandau.Appendix.not_hard_cutoff_antitone :
                                   ∀ (x : Config 2),
                                     HasDerivAt (fun r => (F r).val x) (Hard.divergenceForm γ ε 2 (F t).val x) t) →
                                 AntitoneOn (fun t => (F t).jointFisher) (Icc 0 ε)
+KacLandau.Appendix.Printed.exists_core :
+  ∃ η κ A c,
+    ContDiff ℝ ∞ η.val ∧
+      HasCompactSupport η.val ∧
+        Function.support η.val ⊆ Metric.ball 0 1 ∧
+          (∀ (x y : Velocity), ‖x‖ = ‖y‖ → η.val x = η.val y) ∧
+            ContDiff ℝ ∞ κ ∧
+              HasCompactSupport κ ∧
+                (∀ (r : ℝ), κ r ∈ Icc 0 1) ∧
+                  1 ≤ A ∧
+                    0 < c ∧
+                      ∀ᶠ (ρ : ℝ) in 𝓝[>] 0,
+                        have b := ρ ^ 12;
+                        have ε := b ^ 6;
+                        ∃ p q P,
+                          ∃ (u : 0 < ε),
+                            ContDiff ℝ ∞ P.val ∧
+                              HasCompactSupport P.val ∧
+                                NormalEnergy P ∧
+                                  ∫ (v : Velocity), v ∂P.prob = 0 ∧
+                                    Appendix.Printed.Packet ρ ε A p q ∧
+                                      (∀ (x : Velocity),
+                                          p x + q x =
+                                            ε ^ 3 *
+                                              convolution P.val (HardScale.dilate u η).val (ContinuousLinearMap.mul ℝ ℝ)
+                                                volume (ε • x)) ∧
+                                        c ≤
+                                          ∫ (x : Config 2),
+                                            Appendix.Printed.prod (Appendix.Printed.full b ε p q) x *
+                                              Hard.quad κ (Hard.innerRamp (b ^ 2)) x
+KacLandau.Appendix.Printed.tail_bounds (A : ℝ) (a : 1 ≤ A) :
+  ∃ C > 0,
+    ∀ {b ε ρ : ℝ} {p q : Velocity → ℝ},
+      b ∈ Ioc 0 (1 / 2) →
+        0 < ε →
+          ε ≤ 1 →
+            ε ≤ ρ →
+              ε ^ 2 * A ≤ 1 →
+                Appendix.Printed.Packet ρ ε A p q →
+                  Integrable (Appendix.Printed.full b ε p q) volume ∧
+                    ∫ (x : Velocity), Appendix.Printed.full b ε p q x ≤ C * ε⁻¹ ^ 2 ∧
+                      (∀ (x : Velocity), Appendix.Printed.full b ε p q x ≤ p x + C * ε ^ 4) ∧
+                        ∀ (i : Axis),
+                          Integrable (Appendix.Printed.cost b ε p q i) volume ∧
+                            ∫ (x : Velocity), Appendix.Printed.cost b ε p q i x ≤ C * ε ^ 2
+KacLandau.Appendix.Printed.gain {κ : ℝ → ℝ} (d : ContDiff ℝ ∞ κ) (k : HasCompactSupport κ) {M c : ℝ} (p : 0 < M)
+  (q : 0 < c) :
+  ∃ A C R,
+    0 < A ∧
+      0 < C ∧
+        0 < R ∧
+          ∀ᶠ (b : ℝ) in 𝓝[>] 0,
+            ∀ (G : ℝ → Config 2 → ℝ),
+              Appendix.Printed.Evolution b (C / b) G →
+                (∀ t ∈ Icc 0 (C / b), ∀ (x : Config 2), G t x ≤ M) →
+                  c ≤ ∫ (x : Config 2), G 0 x * Hard.quad κ (Hard.innerRamp (b ^ 2)) x →
+                    ∃ t ∈ Ioc 0 (C / b),
+                      ∃ v,
+                        (∀ (x : Config 2), R < energy x → v.val x = 0) ∧
+                          A / b ^ 2 ≤ ∫ (x : Config 2), G t x * JointFisher.integrand v x
+KacLandau.Appendix.Printed.baseline_loss (A D K : ℝ) (a : 1 ≤ A) (d : 0 < D) (k : 2 * A + 2 ≤ K) :
+  ∃ C > 0,
+    ∀ {b ρ T : ℝ} {G : Appendix.Printed.Path} {R p q : Velocity → ℝ},
+      ρ ∈ Ioc 0 1 →
+        b ∈ Ioc 0 1 →
+          0 < T →
+            2 * (b ^ 6) ^ 2 * T ≤ 1 →
+              Appendix.Printed.Packet ρ (b ^ 6) A p q →
+                Appendix.Printed.Scaled b G →
+                  G 0 = Appendix.Printed.prod R →
+                    (∀ (x : Velocity), 0 < R x) →
+                      (∀ (x : Velocity), R x ≤ p x + D * (b ^ 6) ^ 4) →
+                        ∀ (w : JointFisher.Field 2),
+                          w.val = Appendix.Printed.base p K (b ^ 6) →
+                            ∀ t ∈ Icc 0 T,
+                              ∫ (x : Appendix.Printed.Plane), G 0 x * JointFisher.integrand w x ≤
+                                (∫ (x : Appendix.Printed.Plane), G t x * JointFisher.integrand w x) + C * T / ρ ^ 8
+KacLandau.Appendix.Printed.initial_gap (A D K : ℝ) (a : 1 ≤ A) (d : 0 < D) (k : 1 ≤ K) :
+  ∃ C > 0,
+    ∀ {ρ ε b : ℝ} {p q : Velocity → ℝ},
+      ρ ∈ Ioc 0 1 →
+        ε ∈ Ioc 0 1 →
+          b ∈ Ioc 0 1 →
+            ε ^ 2 * A ≤ 1 →
+              Appendix.Printed.Packet ρ ε A p q →
+                have R := Appendix.Printed.full b ε p q;
+                ContDiff ℝ ∞ R →
+                  (∀ (x : Velocity), 0 < R x) →
+                    Integrable R volume →
+                      ∫ (x : Velocity), R x ≤ D * ε⁻¹ ^ 2 →
+                        (∀ (x : Velocity), R x ≤ p x + D * ε ^ 4) →
+                          (∀ (i : Axis),
+                              Integrable (Appendix.Printed.cost b ε p q i) volume ∧
+                                ∫ (x : Velocity), Appendix.Printed.cost b ε p q i x ≤ D * ε ^ 2) →
+                            ∀ (w : JointFisher.Field 2),
+                              w.val = Appendix.Printed.base p K ε →
+                                Appendix.Printed.rawFisher (Appendix.Printed.prod R) ≤
+                                  ENNReal.ofReal
+                                    ((∫ (x : Config 2), Appendix.Printed.prod R x * JointFisher.integrand w x) +
+                                      C / ρ ^ 8)
+KacLandau.Appendix.Printed.scaled_increase {κ : ℝ → ℝ} (d : ContDiff ℝ ∞ κ) (k : HasCompactSupport κ) {A c : ℝ}
+  (a : 1 ≤ A) (u : 0 < c) :
+  ∀ᶠ (ρ : ℝ) in 𝓝[>] 0,
+    have b := ρ ^ 12;
+    have ε := b ^ 6;
+    b ∈ Ioc 0 1 ∧
+      ∀ {p q : Velocity → ℝ},
+        Appendix.Printed.Packet ρ ε A p q →
+          have R := Appendix.Printed.full b ε p q;
+          c ≤ ∫ (x : Config 2), Appendix.Printed.prod R x * Hard.quad κ (Hard.innerRamp (b ^ 2)) x →
+            ∃ G,
+              Appendix.Printed.Scaled b G ∧
+                G 0 = Appendix.Printed.prod R ∧
+                  ∃ t > 0, ε ^ 3 * t < ε ∧ Appendix.Printed.rawFisher (G 0) < Appendix.Printed.rawFisher (G t)
+KacLandau.Appendix.Printed.physical_increase {b t : ℝ} {P η : PDF Velocity} {k : Appendix.Printed.Kernel η}
+  {p q : Velocity → ℝ} {G F : Appendix.Printed.Path} (h : b ∈ Ioc 0 1) (s : 0 < b ^ 6)
+  (eq : ∀ (x : Velocity), p x + q x = (b ^ 6) ^ 3 * (Appendix.Printed.convolved k P s).val (b ^ 6 • x))
+  (u : Appendix.Printed.Scaled b G) (v : G 0 = Appendix.Printed.prod (Appendix.Printed.full b (b ^ 6) p q))
+  (f : Appendix.Printed.Flow (-3) (b ^ 6) (Appendix.Printed.step b) F)
+  (w : F 0 = Appendix.Printed.prod (Appendix.Printed.initial (Appendix.Printed.step b) P k s)) (t0 : 0 < t)
+  (inc : Appendix.Printed.rawFisher (G 0) < Appendix.Printed.rawFisher (G t)) :
+  (∀ t ≥ 0, ∀ (x : Appendix.Printed.Plane), 0 < F t x) ∧
+    ∃ r ∈ Ioo 0 ((b ^ 6) ^ 3 * t),
+      Appendix.Printed.rawFisher (F 0) < Appendix.Printed.rawFisher (F r) ∧ Appendix.Printed.rawFisher (F r) < ⊤
+KacLandau.Appendix.Printed.family_exists {η : PDF Velocity} {χ : ℝ → ℝ} {γ : ℝ} (lo : -3 ≤ γ) (hi : γ ≤ 1)
+  (c : Appendix.Printed.Cut χ) (P : PDF Velocity) (k : Appendix.Printed.Kernel η) :
+  ∃ U, Appendix.Printed.Family γ χ P k U
+KacLandau.Appendix.Printed.Family.diverges {η : PDF Velocity} {χ : ℝ → ℝ} {γ T : ℝ} {U : Appendix.Printed.Series}
+  {P : PDF Velocity} {k : Appendix.Printed.Kernel η} (f : Appendix.Printed.Family γ χ P k U)
+  (c : Appendix.Printed.Cut χ) (q : 0 < T) (L : ℝ) :
+  ∀ᶠ (ε : ℝ) in 𝓝[>] 0, ∀ (s : 0 < ε), ∀ t ∈ Icc 0 T, ENNReal.ofReal L < Appendix.Printed.rawFisher (U ε s t)
+KacLandau.Appendix.Printed.compact_fisher {P : PDF Velocity} (d : ContDiff ℝ ∞ P.val) (s : HasCompactSupport P.val)
+  (γ : ℝ) : FiniteFisher γ P
+KacLandau.Appendix.Printed.divergence_eq {χ : ℝ → ℝ} {n : ℕ} {ε : ℝ} {φ : Config n → ℝ} (γ : ℝ) (p : 0 < ε)
+  (c : Appendix.Printed.Cut χ) (d : ContDiff ℝ 2 φ) :
+  Appendix.Printed.divergenceForm γ ε χ n φ = Barrier.regularized γ ε χ n φ
+KacLandau.Appendix.Printed.Family.equation {γ : ℝ} {χ : ℝ → ℝ} {P η : PDF Velocity} {k : Appendix.Printed.Kernel η}
+  {U : Appendix.Printed.Series} (f : Appendix.Printed.Family γ χ P k U) (c : Appendix.Printed.Cut χ) (ε : ℝ)
+  (s : 0 < ε) :
+  U ε s 0 = Appendix.Printed.prod (Appendix.Printed.initial χ P k s) ∧
+    (∀ t > 0,
+        ∀ (x : Appendix.Printed.Plane),
+          HasDerivAt (fun r => U ε s r x) (Appendix.Printed.divergenceForm γ ε χ 2 (U ε s t) x) t) ∧
+      ∀ {T : ℝ} {G : Appendix.Printed.Path},
+        Barrier.ClassicalSolution γ ε χ T G →
+          G 0 = Appendix.Printed.prod (Appendix.Printed.initial χ P k s) → ∀ t ∈ Icc 0 T, G t = U ε s t
+KacLandau.Appendix.Printed.no_uniform_bound {γ : ℝ} (lo : -3 ≤ γ) (hi : γ ≤ 1) {χ : ℝ → ℝ} (c : Appendix.Printed.Cut χ)
+  (P : PDF Velocity) {η : PDF Velocity} (k : Appendix.Printed.Kernel η) :
+  (∃ U, Appendix.Printed.Family γ χ P k U) ∧
+    ∀ (U : Appendix.Printed.Series),
+      Appendix.Printed.Family γ χ P k U →
+        ∀ T > 0,
+          ∀ (L : ℝ),
+            ∀ᶠ (ε : ℝ) in 𝓝[>] 0, ∀ (s : 0 < ε), ∀ t ∈ Icc 0 T, ENNReal.ofReal L < Appendix.Printed.rawFisher (U ε s t)
+KacLandau.Appendix.Printed.witness :
+  ∃ η,
+    ∃ (k : Appendix.Printed.Kernel η),
+      ∀ δ > 0,
+        ∃ P χ,
+          ContDiff ℝ ∞ P.val ∧
+            HasCompactSupport P.val ∧
+              NormalEnergy P ∧
+                ∫ (v : Velocity), v ∂P.prob = 0 ∧
+                  Appendix.Printed.Cut χ ∧
+                    ∃ ε ∈ Ioo 0 δ,
+                      ∀ (s : 0 < ε) {F : Appendix.Printed.Path} (f : Appendix.Printed.Flow (-3) ε χ F),
+                        F 0 = Appendix.Printed.prod (Appendix.Printed.initial χ P k s) → Appendix.Printed.Rises f
+KacLandau.Appendix.Printed.Rises.integrals {χ : ℝ → ℝ} {ε : ℝ} {F : Appendix.Printed.Path}
+  {f : Appendix.Printed.Flow (-3) ε χ F} (h : Appendix.Printed.Rises f) :
+  ¬AntitoneOn (fun t => Appendix.Printed.rawFisher (F t)) (Icc 0 ε) ∧
+    ¬AntitoneOn (fun t => (f.pdf t).jointFisher) (Icc 0 ε) ∧
+      ∃ t ∈ Ioo 0 ε,
+        Integrable (Appendix.Printed.integrandI (F 0)) volume ∧
+          Integrable (Appendix.Printed.integrandI (F t)) volume ∧
+            ∫ (x : Appendix.Printed.Plane), Appendix.Printed.integrandI (F 0) x <
+              ∫ (x : Appendix.Printed.Plane), Appendix.Printed.integrandI (F t) x
+KacLandau.Appendix.Printed.fixed_input_counterexample :
+  ∃ η,
+    ∃ (k : Appendix.Printed.Kernel η),
+      ∀ δ > 0,
+        ∃ P χ,
+          ContDiff ℝ ∞ P.val ∧
+            HasCompactSupport P.val ∧
+              NormalEnergy P ∧
+                ∫ (v : Velocity), v ∂P.prob = 0 ∧
+                  (∀ (γ : ℝ), FiniteFisher γ P ∧ HighMoment γ P) ∧
+                    Appendix.Printed.Cut χ ∧
+                      (∃ U, Appendix.Printed.Family (-3) χ P k U) ∧
+                        ∃ ε ∈ Ioo 0 δ,
+                          ∀ (s : 0 < ε) (U : Appendix.Printed.Series) (f : Appendix.Printed.Family (-3) χ P k U),
+                            Appendix.Printed.Rises ⋯ ∧
+                              (∃ t ∈ Ioo 0 ε,
+                                  Integrable (Appendix.Printed.integrandI (U ε s 0)) volume ∧
+                                    Integrable (Appendix.Printed.integrandI (U ε s t)) volume ∧
+                                      ∫ (x : Appendix.Printed.Plane), Appendix.Printed.integrandI (U ε s 0) x <
+                                        ∫ (x : Appendix.Printed.Plane), Appendix.Printed.integrandI (U ε s t) x) ∧
+                                ∀ T > 0,
+                                  ∀ (L : ℝ),
+                                    ∀ᶠ (r : ℝ) in 𝓝[>] 0,
+                                      ∀ (u : 0 < r),
+                                        ∀ t ∈ Icc 0 T, ENNReal.ofReal L < Appendix.Printed.rawFisher (U r u t)
 'KacLandau.paper' depends on axioms: [propext, Classical.choice, Quot.sound]
 'KacLandau.Article.bounded_tests' depends on axioms: [propext, Classical.choice, Quot.sound]
 'KacLandau.Article.sqrt_version' depends on axioms: [propext, Classical.choice, Quot.sound]
@@ -3477,3 +3678,19 @@ KacLandau.Appendix.not_hard_cutoff_antitone :
 'KacLandau.Appendix.hard_cutoff_amplification' depends on axioms: [propext, Classical.choice, Quot.sound]
 'KacLandau.Appendix.hard_cutoff_counterexample' depends on axioms: [propext, Classical.choice, Quot.sound]
 'KacLandau.Appendix.not_hard_cutoff_antitone' depends on axioms: [propext, Classical.choice, Quot.sound]
+'KacLandau.Appendix.Printed.exists_core' depends on axioms: [propext, Classical.choice, Quot.sound]
+'KacLandau.Appendix.Printed.tail_bounds' depends on axioms: [propext, Classical.choice, Quot.sound]
+'KacLandau.Appendix.Printed.gain' depends on axioms: [propext, Classical.choice, Quot.sound]
+'KacLandau.Appendix.Printed.baseline_loss' depends on axioms: [propext, Classical.choice, Quot.sound]
+'KacLandau.Appendix.Printed.initial_gap' depends on axioms: [propext, Classical.choice, Quot.sound]
+'KacLandau.Appendix.Printed.scaled_increase' depends on axioms: [propext, Classical.choice, Quot.sound]
+'KacLandau.Appendix.Printed.physical_increase' depends on axioms: [propext, Classical.choice, Quot.sound]
+'KacLandau.Appendix.Printed.family_exists' depends on axioms: [propext, Classical.choice, Quot.sound]
+'KacLandau.Appendix.Printed.Family.diverges' depends on axioms: [propext, Classical.choice, Quot.sound]
+'KacLandau.Appendix.Printed.compact_fisher' depends on axioms: [propext, Classical.choice, Quot.sound]
+'KacLandau.Appendix.Printed.divergence_eq' depends on axioms: [propext, Classical.choice, Quot.sound]
+'KacLandau.Appendix.Printed.Family.equation' depends on axioms: [propext, Classical.choice, Quot.sound]
+'KacLandau.Appendix.Printed.no_uniform_bound' depends on axioms: [propext, Classical.choice, Quot.sound]
+'KacLandau.Appendix.Printed.witness' depends on axioms: [propext, Classical.choice, Quot.sound]
+'KacLandau.Appendix.Printed.Rises.integrals' depends on axioms: [propext, Classical.choice, Quot.sound]
+'KacLandau.Appendix.Printed.fixed_input_counterexample' depends on axioms: [propext, Classical.choice, Quot.sound]

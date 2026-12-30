@@ -53,6 +53,15 @@ $$
 
 The [radial derivative cancels](KacLandau/HardFlux.lean) by transversality. [Appendix.hard_cutoff_counterexample](KacLandau/HardCounterexample.lean) proves strict growth of joint Fisher information for this operator at $N=2$, $\gamma=-3$. The [proof guide](OriginalProof.md#fixed-positive-viscosity) gives the order of the choices of layer thickness, observation time, viscosity and initial data.
 
+For the specific family printed in Appendix A, [Printed.Family](KacLandau/PrintedFamily.lean) fixes the input, mollifier and cutoff across all viscosities. [Printed.Family.equation](KacLandau/PrintedCounterexample.lean) gives the divergence equation and classical uniqueness. The two Fisher estimates use different tests.
+
+| Claim at $N=2$ | Lean argument |
+| --- | --- |
+| The unnormalized information diverges uniformly on $[0,T]$ for every fixed input and all $\gamma\in[-3,1]$. | [Printed.uniform_divergence](KacLandau/PrintedVirial.lean) propagates an energy-dependent test using only the viscosity and conserved mass. |
+| At $\gamma=-3$ one fixed family contains a member with strict growth at finite information. | [Printed.scaled_increase](KacLandau/PrintedIncrease.lean) combines the [angular gain](KacLandau/PrintedJump.lean) with the [initial score estimate](KacLandau/PrintedGap.lean) and [loss bound](KacLandau/PrintedBaseline.lean). [Printed.witness](KacLandau/PrintedWitness.lean) transfers it to physical variables. |
+
+[Printed.fixed_input_counterexample](KacLandau/PrintedCounterexample.lean) gives both conclusions for the same family. [Printed.Rises.integrals](KacLandau/PrintedWitness.lean) also proves failure of time monotonicity after normalization by the conserved mass. See the [proof and quantifiers](OriginalProof.md#one-fixed-input-for-the-printed-family).
+
 ## Construction of particle solutions and the role of uniqueness
 
 [Rotation.lean](KacLandau/Rotation.lean) and [Collision.lean](KacLandau/Collision.lean) show that the collision maps are invertible and preserve Lebesgue measure and total energy. For $r_m=1/(m+1)$, rotations by $\pm r_m$ give a centered second difference. The collision frequency is truncated at $\min(m+1,|v_i-v_j|^\gamma)$. [Schedule.lean](KacLandau/Schedule.lean) chooses the time step so that each step is a positive averaging operator preserving constants. [Reversible.lean](KacLandau/Reversible.lean) establishes duality between the backward evolution of tests and the forward evolution of densities.

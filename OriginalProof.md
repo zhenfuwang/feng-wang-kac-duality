@@ -299,7 +299,7 @@ $$
 
 The viscosity and the cutoff radius both equal $\varepsilon$ for the entire trajectory. The initial factor $Q$ has zero mean and $\int |v|^2 Q(v)\,dv=3$. It lies between two positive multiples of the standard Maxwellian. It has finite weighted Fisher information and the required high moments for every exponent in the paper. Taking $D=1$, [Appendix.hard_cutoff_counterexample](KacLandau/HardCounterexample.lean) compares ordinary integrals and gives the pointwise equation in divergence form. The theorem `Appendix.not_hard_cutoff_antitone` refutes the proposed universal bound over $[-3,1]$.
 
-The datum may depend on $D$ and $\varepsilon$. This is a counterexample for the equation on smooth product data. The proof does not prescribe one common $f_0$ and the [printed formula for every initial approximation](#initial-density). It leaves open a uniform estimate for a given approximating family. The paper invokes a uniform Fisher bound at the regularized stage and states monotonicity for the limiting weak solution. The latter result stands.
+The datum in this amplification theorem may depend on $D$ and $\varepsilon$. The [fixed-input construction](#one-fixed-input-for-the-printed-family) below treats the exact printed approximation. The paper invokes a uniform Fisher bound at the regularized stage and states monotonicity for the limiting weak solution. The latter result stands.
 
 #### Proof of the counterexample
 
@@ -320,3 +320,74 @@ The datum may depend on $D$ and $\varepsilon$. This is a counterexample for the 
 5. **Impose the exact normalization.** Denote the three-bump law by $P$ and its dilation by a factor $L$ by $P_L$. In cutoff units take $(1-\delta)P+\delta P_L$. For sufficiently small $\varepsilon$ one can [choose $L\ge1$](KacLandau/HardNormal.lean) so that after dilation by $\varepsilon$ the energy is exactly three. In physical variables mix the resulting density with the standard Maxwellian, again with weight $\delta$. Evenness preserves zero mean. Take the tensor square only after both mixtures. It retains [at least $(1-\delta)^4$](KacLandau/HardPerturb.lean) of the original product density in cutoff units. With $h$ fixed, a small enough $\delta$ keeps the inner pairing above $3c/4$, uniformly in both scales. This gives the [normalized positive data](KacLandau/HardBalanced.lean).
 
 6. **Find the discrepancy at a finite time.** Take $\psi$ with $L_0\psi=\phi_+$. Choose $T$ so large that $2\|\psi\|_\infty<Tc/8$. The integrated equation for $\psi$ gives a time $0<\tau\le T$ with generator pairing below $c/8$. For all sufficiently small positive $\varepsilon$, the heat error $\varepsilon^2\|\Delta\psi\|_\infty$ is below $c/8$. The inner pairing changes by at most $\varepsilon^2 T\|\Delta\phi_-\|_\infty<c/4$. At this same time the inner pairing exceeds $c/2$ and the outer pairing is below $c/4$. These [time estimates](KacLandau/HardPairings.lean) require no limiting law. The [maximum principle and rescaling](KacLandau/HardAmplification.lean) apply the previous step and return to physical time. Finally [the entropy balance and continuity of one strict variational test](KacLandau/HardAngularThermal.lean) give an earlier positive time with the same strict increase and finite information.
+
+### One fixed input for the printed family
+
+Let $N=2$ and take the regularization displayed in Appendix A of [arXiv v2](https://arxiv.org/html/2506.14309v2#A1). Write $E(x)=|x_1|^2+|x_2|^2$ and use the full six-dimensional gradient. The Lean objects [initial and Family](KacLandau/PrintedFamily.lean) prescribe
+
+$$
+\begin{aligned}
+g_\varepsilon(v)&=(f_0*\eta_\varepsilon)(v),\qquad
+\eta_\varepsilon(v)=\varepsilon^{-3}\eta(v/\varepsilon),\\
+f_{0,\varepsilon}(v)&=(g_\varepsilon(v)+\varepsilon)
+  \big[1-\chi(\varepsilon |v|)+\chi(\varepsilon |v|)e^{-|v|^2}\big],\\
+F_\varepsilon(0)&= f_{0,\varepsilon}^{\otimes 2},\qquad
+I(F)=\int_{\mathbb R^6}\frac{|\nabla F|^2}{F}.
+\end{aligned}
+$$
+
+The same $f_0,\chi,\eta$ occur at every $\varepsilon>0$. The operator multiplies the Landau matrix by $\chi(|v-w|/\varepsilon)$ and adds $\varepsilon\Delta$. [Family.equation](KacLandau/PrintedCounterexample.lean) verifies the [divergence form](KacLandau/PrintedDivergence.lean), including the diagonal, and uniqueness among bounded classical solutions on each finite time interval.
+
+Two statements require separate arguments.
+
+* **Uniform bound.** For every input probability density, every admissible cutoff and mollifier, every $-3\le\gamma\le1$ and every $T>0$, [no_uniform_bound](KacLandau/PrintedCounterexample.lean) constructs the family and proves
+  $$
+  \inf_{0\le t\le T} I(F_\varepsilon(t))\longrightarrow+\infty
+  \qquad(\varepsilon\downarrow0).
+  $$
+  This concerns the displayed mass. Dividing by that mass changes the bound.
+* **Time monotonicity.** Take $\gamma=-3$. [fixed_input_counterexample](KacLandau/PrintedCounterexample.lean) gives a radial smooth nonnegative unit-mass mollifier supported inside the unit ball. For every $\delta>0$ one can choose a smooth compactly supported probability density $f_0$ and an admissible cutoff $\chi$ such that, for some $0<\varepsilon_*<\delta$ and $0<t<\varepsilon_*$,
+  $$
+  I(F_{\varepsilon_*}(0))<I(F_{\varepsilon_*}(t))<\infty.
+  $$
+  The density $f_0$ has zero mean, energy three, [finite weighted Fisher information and all polynomial moments](KacLandau/PrintedAdmissible.lean). The comparison uses [finite ordinary integrals](KacLandau/PrintedWitness.lean) of the same positive solution. Its mass is constant in time, so strict growth also holds for the normalized joint probability law. The input and cutoff may depend on $\delta$. The proof gives one violating member of a fixed family. It leaves open whether a single choice has violations at infinitely many viscosities tending to zero.
+
+#### Why the information diverges
+
+Write $Z_\varepsilon=\int f_{0,\varepsilon}$. The printed background gives $Z_\varepsilon\ge |B_1|\varepsilon^{-2}$. For a compactly supported field $V$, integration by parts gives
+
+$$
+I(F)\ge \int F(2\operatorname{div}V-|V|^2).
+$$
+
+Use [the field](KacLandau/PrintedLowerField.lean) $V(x)=\varepsilon^2 x\,\beta(\varepsilon^2 E(x))$, with $\beta=1$ on $[0,10]$ and zero above $11$. Its payoff is $\varepsilon^2 W(\varepsilon^2 E)$ with $W\ge4$ on $[0,8]$. Outside this last region some particle has $|v|>2/\varepsilon$, where the Gaussian factor applies. The [tail estimate](KacLandau/PrintedLowerTest.lean) gives initial payoff at least $\varepsilon^2 Z_\varepsilon^2$ for small $\varepsilon$. The collision term kills every function of $E$. The heat term changes the pairing by at most $C T\varepsilon^5 Z_\varepsilon^2$ on $[0,T]$. Thus [the propagated estimate](KacLandau/PrintedVirial.lean) gives the lower bound $|B_1|^2/(2\varepsilon^2)$ for all sufficiently small $\varepsilon$.
+
+#### How strict growth survives the background
+
+The approximation affects pairs in which one particle lies in a narrow packet and its partner lies in the extended background. Their initial information can be large. A local angular test alone would miss this contribution. The proof retains it with a second field supported away from the angular test.
+
+1. **Choose the family.** Pick a small auxiliary $\rho>0$ and put $b=\rho^{12}$, $\varepsilon_*=b^6$. Let $S$ be the smooth transition from zero to one on $[0,1]$ and $R=1-(1-S)^2$. The [profile](KacLandau/PrintedJumpProfile.lean)
+   $$
+   \chi(r)= b R(8(r-1)/b^2)+(1-b)R(2r-3)
+   $$
+   vanishes through $1$, equals $b$ from $1+b^2/8$ to $3/2$, and equals one from $2$ on. Each derivative has a [finite bound](KacLandau/PrintedJumpBounds.lean). In units of $\varepsilon_*$ use a [symmetric seed](KacLandau/PrintedCoreSeed.lean) of three packets centered at $0,\pm e_1$. Mix in a dilated copy with weight $\varepsilon_*^8$, choosing its dilation so that the [physical density](KacLandau/PrintedCorePhysical.lean) has energy three. This defines $f_0$. Keep this choice and the profile fixed when forming every $f_{0,\varepsilon}$.
+
+2. **Rescale the chosen member.** In the rest of the argument write $\varepsilon=\varepsilon_*$. With $G(\tau,x)=\varepsilon^6 F_\varepsilon(\varepsilon^3\tau,\varepsilon x)$ the viscosity becomes $\varepsilon^2$. The scaled initial factor is exactly
+   $$
+   (p(x)+q(x)+\varepsilon^4)
+   [1-\chi(\varepsilon^2 |x|)+\chi(\varepsilon^2 |x|)e^{-\varepsilon^2 |x|^2}],
+   $$
+   where $p$ and $q$ are the [convolutions of the two components](KacLandau/PrintedCore.lean), including their mixture weights. The [transfer identity](KacLandau/PrintedTransfer.lean) is $I(G(\tau))=\varepsilon^2 I(F_\varepsilon(\varepsilon^3\tau))$.
+
+3. **Separate the two angular pairings.** Use the degree-two mode from the preceding proof with inner and outer ramps in $s=|x_1-x_2|^2$ of width $b^2$. The [initial inner pairing](KacLandau/PrintedCoreTrace.lean) is bounded below by a positive constant. The collision generator kills the inner test. On the outer ramp it maps a [suitable primitive](KacLandau/PrintedJumpOperator.lean) to $b$ times the outer test. The heat error in the inner pairing over $[0,C/b]$ is $O(b^7)$. Integrating the primitive equation yields a [time of separation](KacLandau/PrintedJumpTime.lean) in that interval. The discrepancy gives a compact field with [Fisher payoff](KacLandau/PrintedJump.lean) at least $H/b^2$ for some $H>0$.
+
+4. **Retain the other pairs.** For particle $i$ use the field $-\nabla p(x_i)/(p(x_i)+\varepsilon^4)$ times a [smooth mask](KacLandau/PrintedBase.lean) on the other particle $j$. The mask vanishes for $|x_j|\le K$ and $\varepsilon^2|x_j|\ge3$, and equals one for $|x_j|\ge K+1$ and $\varepsilon^2|x_j|\le2$. Choose $K$ large enough that this field vanishes on the support of the angular field. Completing the square and using the [relative score bound](KacLandau/PrintedTail.lean) gives an [initial deficit](KacLandau/PrintedGap.lean) at most $M/\rho^8$.
+
+5. **Control the change in this second payoff.** The [derivative bounds](KacLandau/PrintedJet.lean) through order three of the approximate score control two derivatives of its scalar payoff. On its support the Coulomb coefficients give a [generator estimate](KacLandau/PrintedLossPoint.lean) of order $\rho^{-8}(\varepsilon^2+|x_j|^{-1})$. The solution is bounded by a [Gaussian plus a constant of order $\varepsilon^4$](KacLandau/PrintedLossBarrier.lean). The spatial integral of the generator bound over the support costs $O(\varepsilon^{-4}\rho^{-8})$, so the constant part contributes only $O(\rho^{-8})$. The [weak equation](KacLandau/PrintedBaseline.lean) bounds the loss up to time $C/b$ by $LC/(b\rho^8)$.
+
+6. **Compare at the same time.** Disjoint support makes the quadratic penalties additive. The [net gain](KacLandau/PrintedIncrease.lean) is strictly positive for small $\rho$ since
+   $$
+   \frac{M}{\rho^8}+\frac{LC}{b\rho^8}<\frac{H}{b^2},
+   \qquad b=\rho^{12}.
+   $$
+   [Physical time](KacLandau/PrintedPhysical.lean) is then less than $\varepsilon_*$. Positivity follows from Gaussian comparison. Entropy dissipation and continuity of the strict test give an [earlier time with finite information](KacLandau/PrintedTransferFinite.lean).

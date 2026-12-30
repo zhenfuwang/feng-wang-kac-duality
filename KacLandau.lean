@@ -31,5 +31,7 @@ import KacLandau.AppendixProductClassical
 import KacLandau.HierarchyDirectArticle
 import KacLandau.HierarchyIdentifyWeakStarArticle
 import KacLandau.HardCounterexample
+import KacLandau.PrintedCounterexample
+import KacLandau.PrintedLower
 
 /-! # Kac's program for the Landau equation, ARMA 250, Article 72 (2026) -/

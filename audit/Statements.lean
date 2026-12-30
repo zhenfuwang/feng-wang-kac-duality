@@ -363,6 +363,23 @@ open scoped Topology ContDiff
 #check KacLandau.Appendix.hard_cutoff_counterexample
 #check KacLandau.Appendix.not_hard_cutoff_antitone
 
+#check KacLandau.Appendix.Printed.exists_core
+#check KacLandau.Appendix.Printed.tail_bounds
+#check KacLandau.Appendix.Printed.gain
+#check KacLandau.Appendix.Printed.baseline_loss
+#check KacLandau.Appendix.Printed.initial_gap
+#check KacLandau.Appendix.Printed.scaled_increase
+#check KacLandau.Appendix.Printed.physical_increase
+#check KacLandau.Appendix.Printed.family_exists
+#check KacLandau.Appendix.Printed.Family.diverges
+#check KacLandau.Appendix.Printed.compact_fisher
+#check KacLandau.Appendix.Printed.divergence_eq
+#check KacLandau.Appendix.Printed.Family.equation
+#check KacLandau.Appendix.Printed.no_uniform_bound
+#check KacLandau.Appendix.Printed.witness
+#check KacLandau.Appendix.Printed.Rises.integrals
+#check KacLandau.Appendix.Printed.fixed_input_counterexample
+
 #print axioms KacLandau.paper
 #print axioms KacLandau.Article.bounded_tests
 #print axioms KacLandau.Article.sqrt_version
@@ -959,6 +976,23 @@ open scoped Topology ContDiff
 #print axioms KacLandau.Appendix.hard_cutoff_amplification
 #print axioms KacLandau.Appendix.hard_cutoff_counterexample
 #print axioms KacLandau.Appendix.not_hard_cutoff_antitone
+
+#print axioms KacLandau.Appendix.Printed.exists_core
+#print axioms KacLandau.Appendix.Printed.tail_bounds
+#print axioms KacLandau.Appendix.Printed.gain
+#print axioms KacLandau.Appendix.Printed.baseline_loss
+#print axioms KacLandau.Appendix.Printed.initial_gap
+#print axioms KacLandau.Appendix.Printed.scaled_increase
+#print axioms KacLandau.Appendix.Printed.physical_increase
+#print axioms KacLandau.Appendix.Printed.family_exists
+#print axioms KacLandau.Appendix.Printed.Family.diverges
+#print axioms KacLandau.Appendix.Printed.compact_fisher
+#print axioms KacLandau.Appendix.Printed.divergence_eq
+#print axioms KacLandau.Appendix.Printed.Family.equation
+#print axioms KacLandau.Appendix.Printed.no_uniform_bound
+#print axioms KacLandau.Appendix.Printed.witness
+#print axioms KacLandau.Appendix.Printed.Rises.integrals
+#print axioms KacLandau.Appendix.Printed.fixed_input_counterexample
 
 section
 open KacLandau.Article
