@@ -1431,6 +1431,550 @@ KacLandau.Hierarchy.Bridge.projected_energy_limit {γ M T : ℝ} {f : Curve} {a 
                                           (𝓝
                                             (-Hierarchy.levelEnergy f v n t / 2 -
                                               ∫ (s : ℝ) in Ioc t T, Hierarchy.Bridge.interactions γ f a n (v n) v s))
+KacLandau.Spatial.mixed_raw_marginal {γ : ℝ} {f : Velocity → ℝ} (h : Spatial γ f) (g : Velocity → ℝ) (v : Velocity) :
+  ∫ (w : Velocity), mixedRaw γ g f v w = contract (aBar γ f v) (hess g v) - cBar γ f v * g v
+KacLandau.PDF.jointFisher_eq_score {n : ℕ} {P : PDF (Config n)} (h : ContDiff ℝ 2 P.val) :
+  P.jointFisher = ∫⁻ (x : Config n), ENNReal.ofReal (∑ i, (JointFisher.derivative P i x / P.val x) ^ 2) ∂P.prob
+KacLandau.JointFisher.finite_iff {n : ℕ} {P : PDF (Config n)} : P.jointFisher ≠ ⊤ ↔ ∃ w, JointFisher.WeakScore P w
+KacLandau.InitialScore.tensor_jointFisher {γ : ℝ} {R : PDF Velocity} {p : Velocity → Vec} (h : InitialScore γ R p)
+  (n : ℕ) : (R.tensor n).jointFisher = ENNReal.ofReal (↑n * ∫ (v : Velocity), vecSq (p v) ∂R.prob)
+KacLandau.IntegratedWeak.jointFisher_antitone {n : ℕ} {T : ℝ} {P : PDF (Config n)} {F : ℝ → PDF (Config n)}
+  (a : IntegratedWeak (landauMaster 0 n) T P F) : AntitoneOn (fun t => (F t).jointFisher) (Icc 0 T)
+KacLandau.IntegratedWeak.jointScore_bound {n : ℕ} {T t : ℝ} {P : PDF (Config n)} {F : ℝ → PDF (Config n)}
+  (a : IntegratedWeak (landauMaster 0 n) T P F) (b : P.jointFisher ≠ ⊤) (ht : t ∈ Icc 0 T) :
+  ∃ w, JointFisher.WeakScore (F t) w ∧ ∫ (x : Config n), ‖↑↑w x‖ ^ 2 ∂(F t).prob ≤ P.jointFisher.toReal
+KacLandau.IntegratedWeak.tensor_jointScore {n : ℕ} {T t : ℝ} {F : ℝ → PDF (Config n)} {δ : ℝ} {R : PDF Velocity}
+  {p : Velocity → Vec} (a : IntegratedWeak (landauMaster 0 n) T (R.tensor n) F) (h : InitialScore δ R p)
+  (ht : t ∈ Icc 0 T) :
+  ∃ w,
+    JointFisher.WeakScore (F t) w ∧
+      ∫ (x : Config n), ‖↑↑w x‖ ^ 2 ∂(F t).prob ≤ ↑n * ∫ (v : Velocity), vecSq (p v) ∂R.prob
+KacLandau.IntegratedWeak.shiftFisher_antitone {n : ℕ} {T : ℝ} {P : PDF (Config n)} {F : ℝ → PDF (Config n)} {γ : ℝ}
+  (u : Velocity) (a : IntegratedWeak (landauMaster γ n) T P F) (lo : -3 ≤ γ) (hi : γ ≤ 1) :
+  AntitoneOn (fun t => (F t).shiftFisher u) (Icc 0 T)
+KacLandau.IntegratedWeak.common_score {n : ℕ} {T t : ℝ} {F : ℝ → PDF (Config n)} {γ δ : ℝ} {R : PDF Velocity}
+  {p : Velocity → Vec} (a : IntegratedWeak (landauMaster γ n) T (R.tensor n) F) (lo : -3 ≤ γ) (hi : γ ≤ 1)
+  (h : InitialScore δ R p) (ht : t ∈ Icc 0 T) (u : Velocity) :
+  ∃ w,
+    JointFisher.Center.IsScore (F t) u w ∧
+      ∫ (x : Config n), ↑↑w x ^ 2 ∂(F t).prob ≤ ↑n * ∫ (v : Velocity), dot (p v) u.ofLp ^ 2 ∂R.prob
+KacLandau.JointFisher.Angular.ClassicalMaster.antitone {n : ℕ} {T : ℝ} {F : ℝ → PDF (Config n)} {γ : ℝ}
+  (a : JointFisher.Angular.ClassicalMaster γ T F) (lo : -2 ≤ γ) (hi : γ ≤ 2) :
+  AntitoneOn (fun r => (F r).jointFisher) (Icc 0 T)
+KacLandau.JointFisher.Angular.limit_le {n : ℕ} {T t : ℝ} {P Q : PDF (Config n)} {γ s : ℝ} {G : ℕ → ℝ → PDF (Config n)}
+  (lo : -2 ≤ γ) (hi : γ ≤ 2) (a : ∀ (k : ℕ), JointFisher.Angular.ClassicalMaster γ T (G k)) (hs : s ∈ Icc 0 T)
+  (ht : t ∈ Icc 0 T) (e : s ≤ t)
+  (h :
+    ∀ (g : Config n → ℝ),
+      Continuous g →
+        HasCompactSupport g →
+          Tendsto (fun k => ∫ (x : Config n), g x ∂(G k t).prob) atTop (𝓝 (∫ (x : Config n), g x ∂Q.prob)))
+  (b : ∀ (C : ENNReal), P.jointFisher < C → ∀ᶠ (k : ℕ) in atTop, (G k s).jointFisher ≤ C) :
+  Q.jointFisher ≤ P.jointFisher
+KacLandau.Hierarchy.Bridge.Moll.comm_bound {n : ℕ} {f w : Config n → ℝ} {C : NNReal} (e : Config n) (m : ℕ)
+  (i : Integrable f volume) (p : MemLp f 2 volume) (j : Integrable (fun y => w y * f y) volume)
+  (h : LipschitzWith C w) :
+  MemLp (Hierarchy.Bridge.Moll.comm e m w f) 2 volume ∧
+    Hierarchy.Bridge.Moll.square (Hierarchy.Bridge.Moll.comm e m w f) ≤
+      Hierarchy.Bridge.Moll.commConstant C e * Hierarchy.Bridge.Moll.square f
+KacLandau.Hierarchy.Bridge.Moll.Local.gradient_estimate {n : ℕ} {ι : Type} [Fintype ι] {T κ : ℝ} {C : NNReal}
+  {u G : ℝ → Config n → ℝ} {A : ι → ι → ℝ → Config n → ℝ} {F : ι → ℝ → Config n → ℝ} {e : ι → Config n}
+  (h : Hierarchy.Bridge.Moll.Local e T κ C A F G u) (m : ℕ) :
+  κ ^ 2 * ∫ (t : ℝ), Hierarchy.Bridge.Moll.dissipation e (Barrier.Entropy.Root.mollify m (u t)) ∂Hierarchy.times T ≤
+    ∫ (t : ℝ), Hierarchy.Bridge.Moll.cost e C κ F G u t ∂Hierarchy.times T
+KacLandau.Hierarchy.Bridge.Moll.Local.weak_derivative {n : ℕ} {ι : Type} [Fintype ι] {T κ : ℝ} {C : NNReal}
+  {u G : ℝ → Config n → ℝ} {A : ι → ι → ℝ → Config n → ℝ} {F : ι → ℝ → Config n → ℝ} {e : ι → Config n}
+  (h : Hierarchy.Bridge.Moll.Local e T κ C A F G u) (i : ι) :
+  ∃ D, ‖D‖ ≤ √(Hierarchy.Bridge.Moll.gradientBudget e T κ C F G u) ∧ Hierarchy.Bridge.Moll.WeakDerivative (e i) T u ↑↑D
+KacLandau.Hierarchy.Bridge.Moll.regularize_strong {n : ℕ} {T : ℝ} {D : ℝ × Config n → ℝ} (d : Measurable D)
+  (h : MemLp D 2 (Hierarchy.Bridge.Moll.space n T)) :
+  Hierarchy.Bridge.Moll.Strong (Hierarchy.Bridge.Moll.space n T) (Hierarchy.Bridge.Moll.regularize D) D
+KacLandau.Hierarchy.Bridge.Moll.Local.strong_gradient {n : ℕ} {ι : Type} [Fintype ι] {T κ : ℝ} {C : NNReal}
+  {u G : ℝ → Config n → ℝ} {A : ι → ι → ℝ → Config n → ℝ} {F : ι → ℝ → Config n → ℝ} {e : ι → Config n}
+  (h : Hierarchy.Bridge.Moll.Local e T κ C A F G u) (i : ι) :
+  ∃ D,
+    Measurable D ∧
+      Hierarchy.Bridge.Moll.WeakDerivative (e i) T u D ∧
+        Hierarchy.Bridge.Moll.Strong (Hierarchy.Bridge.Moll.space n T)
+          (fun m => Hierarchy.Bridge.Moll.gradient (e i) m u) D
+KacLandau.Hierarchy.Bridge.Moll.Local.renormalized {n : ℕ} {ι : Type} [Fintype ι] {T κ : ℝ} {C : NNReal}
+  {u G : ℝ → Config n → ℝ} {A : ι → ι → ℝ → Config n → ℝ} {F : ι → ℝ → Config n → ℝ} {e : ι → Config n}
+  {W Q : ℝ × Config n → ℝ} {D : ι → ℝ × Config n → ℝ} (h : Hierarchy.Bridge.Moll.Local e T κ C A F G u)
+  (c : ∀ (i j : ι), Hierarchy.Bridge.Moll.Coefficient (e j) (A i j)) (d : Hierarchy.Bridge.Moll.Derivatives e T u D)
+  (w : Hierarchy.Bridge.Moll.Probe e T W Q) (β : Hierarchy.Bridge.Moll.Truncation) :
+  -∫ (z : ℝ × Config n), Q z * β.val (Function.uncurry u z) ∂Hierarchy.Bridge.Moll.space n T =
+    ∫ (z : ℝ × Config n),
+        Hierarchy.Bridge.Moll.factor β W (Function.uncurry u) z *
+          Function.uncurry G z ∂Hierarchy.Bridge.Moll.space n T +
+      ∑ i,
+        ∫ (z : ℝ × Config n),
+          Hierarchy.Bridge.Moll.factorDir (e i) β W (Function.uncurry u) (D i) z *
+            Hierarchy.Bridge.Moll.limitingFlux e A F u D i z ∂Hierarchy.Bridge.Moll.space n T
+KacLandau.Hierarchy.Bridge.Moll.Local.identity {n : ℕ} {ι : Type} [Fintype ι] {T κ : ℝ} {C : NNReal}
+  {u G : ℝ → Config n → ℝ} {A : ι → ι → ℝ → Config n → ℝ} {F B : ι → ℝ → Config n → ℝ} {e : ι → Config n}
+  {W Q g : ℝ × Config n → ℝ} {D : ι → ℝ × Config n → ℝ} (h : Hierarchy.Bridge.Moll.Local e T κ C A F G u)
+  (c : ∀ (i j : ι), Hierarchy.Bridge.Moll.Coefficient (e j) (A i j)) (d : Hierarchy.Bridge.Moll.Derivatives e T u D)
+  (w : Hierarchy.Bridge.Moll.Probe e T W Q) (b : ∀ (i : ι), Hierarchy.Bridge.Moll.Coefficient (e i) (B i))
+  (s : ∀ (i : ι), Hierarchy.Bridge.Moll.SpatialProbe (e i) T (Hierarchy.Bridge.Moll.testFlux e A B W i))
+  (l : MemLp g 2 (Hierarchy.Bridge.Moll.space n T))
+  (r : ∀ᵐ (z : ℝ × Config n) ∂Hierarchy.Bridge.Moll.space n T, Hierarchy.Bridge.Moll.OnProbe e A F B G u g W z)
+  (β : Hierarchy.Bridge.Moll.Truncation) :
+  Integrable (Hierarchy.Bridge.Moll.heat β A W u D) (Hierarchy.Bridge.Moll.space n T) ∧
+    ∫ (z : ℝ × Config n),
+          Hierarchy.Bridge.Moll.factor β W (Function.uncurry u) z * g z ∂Hierarchy.Bridge.Moll.space n T +
+        ∫ (z : ℝ × Config n), Hierarchy.Bridge.Moll.heat β A W u D z ∂Hierarchy.Bridge.Moll.space n T =
+      ∫ (z : ℝ × Config n),
+        (Hierarchy.Bridge.Moll.testDiv e A B W z - Q z) * β.val (Function.uncurry u z) ∂Hierarchy.Bridge.Moll.space n T
+KacLandau.Hierarchy.Bridge.Moll.Local.renormalized_inequality {n : ℕ} {ι : Type} [Fintype ι] {T κ : ℝ} {C : NNReal}
+  {u G : ℝ → Config n → ℝ} {A : ι → ι → ℝ → Config n → ℝ} {F B : ι → ℝ → Config n → ℝ} {e : ι → Config n}
+  {W Q g : ℝ × Config n → ℝ} (h : Hierarchy.Bridge.Moll.Local e T κ C A F G u)
+  (c : ∀ (i j : ι), Hierarchy.Bridge.Moll.Coefficient (e j) (A i j)) (w : Hierarchy.Bridge.Moll.Probe e T W Q)
+  (b : ∀ (i : ι), Hierarchy.Bridge.Moll.Coefficient (e i) (B i))
+  (s : ∀ (i : ι), Hierarchy.Bridge.Moll.SpatialProbe (e i) T (Hierarchy.Bridge.Moll.testFlux e A B W i))
+  (l : MemLp g 2 (Hierarchy.Bridge.Moll.space n T))
+  (r : ∀ᵐ (z : ℝ × Config n) ∂Hierarchy.Bridge.Moll.space n T, Hierarchy.Bridge.Moll.OnProbe e A F B G u g W z)
+  (β : Hierarchy.Bridge.Moll.Truncation) (convex : ∀ (x : ℝ), 0 ≤ β.second x)
+  (pos : ∀ᵐ (z : ℝ × Config n) ∂Hierarchy.Bridge.Moll.space n T, 0 ≤ W z) :
+  ∫ (z : ℝ × Config n), W z * β.first (u z.1 z.2) * g z ∂Hierarchy.Bridge.Moll.space n T ≤
+    ∫ (z : ℝ × Config n),
+      (Hierarchy.Bridge.Moll.testDiv e A B W z - Q z) * β.val (u z.1 z.2) ∂Hierarchy.Bridge.Moll.space n T
+KacLandau.Hierarchy.Bridge.Moll.Local.landau_inequality {n : ℕ} {ι : Type} [Fintype ι] {T κ : ℝ} {C : NNReal}
+  {u G : ℝ → Config n → ℝ} {A : ι → ι → ℝ → Config n → ℝ} {F B : ι → ℝ → Config n → ℝ} {e : ι → Config n}
+  {W Q g : ℝ × Config n → ℝ} (h : Hierarchy.Bridge.Moll.Local e T κ C A F G u)
+  (c : ∀ (i j : ι), Hierarchy.Bridge.Moll.Coefficient (e j) (A i j)) (w : Hierarchy.Bridge.Moll.Probe e T W Q)
+  (r : Hierarchy.Bridge.Moll.Second e T W) (b : ∀ (i : ι), Hierarchy.Bridge.Moll.Coefficient (e i) (B i))
+  (l : MemLp g 2 (Hierarchy.Bridge.Moll.space n T))
+  (drift :
+    ∀ᵐ (z : ℝ × Config n) ∂Hierarchy.Bridge.Moll.space n T,
+      ∀ (i : ι),
+        W z ≠ 0 ∨ Hierarchy.Bridge.Moll.probeDir (e i) W z ≠ 0 →
+          ∑ j, Hierarchy.Bridge.Moll.partialAt (e j) (A i j) z = B i z.1 z.2)
+  (f :
+    ∀ᵐ (z : ℝ × Config n) ∂Hierarchy.Bridge.Moll.space n T,
+      ∀ (i : ι), W z ≠ 0 ∨ Hierarchy.Bridge.Moll.probeDir (e i) W z ≠ 0 → F i z.1 z.2 = 0)
+  (src :
+    ∀ᵐ (z : ℝ × Config n) ∂Hierarchy.Bridge.Moll.space n T,
+      W z ≠ 0 → G z.1 z.2 = g z + Hierarchy.Bridge.Moll.divB e B z * u z.1 z.2)
+  (β : Hierarchy.Bridge.Moll.Truncation) (convex : ∀ (x : ℝ), 0 ≤ β.second x)
+  (pos : ∀ᵐ (z : ℝ × Config n) ∂Hierarchy.Bridge.Moll.space n T, 0 ≤ W z) :
+  ∫ (z : ℝ × Config n), W z * β.first (u z.1 z.2) * g z ∂Hierarchy.Bridge.Moll.space n T ≤
+    ∫ (z : ℝ × Config n),
+      (Hierarchy.Bridge.Moll.hessTest e A W z - W z * Hierarchy.Bridge.Moll.divB e B z - Q z) *
+        β.val (u z.1 z.2) ∂Hierarchy.Bridge.Moll.space n T
+KacLandau.Hierarchy.Bridge.Moll.Equation.localize {n : ℕ} {ι : Type} [Fintype ι] {T κ : ℝ} {C : NNReal}
+  {u G : ℝ → Config n → ℝ} {A H : ι → ι → ℝ → Config n → ℝ} {χ : Config n → ℝ} {e : ι → Config n}
+  (q : Hierarchy.Bridge.Moll.Equation e T A 0 G u) (d : ContDiff ℝ 2 χ) (k : HasCompactSupport χ)
+  (p : Hierarchy.Bridge.Moll.LocalField T u)
+  (a : ∀ (i j : ι), Hierarchy.Bridge.Moll.LocalField T fun t x => A i j t x * u t x)
+  (g : Hierarchy.Bridge.Moll.LocalField T G) (tp : 0 < T) (kp : 0 < κ)
+  (extA : ∀ (i j : ι) (t : ℝ) (x : Config n), χ x ≠ 0 → H i j t x = A i j t x)
+  (lip : ∀ᵐ (t : ℝ) ∂Hierarchy.times T, ∀ (i j : ι), LipschitzWith C (H i j t))
+  (ell : ∀ᵐ (t : ℝ) ∂Hierarchy.times T, Hierarchy.Bridge.Moll.Elliptic κ fun i j => H i j t) :
+  Hierarchy.Bridge.Moll.Local e T κ C H (Hierarchy.Bridge.Moll.cutFirst e A χ u)
+    (Hierarchy.Bridge.Moll.cutSource e A χ G u) fun t x => χ x * u t x
+KacLandau.Hierarchy.Bridge.Moll.Equation.landau {n : ℕ} {ι : Type} [Fintype ι] {T κ : ℝ} {C : NNReal}
+  {u G g : ℝ → Config n → ℝ} {A H : ι → ι → ℝ → Config n → ℝ} {χ : Config n → ℝ} {e : ι → Config n}
+  {B : ι → ℝ → Config n → ℝ} {W Q : ℝ × Config n → ℝ} (q : Hierarchy.Bridge.Moll.Equation e T A 0 G u)
+  (d : ContDiff ℝ 2 χ) (k : HasCompactSupport χ) (p : Hierarchy.Bridge.Moll.LocalField T u)
+  (a : ∀ (i j : ι), Hierarchy.Bridge.Moll.LocalField T fun t x => A i j t x * u t x)
+  (j : Hierarchy.Bridge.Moll.LocalField T G) (l : Hierarchy.Bridge.Moll.LocalField T g) (tp : 0 < T) (kp : 0 < κ)
+  (extA : ∀ (i j : ι) (t : ℝ) (x : Config n), χ x ≠ 0 → H i j t x = A i j t x)
+  (lip : ∀ᵐ (t : ℝ) ∂Hierarchy.times T, ∀ (i j : ι), LipschitzWith C (H i j t))
+  (ell : ∀ᵐ (t : ℝ) ∂Hierarchy.times T, Hierarchy.Bridge.Moll.Elliptic κ fun i j => H i j t)
+  (c : ∀ (i j : ι), Hierarchy.Bridge.Moll.Coefficient (e j) (H i j))
+  (b : ∀ (i : ι), Hierarchy.Bridge.Moll.Coefficient (e i) (B i)) (w : Hierarchy.Bridge.Moll.Probe e T W Q)
+  (r : Hierarchy.Bridge.Moll.Second e T W)
+  (cover :
+    ∀ᵐ (z : ℝ × Config n) ∂Hierarchy.Bridge.Moll.space n T, Hierarchy.Bridge.Moll.active W Q z → χ =ᶠ[𝓝 z.2] fun x => 1)
+  (drift :
+    ∀ᵐ (z : ℝ × Config n) ∂Hierarchy.Bridge.Moll.space n T,
+      Hierarchy.Bridge.Moll.active W Q z →
+        ∀ (i : ι), ∑ j, Hierarchy.Bridge.Moll.partialAt (e j) (A i j) z = B i z.1 z.2)
+  (src :
+    ∀ᵐ (z : ℝ × Config n) ∂Hierarchy.Bridge.Moll.space n T,
+      W z ≠ 0 → G z.1 z.2 = g z.1 z.2 + Hierarchy.Bridge.Moll.divB e B z * u z.1 z.2)
+  (β : Hierarchy.Bridge.Moll.Truncation) (convex : ∀ (x : ℝ), 0 ≤ β.second x)
+  (pos : ∀ᵐ (z : ℝ × Config n) ∂Hierarchy.Bridge.Moll.space n T, 0 ≤ W z) :
+  ∫ (z : ℝ × Config n), W z * β.first (u z.1 z.2) * g z.1 z.2 ∂Hierarchy.Bridge.Moll.space n T ≤
+    ∫ (z : ℝ × Config n),
+      (Hierarchy.Bridge.Moll.hessTest e A W z - W z * Hierarchy.Bridge.Moll.divB e B z - Q z) *
+        β.val (u z.1 z.2) ∂Hierarchy.Bridge.Moll.space n T
+KacLandau.Hierarchy.Bridge.Moll.LocalField.of_restrict {n : ℕ} {T : ℝ} {u : ℝ → Config n → ℝ}
+  (m : Measurable (Function.uncurry u)) (s : ∀ (t : ℝ), LocallyIntegrable (u t) volume)
+  (p :
+    ∀ (K : Set (Config n)),
+      IsCompact K → MemLp (Function.uncurry u) 2 ((Hierarchy.Bridge.Moll.space n T).restrict (Prod.snd ⁻¹' K))) :
+  Hierarchy.Bridge.Moll.LocalField T u
+KacLandau.Hierarchy.Exchange.charge_schur {γ M L ε : ℝ} {P : PDF Velocity} (s : Slice γ M L P) (e : ε ∈ Ioc 0 1)
+  {u : Velocity → ℝ} (m : Measurable u) (i : MemLp u 2 P.prob) :
+  Integrable (fun x => Hierarchy.Exchange.applyCharge γ ε P u x ^ 2) P.prob ∧
+    ∫ (x : Velocity), Hierarchy.Exchange.applyCharge γ ε P u x ^ 2 ∂P.prob ≤
+      Hierarchy.Exchange.price M L ^ 2 * ∫ (x : Velocity), u x ^ 2 ∂P.prob
+KacLandau.Hierarchy.Exchange.divergence_bound {γ M L : ℝ} {P : PDF Velocity} (s : Slice γ M L P) {u : Velocity → ℝ}
+  (m : Measurable u) (i : MemLp u 2 P.prob) (p : Spatial γ fun x => P.val x * u x) :
+  MemLp (cBar γ fun x => P.val x * u x) 2 P.prob ∧
+    ∫ (x : Velocity), cBar γ (fun y => P.val y * u y) x ^ 2 ∂P.prob ≤
+      Hierarchy.Exchange.price M L ^ 2 * ∫ (x : Velocity), u x ^ 2 ∂P.prob
+KacLandau.Hierarchy.Exchange.divergence_weak {γ M L : ℝ} {P : PDF Velocity} {X : Type} [MeasurableSpace X]
+  {μ : Measure X} [IsProbabilityMeasure μ] {u : X × Velocity → ℝ} (s : Slice γ M L P) (m : Measurable u)
+  (i : MemLp u 2 (μ.prod P.prob)) :
+  ∃ v,
+    Measurable v ∧
+      MemLp v 2 (μ.prod P.prob) ∧
+        ∫ (z : X × Velocity), v z ^ 2 ∂μ.prod P.prob ≤
+            Hierarchy.Exchange.price M L ^ 2 * ∫ (z : X × Velocity), u z ^ 2 ∂μ.prod P.prob ∧
+          ∀ (w : X × Velocity → ℝ) (B : ℝ),
+            Measurable w →
+              (∀ (z : X × Velocity), |w z| ≤ B) →
+                (∀ (x : X), Spatial γ fun y => P.val y * w (x, y)) →
+                  ∫ (z : X × Velocity), v z * w z ∂μ.prod P.prob =
+                    ∫ (z : X × Velocity), u z * Hierarchy.Exchange.against γ P w z ∂μ.prod P.prob
+KacLandau.Hierarchy.Exchange.bilinear_test {γ M L : ℝ} {P : PDF Velocity} {n : ℕ} {u w : Config (n + 1) → ℝ} {A : ℝ}
+  (s : Slice γ M L P) (m : Measurable u) (i : MemLp u 2 (law (n + 1) P.prob)) (b : Measurable w)
+  (j : MemLp w 2 (law (n + 1) P.prob)) (c : ∀ (x : Config (n + 1)), |w x| ≤ A)
+  (p : ∀ (x : Config n), Spatial γ fun y => P.val y * w (Hierarchy.prependVelocity y x)) :
+  Hierarchy.Exchange.bilinear γ P u w =
+    ∫ (z : (Fin n → Velocity) × Velocity),
+      Hierarchy.Exchange.split u z *
+        Hierarchy.Exchange.against γ P (Hierarchy.Exchange.split w) z ∂(law n P.prob).prod P.prob
+KacLandau.Hierarchy.Exchange.adjoint {γ : ℝ} {P : PDF Velocity} {ψ : Velocity → ℝ} {v : Velocity} (h : 0 < P.val v)
+  (p : Spatial γ fun y => P.val y * ψ y) :
+  (-∫ (w : Velocity), mixedRaw γ P.val (fun y => P.val y * ψ y) v w) / P.val v =
+    cBar γ (fun y => P.val y * ψ y) v - ∫ (w : Velocity), directedRatio γ P (v, w) * ψ w ∂P.prob
+KacLandau.Hierarchy.Exchange.rates {γ M T : ℝ} {f : Curve} {a : ScalarField} (h : SmoothSolution γ M f a)
+  (info : FiniteFisher γ (f 0)) (mom : HighMoment γ (f 0)) (tp : 0 < T) :
+  ∃ U W,
+    IntegrableOn (fun t => Hierarchy.Exchange.control γ U W (f t) (a t)) (Ioc 0 T) volume ∧
+      (∀ t ∈ Ioc 0 T, 0 ≤ Hierarchy.Exchange.control γ U W (f t) (a t)) ∧
+        ∀ᵐ (t : ℝ) ∂volume.restrict (Ioc 0 T), Hierarchy.Exchange.Good γ U W (f t) (a t)
+KacLandau.Hierarchy.Exchange.source_lower {γ M L : ℝ} {P : PDF Velocity} {n : ℕ} {u w : Config (n + 1) → ℝ}
+  {d : Config (n + 1 + 2) → ℝ} {b : Velocity → ℝ} (s : Hierarchy.Exchange.Good γ M L P b) (m : Measurable u)
+  (i : MemLp u 2 (law (n + 1) P.prob)) (j : MemLp w 2 (law (n + 1) P.prob))
+  (l : Hierarchy.normSq P.prob w ≤ Hierarchy.normSq P.prob u) (r : MemLp d 2 (law (n + 1 + 2) P.prob)) :
+  -(Hierarchy.Exchange.control γ M L P b *
+        ((3 * ↑(n + 1) + 2) * Hierarchy.normSq P.prob u + (↑(n + 1) + 2) * Hierarchy.normSq P.prob d)) ≤
+    2 * Hierarchy.Exchange.source γ P b u w d
+KacLandau.Hierarchy.Exchange.drag_integrable {γ M L T : ℝ} {f : Curve} {a : ScalarField} (h : Horizon γ T M L f a)
+  (tp : 0 < T) (info : FiniteFisher γ (f 0)) (i : Axis) :
+  Integrable (fun z => (f z.1).val z.2 * Hierarchy.Exchange.drag γ (f z.1) i z.2 ^ 2)
+    ((volume.restrict (Ioc 0 T)).prod volume)
+KacLandau.Hierarchy.Exchange.boundary_small {γ M T : ℝ} {f : Curve} {a : ScalarField} {A : ℝ} {v : Hierarchy.Levels}
+  (h : SmoothSolution γ M f a) (tp : 0 < T) (info : FiniteFisher γ (f 0)) (mom : HighMoment γ (f 0))
+  (sp : Hierarchy.Rows.Spatial f T v)
+  (cap : ∀ (n : ℕ), Hierarchy.Compactness.Cap (Hierarchy.times T) volume (Hierarchy.Compactness.lift f (v n)) A)
+  (n : ℕ) : Hierarchy.Exchange.Small T fun k t => Hierarchy.Exchange.boundary γ k (f t) (v n t)
+KacLandau.Hierarchy.Exchange.tensor_transport {γ M t : ℝ} {f : Curve} {a : ScalarField} {n : ℕ}
+  {A : Hierarchy.Exchange.Index n → Hierarchy.Exchange.Index n → ℝ → Config n → ℝ}
+  {B : Hierarchy.Exchange.Index n → ℝ → Config n → ℝ} {W Q : ℝ × Config n → ℝ} (h : SmoothSolution γ M f a) (ht : 0 < t)
+  (hp : ∀ (y : Velocity), 0 < (f t).val y) (k : ℕ) (α θ : ℝ) (x : Config n)
+  (matrix : ∀ (i j : Hierarchy.Exchange.Index n), A i j t x = if i.1 = j.1 then aBar γ (f t).val (x i.1) i.2 j.2 else 0)
+  (drift : Hierarchy.Bridge.Moll.divB Hierarchy.Exchange.basisAt B (t, x) = ∑ i, cBar γ (f t).val (x i))
+  (weight : ∀ (y : Config n), W (t, y) = α * Barrier.cutoff k y * ((f t).tensor n).val y)
+  (time :
+    Q (t, x) =
+      θ * Barrier.cutoff k x * ((f t).tensor n).val x + α * Barrier.cutoff k x * tensorDot n (f t).val (a t) x) :
+  Hierarchy.Bridge.Moll.hessTest Hierarchy.Exchange.basisAt A W (t, x) -
+        W (t, x) * Hierarchy.Bridge.Moll.divB Hierarchy.Exchange.basisAt B (t, x) -
+      Q (t, x) =
+    ((f t).tensor n).val x *
+      (α * ∑ i, ∑ j, ∑ l, Hierarchy.Exchange.Transport.error γ k (f t) i j l x - θ * Barrier.cutoff k x)
+KacLandau.Hierarchy.Exchange.tensor_transport_int {γ M t T : ℝ} {f : Curve} {a : ScalarField} {n : ℕ}
+  {A : Hierarchy.Exchange.Index n → Hierarchy.Exchange.Index n → ℝ → Config n → ℝ}
+  {B : Hierarchy.Exchange.Index n → ℝ → Config n → ℝ} {W Q : ℝ × Config n → ℝ} (h : SmoothSolution γ M f a) (ht : 0 < t)
+  (hp : ∀ (y : Velocity), 0 < (f t).val y) (k : ℕ) (s b : ℝ)
+  (r : Hierarchy.Bridge.Moll.Second Hierarchy.Exchange.basisAt T W)
+  (ca : ∀ (i j : Hierarchy.Exchange.Index n), Hierarchy.Bridge.Moll.Coefficient (Hierarchy.Exchange.basisAt j) (A i j))
+  (cb : ∀ (i : Hierarchy.Exchange.Index n), Hierarchy.Bridge.Moll.Coefficient (Hierarchy.Exchange.basisAt i) (B i))
+  (matrix :
+    ∀ x ∈ tsupport (Barrier.cutoff k),
+      ∀ (i j : Hierarchy.Exchange.Index n), A i j t x = if i.1 = j.1 then aBar γ (f t).val (x i.1) i.2 j.2 else 0)
+  (drift :
+    ∀ x ∈ tsupport (Barrier.cutoff k),
+      Hierarchy.Bridge.Moll.divB Hierarchy.Exchange.basisAt B (t, x) = ∑ i, cBar γ (f t).val (x i))
+  (row :
+    ∀ x ∈ tsupport (Barrier.cutoff k),
+      ∀ (i : Hierarchy.Exchange.Index n),
+        ∑ j, Hierarchy.Bridge.Moll.partialAt (Hierarchy.Exchange.basisAt j) (A i j) (t, x) = B i t x)
+  (weight : ∀ (x : Config n), W (t, x) = Hierarchy.Exchange.ramp s b t * Barrier.cutoff k x * ((f t).tensor n).val x)
+  (time :
+    ∀ (x : Config n),
+      Q (t, x) =
+        Hierarchy.Exchange.window s b t * Barrier.cutoff k x * ((f t).tensor n).val x +
+          Hierarchy.Exchange.ramp s b t * Barrier.cutoff k x * tensorDot n (f t).val (a t) x)
+  (φ : Config n → ℝ) (m : Measurable φ) (i : MemLp φ 2 (law n (f t).prob)) :
+  ∫ (x : Config n), (Hierarchy.Bridge.Moll.testDiv Hierarchy.Exchange.basisAt A B W (t, x) - Q (t, x)) * φ x =
+    Hierarchy.Exchange.ramp s b t * Hierarchy.Exchange.shellLinear γ k (f t) φ -
+      Hierarchy.Exchange.window s b t * ∫ (x : Fin n → Velocity), Barrier.cutoff k x * φ x ∂law n (f t).prob
+KacLandau.Hierarchy.Exchange.Patch.truncated {γ T : ℝ} {f : Curve} {a : ScalarField} {n : ℕ} {v : Hierarchy.Levels}
+  {k : ℕ} {s b : ℝ} (p : Hierarchy.Exchange.Patch γ T f a v n k s b) (sp : Hierarchy.Rows.Spatial f T v)
+  (m : ∀ (r : ℕ), Hierarchy.Rows.Joint (v r)) (sb : s < b) :
+  have H := fun t =>
+    Hierarchy.Exchange.ramp s b t * Hierarchy.Exchange.remainder γ k n f a v t -
+      Hierarchy.Exchange.window s b t * Hierarchy.Exchange.mass k (f t) (v (n + 1) t);
+  IntegrableOn H (Ioc 0 T) volume ∧ 0 ≤ ∫ (t : ℝ) in Ioc 0 T, H t
+KacLandau.Hierarchy.Exchange.Distribution.tail {γ M T : ℝ} {f : Curve} {a : ScalarField} {n : ℕ} {A : ℝ}
+  {v : Hierarchy.Levels} (d : Hierarchy.Exchange.Distribution γ T f a v n) (h : SmoothSolution γ M f a)
+  (info : FiniteFisher γ (f 0)) (mom : HighMoment γ (f 0)) (tp : 0 < T) (sp : Hierarchy.Rows.Spatial f T v)
+  (m : ∀ (r : ℕ), Hierarchy.Rows.Joint (v r))
+  (cap : ∀ (r : ℕ), Hierarchy.Compactness.Cap (Hierarchy.times T) volume (Hierarchy.Compactness.lift f (v r)) A)
+  {U W : ℝ} (i : IntegrableOn (fun t => Hierarchy.Exchange.control γ U W (f t) (a t)) (Ioc 0 T) volume)
+  (pos : ∀ t ∈ Ioc 0 T, 0 ≤ Hierarchy.Exchange.control γ U W (f t) (a t))
+  (ok : ∀ᵐ (t : ℝ) ∂volume.restrict (Ioc 0 T), Hierarchy.Exchange.Good γ U W (f t) (a t)) :
+  ∀ᵐ (t : ℝ) ∂volume.restrict (Ioc 0 T),
+    Hierarchy.levelEnergy f v (n + 1) t ≤
+      ∫ (r : ℝ) in Ioc t T,
+        Hierarchy.Bridge.growthCost (fun r => Hierarchy.Exchange.control γ U W (f r) (a r)) (Hierarchy.levelEnergy f v)
+          (n + 1) r
+KacLandau.Hierarchy.Exchange.LinearSystem.unique {γ M T : ℝ} {f : Curve} {a : ScalarField} {A : ℝ}
+  {v : Hierarchy.Levels} (d : Hierarchy.Exchange.LinearSystem γ T f a v) (h : SmoothSolution γ M f a)
+  (info : FiniteFisher γ (f 0)) (mom : HighMoment γ (f 0)) (tp : 0 < T) (sp : Hierarchy.Rows.Spatial f T v)
+  (m : ∀ (r : ℕ), Hierarchy.Rows.Joint (v r))
+  (cap : ∀ (r : ℕ), Hierarchy.Compactness.Cap (Hierarchy.times T) volume (Hierarchy.Compactness.lift f (v r)) A)
+  (n : ℕ) : 0 < n → ∀ᵐ (t : ℝ) ∂Hierarchy.times T, v n t =ᵐ[law n (f t).prob] 0
+KacLandau.Hierarchy.Exchange.LinearSystem.differential {γ M T : ℝ} {f : Curve} {a : ScalarField} {n : ℕ} {A : ℝ}
+  {v : Hierarchy.Levels} (d : Hierarchy.Exchange.LinearSystem γ T f a v) (h : SmoothSolution γ M f a)
+  (info : FiniteFisher γ (f 0)) (mom : HighMoment γ (f 0)) (tp : 0 < T) (sp : Hierarchy.Rows.Spatial f T v)
+  (m : ∀ (r : ℕ), Hierarchy.Rows.Joint (v r))
+  (cap : ∀ (r : ℕ), Hierarchy.Compactness.Cap (Hierarchy.times T) volume (Hierarchy.Compactness.lift f (v r)) A)
+  (hn : 0 < n) {D : Hierarchy.Bridge.System f T n} {p : Hierarchy.Bridge.Positive f a}
+  (e : Hierarchy.Bridge.Exhaustive p D) (l : Hierarchy.Bridge.LocalLimit γ T f a v n) :
+  ∀ᵐ (t : ℝ) ∂volume.restrict (Ioc 0 T),
+    Tendsto (fun j => ∫ (s : ℝ) in Ioc t T, (D.frames l j).differential s) atTop (𝓝 0)
+KacLandau.Hierarchy.Exchange.nonnegative {γ M T : ℝ} {f : Curve} {a : ScalarField} {n : ℕ} {A : ℝ}
+  {v : Hierarchy.Levels} (h : SmoothSolution γ M f a) (info : FiniteFisher γ (f 0)) (mom : HighMoment γ (f 0))
+  (tp : 0 < T) (sp : Hierarchy.Rows.Spatial f T v) (m : ∀ (r : ℕ), Hierarchy.Rows.Joint (v r))
+  (cap : ∀ (r : ℕ), Hierarchy.Compactness.Cap (Hierarchy.times T) volume (Hierarchy.Compactness.lift f (v r)) A)
+  (d : ∀ (n : ℕ), Hierarchy.Exchange.Distribution γ T f a v n) (hn : 0 < n) {D : Hierarchy.Bridge.System f T n}
+  {p : Hierarchy.Bridge.Positive f a} (e : Hierarchy.Bridge.Exhaustive p D)
+  (l : Hierarchy.Bridge.LocalLimit γ T f a v n) : D.nonnegativeTails l
+KacLandau.Appendix.classical_invariant {n : ℕ} (γ T : ℝ) {ε : ℝ} (p : 0 < ε) {P : PDF (Config n)}
+  (h : SDE.Invariant P.val) (d : ContDiff ℝ 2 P.val) {M : ℝ} (b : ∀ (x : Config n), P.val x ≤ M) :
+  ∃ F,
+    Barrier.ClassicalSolution γ ε Appendix.cutoffProfile T F ∧
+      F 0 = P.val ∧
+        ContinuousOn (fun u => Barrier.regularized γ ε Appendix.cutoffProfile n (F u.1) u.2) (Icc 0 T ×ˢ univ)
+KacLandau.Appendix.classical_small (γ T : ℝ) {n : ℕ} (small : n ≤ 1) : Appendix.ClassicalSolvability γ T n
+KacLandau.Appendix.classical_one (γ T : ℝ) : Appendix.ClassicalSolvability γ T 1
+KacLandau.Appendix.viscous_family {γ T M : ℝ} {n : ℕ} {χ : ℝ → ℝ} (cut : Barrier.Truncation χ) (lo : -3 ≤ γ)
+  (hi : γ ≤ 1) (p : 0 < T) {P : ℝ → PDF (Config n)} {P₀ : PDF (Config n)} (initial : WeakTests P (𝓝[>] 0) P₀)
+  (m : 0 < M) (b : ∀ᵐ (x : Config n), P₀.val x ≤ M) (cap : ∀ ε ∈ Ioc 0 1, ∀ᵐ (x : Config n), (P ε).val x ≤ M) :
+  ∃ F G,
+    (∀ ε ∈ Ioc 0 1,
+        IntegratedWeak (Barrier.regularized γ ε χ n) T (P ε) (F ε) ∧ ∀ (t : ℝ) (x : Config n), (F ε t).val x ≤ M) ∧
+      UniqueIntegrated (landauMaster γ n) T P₀ G ∧
+        ∀ (φ : Config n → ℝ),
+          (Integrable φ volume ∨ Measurable φ ∧ ∃ B, ∀ (x : Config n), |φ x| ≤ B) →
+            TendstoUniformlyOn (fun ε t => ∫ (x : Config n), φ x ∂(F ε t).prob)
+              (fun t => ∫ (x : Config n), φ x ∂(G t).prob) (𝓝[>] 0) (Icc 0 T)
+KacLandau.Appendix.product_viscous_family {γ T M : ℝ} {n : ℕ} (lo : -3 ≤ γ) (hi : γ ≤ 1) (p : 0 < T) (P : PDF Velocity)
+  (m : 0 ≤ M) (b : ∀ᵐ (v : Velocity), P.val v ≤ M) :
+  ∃ Q F G,
+    (∀ (k : ℕ), Tendsto (fun ε => lOne (((Q ε).tensor k).val - (P.tensor k).val)) (𝓝[>] 0) (𝓝 0)) ∧
+      (∀ ε ∈ Ioc 0 1,
+          IntegratedWeak (Barrier.regularized γ ε Appendix.cutoffProfile n) T ((Q ε).tensor n) (F ε) ∧
+            ∀ (t : ℝ) (x : Config n), (F ε t).val x ≤ Appendix.initialCap M ^ n) ∧
+        UniqueIntegrated (landauMaster γ n) T (P.tensor n) G ∧
+          ∀ (φ : Config n → ℝ),
+            (Integrable φ volume ∨ Measurable φ ∧ ∃ B, ∀ (x : Config n), |φ x| ≤ B) →
+              TendstoUniformlyOn (fun ε t => ∫ (x : Config n), φ x ∂(F ε t).prob)
+                (fun t => ∫ (x : Config n), φ x ∂(G t).prob) (𝓝[>] 0) (Icc 0 T)
+KacLandau.Appendix.strong_viscous {n : ℕ} {P : PDF (Config n)} {γ ε M : ℝ} (lo : -3 ≤ γ) (hi : γ ≤ 1) (p : 0 < ε)
+  (m : 0 < M) (b : ∀ᵐ (x : Config n), P.val x ≤ M) :
+  ∃ F V,
+    (∀ T > 0, IntegratedWeak (Barrier.regularized γ ε Appendix.cutoffProfile n) T P F) ∧
+      (∀ (t : ℝ) (x : Config n), (F t).val x ≤ M) ∧
+        Parabolic.Strong M F V ∧
+          Parabolic.Trace P V ∧ Parabolic.Powers (Barrier.regularized γ ε Appendix.cutoffProfile n) V
+KacLandau.Appendix.strong_gaussian {n : ℕ} {P : PDF (Config n)} {γ ε c A : ℝ} (lo : -3 ≤ γ) (hi : γ ≤ 1) (p : 0 < ε)
+  (cp : 0 < c)
+  (b :
+    ∀ (x : Fin n → Velocity),
+      c * (Equilibrium.law.tensor n).val x ≤ P.val x ∧ P.val x ≤ A * (Equilibrium.law.tensor n).val x) :
+  ∃ F V,
+    F 0 = P ∧
+      (∀ T > 0, IntegratedWeak (Barrier.regularized γ ε Appendix.cutoffProfile n) T P F) ∧
+        (∀ t ≥ 0,
+            ∀ (x : Config n),
+              c * Barrier.Heat.K (1 + 2 * ε * t) x ≤ (F t).val x ∧ (F t).val x ≤ A * Barrier.Heat.K (1 + 2 * ε * t) x) ∧
+          Parabolic.Strong (A * Barrier.Heat.C n) F V ∧
+            Parabolic.Trace P V ∧ Parabolic.Powers (Barrier.regularized γ ε Appendix.cutoffProfile n) V
+KacLandau.Appendix.strong_master {n : ℕ} {P : PDF (Config n)} {γ M : ℝ} (lo : -3 ≤ γ) (hi : γ ≤ 1) (m : 0 < M)
+  (b : ∀ᵐ (x : Config n), P.val x ≤ M) :
+  ∃ F V,
+    (∀ T > 0, UniqueIntegrated (landauMaster γ n) T P F) ∧
+      (∀ (t : ℝ) (x : Config n), (F t).val x ≤ M) ∧ Parabolic.Strong M F V ∧ Parabolic.Trace P V
+KacLandau.Appendix.strong_viscosity_limit {n : ℕ} {P : PDF (Config n)} {γ M : ℝ} (lo : -3 ≤ γ) (hi : γ ≤ 1) (m : 0 < M)
+  (b : ∀ᵐ (x : Config n), P.val x ≤ M) :
+  ∃ F G,
+    (∀ (ε : ℝ) (e : 0 < ε),
+        (∀ (t : ℝ) (x : Config n), (F ε t).val x ≤ M) ∧
+          (∀ T > 0, IntegratedWeak (Barrier.regularized γ ε Appendix.cutoffProfile n) T P (F ε)) ∧
+            (∃ V,
+                Parabolic.Strong M (F ε) V ∧
+                  Parabolic.Trace P V ∧ Parabolic.Powers (Barrier.regularized γ ε Appendix.cutoffProfile n) V) ∧
+              ∀ (t : ℝ) (w : Test (Config n)),
+                (Barrier.ViscousWalk.walk γ e Appendix.profile_truncation n).value P.val w t =
+                  ∫ (x : Config n), w.val x ∂(F ε t).prob) ∧
+      (∀ (t : ℝ) (x : Config n), (G t).val x ≤ M) ∧
+        (∃ V, Parabolic.Strong M G V ∧ Parabolic.Trace P V) ∧
+          ∀ T > 0,
+            UniqueIntegrated (landauMaster γ n) T P G ∧
+              TendstoUniformlyOn (fun ε t => ∫ (x : Config n), ((F ε t).val x - (G t).val x) ^ 2) (fun x => 0) (𝓝[>] 0)
+                  (Icc 0 T) ∧
+                TendstoUniformlyOn (fun ε t => ∫ (x : Config n), |(F ε t).val x - (G t).val x|) (fun x => 0) (𝓝[>] 0)
+                  (Icc 0 T)
+KacLandau.Appendix.strong_product_viscosity {n : ℕ} {γ M : ℝ} (lo : -3 ≤ γ) (hi : γ ≤ 1) (P : PDF Velocity) (m : 0 ≤ M)
+  (b : ∀ᵐ (x : Velocity), P.val x ≤ M) :
+  ∃ Q F G,
+    Appendix.InitialApproximation P M Q ∧
+      (∀ ε > 0,
+          (∀ (t : ℝ) (x : Config n), (F ε t).val x ≤ Appendix.initialCap M ^ n) ∧
+            (∀ T > 0, IntegratedWeak (Barrier.regularized γ ε Appendix.cutoffProfile n) T ((Q ⌊ε⁻¹⌋₊).tensor n) (F ε)) ∧
+              (∃ V,
+                  Parabolic.Strong (Appendix.initialCap M ^ n) (F ε) V ∧
+                    Parabolic.Trace ((Q ⌊ε⁻¹⌋₊).tensor n) V ∧
+                      Parabolic.Powers (Barrier.regularized γ ε Appendix.cutoffProfile n) V) ∧
+                ∃ c A,
+                  0 < c ∧
+                    ∀ t ≥ 0,
+                      ∀ᵐ (x : Config n),
+                        c * Barrier.Heat.K (1 + 2 * ε * t) x ≤ (F ε t).val x ∧
+                          (F ε t).val x ≤ A * Barrier.Heat.K (1 + 2 * ε * t) x) ∧
+        ∀ T > 0,
+          UniqueIntegrated (landauMaster γ n) T (P.tensor n) G ∧
+            TendstoUniformlyOn (fun ε t => ∫ (x : Config n), ((F ε t).val x - (G t).val x) ^ 2) (fun x => 0) (𝓝[>] 0)
+                (Icc 0 T) ∧
+              TendstoUniformlyOn (fun ε t => ∫ (x : Config n), |(F ε t).val x - (G t).val x|) (fun x => 0) (𝓝[>] 0)
+                (Icc 0 T)
+KacLandau.Appendix.cutoff_slope_impossible {ε : ℝ} {χ : ℝ → ℝ} (q : Barrier.Truncation χ) (sm : Differentiable ℝ χ)
+  (z : χ 1 = 0) (e : 0 < ε) (k C : ℝ) : ¬Appendix.SlopeBound C fun r => r ^ k * χ (r / ε)
+KacLandau.Appendix.profile_slope_impossible {ε : ℝ} (e : 0 < ε) (γ : ℝ) :
+  ¬Appendix.SlopeBound √22 fun r => r ^ (γ + 2) * Appendix.cutoffProfile (r / ε)
+KacLandau.Appendix.soft_smooth {ε : ℝ} (e : 0 < ε) (γ : ℝ) : ContDiff ℝ ∞ (Appendix.softRadial γ ε)
+KacLandau.Appendix.soft_slope_formula {ε : ℝ} (e : 0 < ε) (γ r : ℝ) :
+  r * deriv (Appendix.softRadial γ ε) r = (2 + γ * (r ^ 2 / (r ^ 2 + ε))) * Appendix.softRadial γ ε r
+KacLandau.Appendix.soft_slope {ε γ : ℝ} (e : 0 < ε) (lo : -3 ≤ γ) (hi : γ ≤ 1) :
+  Appendix.SlopeBound (√22) (Appendix.softRadial γ ε)
+KacLandau.Appendix.soft_limit (γ : ℝ) {r : ℝ} (h : 0 < r) :
+  Tendsto (fun ε => Appendix.softRadial γ ε r) (𝓝 0) (𝓝 (r ^ (γ + 2)))
+KacLandau.Hierarchy.Exchange.LinearSystem.all_levels {γ M T : ℝ} {f : Curve} {a : ScalarField} {A : ℝ}
+  {v : Hierarchy.Levels} (d : Hierarchy.Exchange.LinearSystem γ T f a v) (h : SmoothSolution γ M f a)
+  (info : FiniteFisher γ (f 0)) (mom : HighMoment γ (f 0)) (tp : 0 < T) (sp : Hierarchy.Rows.Spatial f T v)
+  (m : ∀ (r : ℕ), Hierarchy.Rows.Joint (v r))
+  (cap : ∀ (r : ℕ), Hierarchy.Compactness.Cap (Hierarchy.times T) volume (Hierarchy.Compactness.lift f (v r)) A)
+  (r : Hierarchy.Trace.Ramps T (fun t => v 0 t 0) (Hierarchy.Exchange.zerothRate γ f a v) 0) (n : ℕ) :
+  ∀ᵐ (t : ℝ) ∂Hierarchy.times T, v n t =ᵐ[law n (f t).prob] 0
+KacLandau.Hierarchy.Exchange.place_mp {n : ℕ} (P : PDF Velocity) (i : Fin (n + 1)) :
+  MeasurePreserving (Hierarchy.Exchange.place i) (law (n + 1) P.prob) (law (n + 1) P.prob)
+KacLandau.Hierarchy.PhysicalBound.joint_convolution {s T γ M : ℝ} {f : Curve} {a : ScalarField} {K : Velocity → ℝ}
+  (h : SmoothSolution γ M f a) (mom : HighMoment γ (f 0)) (hs : 0 < s) (st : s < T) (k : Mild K) :
+  have α := fun t => convolve K (f (max s (min t T))).val;
+  (∀ (t : ℝ), ContDiff ℝ 1 (α t)) ∧ Continuous (Function.uncurry α) ∧ Continuous fun q => fderiv ℝ (α q.1) q.2
+KacLandau.Hierarchy.Exchange.physical_extension {γ M s T : ℝ} {f : Curve} {a : ScalarField} (h : SmoothSolution γ M f a)
+  (mom : HighMoment γ (f 0)) (hs : 0 < s) (st : s < T) (n k : ℕ) :
+  ∃ κ C H B,
+    0 < κ ∧
+      (∀ (i j : Hierarchy.Exchange.Index n) (t : ℝ) (x : Config n),
+          Hierarchy.Exchange.hood n k x ≠ 0 → H i j t x = Hierarchy.Exchange.block γ f i j (max s (min t T)) x) ∧
+        (∀ᵐ (t : ℝ) ∂Hierarchy.times T, ∀ (i j : Hierarchy.Exchange.Index n), LipschitzWith C (H i j t)) ∧
+          (∀ᵐ (t : ℝ) ∂Hierarchy.times T, Hierarchy.Bridge.Moll.Elliptic κ fun i j => H i j t) ∧
+            (∀ (i j : Hierarchy.Exchange.Index n),
+                Hierarchy.Bridge.Moll.Coefficient (Hierarchy.Exchange.basisAt j) (H i j)) ∧
+              (∀ (i : Hierarchy.Exchange.Index n),
+                  Hierarchy.Bridge.Moll.Coefficient (Hierarchy.Exchange.basisAt i) (B i)) ∧
+                ∀ t ∈ Ioc s T,
+                  ∀ (i : Hierarchy.Exchange.Index n) (x : Config n),
+                    Hierarchy.Exchange.hood n k x ≠ 0 → B i t x = bBar γ (f t).val (x i.1) i.2
+KacLandau.Hierarchy.Exchange.density_probe {γ M T s b : ℝ} {f : Curve} {a : ScalarField} (h : SmoothSolution γ M f a)
+  (mom : HighMoment γ (f 0)) (hs : 0 < s) (sb : s < b) (bt : b ≤ T) (k n : ℕ) :
+  Hierarchy.Bridge.Moll.Probe Hierarchy.Exchange.basisAt T (Hierarchy.Exchange.densityTest f k s b)
+      (Hierarchy.Exchange.densityTime f a k s b) ∧
+    Hierarchy.Bridge.Moll.Second Hierarchy.Exchange.basisAt T (Hierarchy.Exchange.densityTest f k s b)
+KacLandau.Hierarchy.Exchange.Physical.source_norm {γ M L : ℝ} {P : PDF Velocity} {n : ℕ} {u w : Config (n + 1) → ℝ}
+  {d : Config (n + 1 + 2) → ℝ} {A : ℝ} {b : Velocity → ℝ} (s : Hierarchy.Exchange.Good γ M L P b) (m : Measurable u)
+  (i : MemLp u 2 (law (n + 1) P.prob)) (j : MemLp w 2 (law (n + 1) P.prob)) (r : MemLp d 2 (law (n + 1 + 2) P.prob))
+  (a : Hierarchy.normSq P.prob u ≤ A ^ 2) (c : Hierarchy.normSq P.prob d ≤ A ^ 2) :
+  |Hierarchy.Exchange.source γ P b u w d| ≤
+    Hierarchy.Exchange.control γ M L P b * ((2 * ↑(n + 1) + 2) * |A|) * √(Hierarchy.normSq P.prob w)
+KacLandau.Hierarchy.Exchange.Physical.source_linear {γ M L : ℝ} {P : PDF Velocity} {n : ℕ} {u : Config (n + 1) → ℝ}
+  {d : Config (n + 1 + 2) → ℝ} {b : Velocity → ℝ} (s : Hierarchy.Exchange.Good γ M L P b) (m : Measurable u)
+  (i : MemLp u 2 (law (n + 1) P.prob)) (r : MemLp d 2 (law (n + 1 + 2) P.prob)) {w y z : Config (n + 1) → ℝ}
+  (j : MemLp w 2 (law (n + 1) P.prob)) (k : MemLp y 2 (law (n + 1) P.prob)) (c : ℝ)
+  (e : z =ᵐ[law (n + 1) P.prob] fun x => c * w x + y x) :
+  Hierarchy.Exchange.source γ P b u z d =
+    c * Hierarchy.Exchange.source γ P b u w d + Hierarchy.Exchange.source γ P b u y d
+KacLandau.Hierarchy.Exchange.Physical.localize_weight {n : ℕ} {u : ℝ → Config n → ℝ} {s T : ℝ} {f : Curve}
+  {a : ScalarField} (p : Hierarchy.Bridge.Positive f a) (hs : 0 < s) (m : Hierarchy.Rows.Joint u)
+  (l : MemLp (Hierarchy.Compactness.lift f u) 2 (Hierarchy.Bridge.Moll.space n T)) {η : ℝ → ℝ} (me : Measurable η)
+  {B : ℝ} (b : ∀ (t : ℝ), ‖η t‖ ≤ B) (z : ∀ t ≤ s, η t = 0) :
+  ∃ U,
+    Hierarchy.Bridge.Moll.LocalField T U ∧
+      (∀ᵐ (t : ℝ) ∂Hierarchy.times T, ∀ (x : Config n), U t x = η t * u t x) ∧
+        ∀ (t : ℝ), η t = 0 → ∀ (x : Config n), U t x = 0
+KacLandau.Hierarchy.Exchange.Physical.charge_tendsto_spatial {γ M L : ℝ} {P : PDF Velocity} {n : ℕ}
+  {u w : Config (n + 1) → ℝ} (p : Spatial γ P.val) (s : Slice γ M L P) (m : Measurable u)
+  (i : MemLp u 2 (law (n + 1) P.prob)) (j : MemLp w 2 (law (n + 1) P.prob)) :
+  Tendsto
+    (fun k =>
+      ∫ (z : (Fin n → Velocity) × Velocity),
+        -Hierarchy.Exchange.onSlot γ (shrink k) P (Hierarchy.Exchange.split u) z *
+          Hierarchy.Exchange.split w z ∂(law n P.prob).prod P.prob)
+    atTop (𝓝 (Hierarchy.Exchange.bilinear γ P u w))
+KacLandau.Hierarchy.Exchange.Physical.realize {n : ℕ} {T : ℝ} (R : ℝ → ↥(Hierarchy.Bridge.Space n))
+  (m : ∀ (g : ↥(Hierarchy.Bridge.Space n)), AEStronglyMeasurable (fun t => inner ℝ (R t) g) (Hierarchy.times T)) :
+  ∃ G, Measurable G ∧ ∀ᵐ (t : ℝ) ∂Hierarchy.times T, (fun x => G (t, x)) =ᵐ[volume] ↑↑(R t)
+KacLandau.Hierarchy.Exchange.Physical.represent {γ M T : ℝ} {f : Curve} {a : ScalarField} {A : ℝ} {v : Hierarchy.Levels}
+  (h : SmoothSolution γ M f a) (info : FiniteFisher γ (f 0)) (mom : HighMoment γ (f 0)) (tp : 0 < T)
+  (sp : Hierarchy.Rows.Spatial f T v) (m : ∀ (r : ℕ), Hierarchy.Rows.Joint (v r))
+  (cap : ∀ (r : ℕ), Hierarchy.Compactness.Cap (Hierarchy.times T) volume (Hierarchy.Compactness.lift f (v r)) A)
+  (n : ℕ) : ∃ g, Hierarchy.Rows.Joint g ∧ Hierarchy.Exchange.Physical.Represents γ T f a v g
+KacLandau.Hierarchy.Exchange.Physical.forcing_lp {γ M T : ℝ} {f : Curve} {a : ScalarField} {n : ℕ} {A : ℝ}
+  {v : Hierarchy.Levels} {g : ℝ → Config (n + 1) → ℝ} (q : Hierarchy.Exchange.Physical.Represents γ T f a v g)
+  (mg : Hierarchy.Rows.Joint g) (h : SmoothSolution γ M f a) (info : FiniteFisher γ (f 0)) (mom : HighMoment γ (f 0))
+  (tp : 0 < T) (sp : Hierarchy.Rows.Spatial f T v) (m : ∀ (r : ℕ), Hierarchy.Rows.Joint (v r))
+  (cap : ∀ (r : ℕ), Hierarchy.Compactness.Cap (Hierarchy.times T) volume (Hierarchy.Compactness.lift f (v r)) A) :
+  MemLp (Hierarchy.Compactness.lift f g) 2 (Hierarchy.Bridge.Moll.space (n + 1) T)
+KacLandau.Hierarchy.Exchange.Physical.Weak.localize {γ M T : ℝ} {f : Curve} {a : ScalarField} {A : ℝ}
+  {v : Hierarchy.Levels} (q : Hierarchy.Exchange.Physical.Weak γ T f a v) (h : SmoothSolution γ M f a)
+  (info : FiniteFisher γ (f 0)) (mom : HighMoment γ (f 0)) (tp : 0 < T) (sp : Hierarchy.Rows.Spatial f T v)
+  (m : ∀ (r : ℕ), Hierarchy.Rows.Joint (v r))
+  (cap : ∀ (r : ℕ), Hierarchy.Compactness.Cap (Hierarchy.times T) volume (Hierarchy.Compactness.lift f (v r)) A) :
+  Hierarchy.Exchange.LinearSystem γ T f a v
+KacLandau.Hierarchy.Exchange.Physical.Distributional.weak {γ M T : ℝ} {f : Curve} {a : ScalarField} {A : ℝ}
+  {v : Hierarchy.Levels} (q : Hierarchy.Exchange.Physical.Distributional γ T f a v) (h : SmoothSolution γ M f a)
+  (info : FiniteFisher γ (f 0)) (mom : HighMoment γ (f 0)) (tp : 0 < T) (sp : Hierarchy.Rows.Spatial f T v)
+  (m : ∀ (r : ℕ), Hierarchy.Rows.Joint (v r))
+  (cap : ∀ (r : ℕ), Hierarchy.Compactness.Cap (Hierarchy.times T) volume (Hierarchy.Compactness.lift f (v r)) A) :
+  Hierarchy.Exchange.Physical.Weak γ T f a v
+KacLandau.Hierarchy.Exchange.Physical.Distributional.system {γ M T : ℝ} {f : Curve} {a : ScalarField} {A : ℝ}
+  {v : Hierarchy.Levels} (q : Hierarchy.Exchange.Physical.Distributional γ T f a v) (h : SmoothSolution γ M f a)
+  (info : FiniteFisher γ (f 0)) (mom : HighMoment γ (f 0)) (tp : 0 < T) (m : ∀ (r : ℕ), Hierarchy.Rows.Joint (v r))
+  (b : Hierarchy.Exchange.Physical.Uniform f T v A) : Hierarchy.Exchange.LinearSystem γ T f a v
+KacLandau.Hierarchy.Exchange.Physical.Distributional.positive_levels {γ M T : ℝ} {f : Curve} {a : ScalarField} {A : ℝ}
+  {v : Hierarchy.Levels} (q : Hierarchy.Exchange.Physical.Distributional γ T f a v) (h : SmoothSolution γ M f a)
+  (info : FiniteFisher γ (f 0)) (mom : HighMoment γ (f 0)) (tp : 0 < T) (m : ∀ (r : ℕ), Hierarchy.Rows.Joint (v r))
+  (b : Hierarchy.Exchange.Physical.Uniform f T v A) (n : ℕ) :
+  0 < n → ∀ᵐ (t : ℝ) ∂Hierarchy.times T, v n t =ᵐ[law n (f t).prob] 0
+KacLandau.Hierarchy.Exchange.Physical.Distributional.unique {γ M T : ℝ} {f : Curve} {a : ScalarField} {A : ℝ}
+  {v : Hierarchy.Levels} (q : Hierarchy.Exchange.Physical.Distributional γ T f a v) (h : SmoothSolution γ M f a)
+  (info : FiniteFisher γ (f 0)) (mom : HighMoment γ (f 0)) (tp : 0 < T) (m : ∀ (r : ℕ), Hierarchy.Rows.Joint (v r))
+  (b : Hierarchy.Exchange.Physical.Uniform f T v A)
+  (r : Hierarchy.Trace.Ramps T (fun t => v 0 t 0) (Hierarchy.Exchange.zerothRate γ f a v) 0) (n : ℕ) :
+  ∀ᵐ (t : ℝ) ∂Hierarchy.times T, v n t =ᵐ[law n (f t).prob] 0
+KacLandau.Hierarchy.Exchange.Physical.Distributional.differential {γ M T : ℝ} {f : Curve} {a : ScalarField} {n : ℕ}
+  {A : ℝ} {v : Hierarchy.Levels} (q : Hierarchy.Exchange.Physical.Distributional γ T f a v) (h : SmoothSolution γ M f a)
+  (info : FiniteFisher γ (f 0)) (mom : HighMoment γ (f 0)) (tp : 0 < T) (m : ∀ (r : ℕ), Hierarchy.Rows.Joint (v r))
+  (b : Hierarchy.Exchange.Physical.Uniform f T v A) (hn : 0 < n) {D : Hierarchy.Bridge.System f T n}
+  {p : Hierarchy.Bridge.Positive f a} (e : Hierarchy.Bridge.Exhaustive p D)
+  (l : Hierarchy.Bridge.LocalLimit γ T f a v n) :
+  ∀ᵐ (t : ℝ) ∂volume.restrict (Ioc 0 T),
+    Tendsto (fun j => ∫ (s : ℝ) in Ioc t T, (D.frames l j).differential s) atTop (𝓝 0)
+KacLandau.Hierarchy.Exchange.Physical.Distributional.nonnegative {γ M T : ℝ} {f : Curve} {a : ScalarField} {n : ℕ}
+  {A : ℝ} {v : Hierarchy.Levels} (q : Hierarchy.Exchange.Physical.Distributional γ T f a v) (h : SmoothSolution γ M f a)
+  (info : FiniteFisher γ (f 0)) (mom : HighMoment γ (f 0)) (tp : 0 < T) (m : ∀ (r : ℕ), Hierarchy.Rows.Joint (v r))
+  (b : Hierarchy.Exchange.Physical.Uniform f T v A) (hn : 0 < n) {D : Hierarchy.Bridge.System f T n}
+  {p : Hierarchy.Bridge.Positive f a} (e : Hierarchy.Bridge.Exhaustive p D)
+  (l : Hierarchy.Bridge.LocalLimit γ T f a v n) : D.nonnegativeTails l
 'KacLandau.paper' depends on axioms: [propext, Classical.choice, Quot.sound]
 'KacLandau.Article.bounded_tests' depends on axioms: [propext, Classical.choice, Quot.sound]
 'KacLandau.Article.sqrt_version' depends on axioms: [propext, Classical.choice, Quot.sound]
@@ -1844,3 +2388,87 @@ KacLandau.Hierarchy.Bridge.projected_energy_limit {γ M T : ℝ} {f : Curve} {a 
 'KacLandau.Hierarchy.Bridge.Exhaustive.tail_of_sign' depends on axioms: [propext, Classical.choice, Quot.sound]
 'KacLandau.Hierarchy.Bridge.vanish_of_sign' depends on axioms: [propext, Classical.choice, Quot.sound]
 'KacLandau.Hierarchy.Bridge.projected_energy_limit' depends on axioms: [propext, Classical.choice, Quot.sound]
+'KacLandau.Spatial.mixed_raw_marginal' depends on axioms: [propext, Classical.choice, Quot.sound]
+'KacLandau.PDF.jointFisher_eq_score' depends on axioms: [propext, Classical.choice, Quot.sound]
+'KacLandau.JointFisher.finite_iff' depends on axioms: [propext, Classical.choice, Quot.sound]
+'KacLandau.InitialScore.tensor_jointFisher' depends on axioms: [propext, Classical.choice, Quot.sound]
+'KacLandau.IntegratedWeak.jointFisher_antitone' depends on axioms: [propext, Classical.choice, Quot.sound]
+'KacLandau.IntegratedWeak.jointScore_bound' depends on axioms: [propext, Classical.choice, Quot.sound]
+'KacLandau.IntegratedWeak.tensor_jointScore' depends on axioms: [propext, Classical.choice, Quot.sound]
+'KacLandau.IntegratedWeak.shiftFisher_antitone' depends on axioms: [propext, Classical.choice, Quot.sound]
+'KacLandau.IntegratedWeak.common_score' depends on axioms: [propext, Classical.choice, Quot.sound]
+'KacLandau.JointFisher.Angular.ClassicalMaster.antitone' depends on axioms: [propext, Classical.choice, Quot.sound]
+'KacLandau.JointFisher.Angular.limit_le' depends on axioms: [propext, Classical.choice, Quot.sound]
+'KacLandau.Hierarchy.Bridge.Moll.comm_bound' depends on axioms: [propext, Classical.choice, Quot.sound]
+'KacLandau.Hierarchy.Bridge.Moll.Local.gradient_estimate' depends on axioms: [propext, Classical.choice, Quot.sound]
+'KacLandau.Hierarchy.Bridge.Moll.Local.weak_derivative' depends on axioms: [propext, Classical.choice, Quot.sound]
+'KacLandau.Hierarchy.Bridge.Moll.regularize_strong' depends on axioms: [propext, Classical.choice, Quot.sound]
+'KacLandau.Hierarchy.Bridge.Moll.Local.strong_gradient' depends on axioms: [propext, Classical.choice, Quot.sound]
+'KacLandau.Hierarchy.Bridge.Moll.Local.renormalized' depends on axioms: [propext, Classical.choice, Quot.sound]
+'KacLandau.Hierarchy.Bridge.Moll.Local.identity' depends on axioms: [propext, Classical.choice, Quot.sound]
+'KacLandau.Hierarchy.Bridge.Moll.Local.renormalized_inequality' depends on axioms: [propext,
+ Classical.choice,
+ Quot.sound]
+'KacLandau.Hierarchy.Bridge.Moll.Local.landau_inequality' depends on axioms: [propext, Classical.choice, Quot.sound]
+'KacLandau.Hierarchy.Bridge.Moll.Equation.localize' depends on axioms: [propext, Classical.choice, Quot.sound]
+'KacLandau.Hierarchy.Bridge.Moll.Equation.landau' depends on axioms: [propext, Classical.choice, Quot.sound]
+'KacLandau.Hierarchy.Bridge.Moll.LocalField.of_restrict' depends on axioms: [propext, Classical.choice, Quot.sound]
+'KacLandau.Hierarchy.Exchange.charge_schur' depends on axioms: [propext, Classical.choice, Quot.sound]
+'KacLandau.Hierarchy.Exchange.divergence_bound' depends on axioms: [propext, Classical.choice, Quot.sound]
+'KacLandau.Hierarchy.Exchange.divergence_weak' depends on axioms: [propext, Classical.choice, Quot.sound]
+'KacLandau.Hierarchy.Exchange.bilinear_test' depends on axioms: [propext, Classical.choice, Quot.sound]
+'KacLandau.Hierarchy.Exchange.adjoint' depends on axioms: [propext, Classical.choice, Quot.sound]
+'KacLandau.Hierarchy.Exchange.rates' depends on axioms: [propext, Classical.choice, Quot.sound]
+'KacLandau.Hierarchy.Exchange.source_lower' depends on axioms: [propext, Classical.choice, Quot.sound]
+'KacLandau.Hierarchy.Exchange.drag_integrable' depends on axioms: [propext, Classical.choice, Quot.sound]
+'KacLandau.Hierarchy.Exchange.boundary_small' depends on axioms: [propext, Classical.choice, Quot.sound]
+'KacLandau.Hierarchy.Exchange.tensor_transport' depends on axioms: [propext, Classical.choice, Quot.sound]
+'KacLandau.Hierarchy.Exchange.tensor_transport_int' depends on axioms: [propext, Classical.choice, Quot.sound]
+'KacLandau.Hierarchy.Exchange.Patch.truncated' depends on axioms: [propext, Classical.choice, Quot.sound]
+'KacLandau.Hierarchy.Exchange.Distribution.tail' depends on axioms: [propext, Classical.choice, Quot.sound]
+'KacLandau.Hierarchy.Exchange.LinearSystem.unique' depends on axioms: [propext, Classical.choice, Quot.sound]
+'KacLandau.Hierarchy.Exchange.LinearSystem.differential' depends on axioms: [propext, Classical.choice, Quot.sound]
+'KacLandau.Hierarchy.Exchange.nonnegative' depends on axioms: [propext, Classical.choice, Quot.sound]
+'KacLandau.Appendix.classical_invariant' depends on axioms: [propext, Classical.choice, Quot.sound]
+'KacLandau.Appendix.classical_small' depends on axioms: [propext, Classical.choice, Quot.sound]
+'KacLandau.Appendix.classical_one' depends on axioms: [propext, Classical.choice, Quot.sound]
+'KacLandau.Appendix.viscous_family' depends on axioms: [propext, Classical.choice, Quot.sound]
+'KacLandau.Appendix.product_viscous_family' depends on axioms: [propext, Classical.choice, Quot.sound]
+'KacLandau.Appendix.strong_viscous' depends on axioms: [propext, Classical.choice, Quot.sound]
+'KacLandau.Appendix.strong_gaussian' depends on axioms: [propext, Classical.choice, Quot.sound]
+'KacLandau.Appendix.strong_master' depends on axioms: [propext, Classical.choice, Quot.sound]
+'KacLandau.Appendix.strong_viscosity_limit' depends on axioms: [propext, Classical.choice, Quot.sound]
+'KacLandau.Appendix.strong_product_viscosity' depends on axioms: [propext, Classical.choice, Quot.sound]
+'KacLandau.Appendix.cutoff_slope_impossible' depends on axioms: [propext, Classical.choice, Quot.sound]
+'KacLandau.Appendix.profile_slope_impossible' depends on axioms: [propext, Classical.choice, Quot.sound]
+'KacLandau.Appendix.soft_smooth' depends on axioms: [propext, Classical.choice, Quot.sound]
+'KacLandau.Appendix.soft_slope_formula' depends on axioms: [propext, Classical.choice, Quot.sound]
+'KacLandau.Appendix.soft_slope' depends on axioms: [propext, Classical.choice, Quot.sound]
+'KacLandau.Appendix.soft_limit' depends on axioms: [propext, Classical.choice, Quot.sound]
+'KacLandau.Hierarchy.Exchange.LinearSystem.all_levels' depends on axioms: [propext, Classical.choice, Quot.sound]
+'KacLandau.Hierarchy.Exchange.place_mp' depends on axioms: [propext, Classical.choice, Quot.sound]
+'KacLandau.Hierarchy.PhysicalBound.joint_convolution' depends on axioms: [propext, Classical.choice, Quot.sound]
+'KacLandau.Hierarchy.Exchange.physical_extension' depends on axioms: [propext, Classical.choice, Quot.sound]
+'KacLandau.Hierarchy.Exchange.density_probe' depends on axioms: [propext, Classical.choice, Quot.sound]
+'KacLandau.Hierarchy.Exchange.Physical.source_norm' depends on axioms: [propext, Classical.choice, Quot.sound]
+'KacLandau.Hierarchy.Exchange.Physical.source_linear' depends on axioms: [propext, Classical.choice, Quot.sound]
+'KacLandau.Hierarchy.Exchange.Physical.localize_weight' depends on axioms: [propext, Classical.choice, Quot.sound]
+'KacLandau.Hierarchy.Exchange.Physical.charge_tendsto_spatial' depends on axioms: [propext,
+ Classical.choice,
+ Quot.sound]
+'KacLandau.Hierarchy.Exchange.Physical.realize' depends on axioms: [propext, Classical.choice, Quot.sound]
+'KacLandau.Hierarchy.Exchange.Physical.represent' depends on axioms: [propext, Classical.choice, Quot.sound]
+'KacLandau.Hierarchy.Exchange.Physical.forcing_lp' depends on axioms: [propext, Classical.choice, Quot.sound]
+'KacLandau.Hierarchy.Exchange.Physical.Weak.localize' depends on axioms: [propext, Classical.choice, Quot.sound]
+'KacLandau.Hierarchy.Exchange.Physical.Distributional.weak' depends on axioms: [propext, Classical.choice, Quot.sound]
+'KacLandau.Hierarchy.Exchange.Physical.Distributional.system' depends on axioms: [propext, Classical.choice, Quot.sound]
+'KacLandau.Hierarchy.Exchange.Physical.Distributional.positive_levels' depends on axioms: [propext,
+ Classical.choice,
+ Quot.sound]
+'KacLandau.Hierarchy.Exchange.Physical.Distributional.unique' depends on axioms: [propext, Classical.choice, Quot.sound]
+'KacLandau.Hierarchy.Exchange.Physical.Distributional.differential' depends on axioms: [propext,
+ Classical.choice,
+ Quot.sound]
+'KacLandau.Hierarchy.Exchange.Physical.Distributional.nonnegative' depends on axioms: [propext,
+ Classical.choice,
+ Quot.sound]

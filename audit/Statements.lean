@@ -177,6 +177,81 @@ open scoped Topology ContDiff
 #check KacLandau.Hierarchy.Bridge.vanish_of_sign
 #check KacLandau.Hierarchy.Bridge.projected_energy_limit
 
+#check KacLandau.Spatial.mixed_raw_marginal
+#check KacLandau.PDF.jointFisher_eq_score
+#check KacLandau.JointFisher.finite_iff
+#check KacLandau.InitialScore.tensor_jointFisher
+#check KacLandau.IntegratedWeak.jointFisher_antitone
+#check KacLandau.IntegratedWeak.jointScore_bound
+#check KacLandau.IntegratedWeak.tensor_jointScore
+#check KacLandau.IntegratedWeak.shiftFisher_antitone
+#check KacLandau.IntegratedWeak.common_score
+#check KacLandau.JointFisher.Angular.ClassicalMaster.antitone
+#check KacLandau.JointFisher.Angular.limit_le
+#check KacLandau.Hierarchy.Bridge.Moll.comm_bound
+#check KacLandau.Hierarchy.Bridge.Moll.Local.gradient_estimate
+#check KacLandau.Hierarchy.Bridge.Moll.Local.weak_derivative
+#check KacLandau.Hierarchy.Bridge.Moll.regularize_strong
+#check KacLandau.Hierarchy.Bridge.Moll.Local.strong_gradient
+#check KacLandau.Hierarchy.Bridge.Moll.Local.renormalized
+#check KacLandau.Hierarchy.Bridge.Moll.Local.identity
+#check KacLandau.Hierarchy.Bridge.Moll.Local.renormalized_inequality
+#check KacLandau.Hierarchy.Bridge.Moll.Local.landau_inequality
+#check KacLandau.Hierarchy.Bridge.Moll.Equation.localize
+#check KacLandau.Hierarchy.Bridge.Moll.Equation.landau
+#check KacLandau.Hierarchy.Bridge.Moll.LocalField.of_restrict
+#check KacLandau.Hierarchy.Exchange.charge_schur
+#check KacLandau.Hierarchy.Exchange.divergence_bound
+#check KacLandau.Hierarchy.Exchange.divergence_weak
+#check KacLandau.Hierarchy.Exchange.bilinear_test
+#check KacLandau.Hierarchy.Exchange.adjoint
+#check KacLandau.Hierarchy.Exchange.rates
+#check KacLandau.Hierarchy.Exchange.source_lower
+#check KacLandau.Hierarchy.Exchange.drag_integrable
+#check KacLandau.Hierarchy.Exchange.boundary_small
+#check KacLandau.Hierarchy.Exchange.tensor_transport
+#check KacLandau.Hierarchy.Exchange.tensor_transport_int
+#check KacLandau.Hierarchy.Exchange.Patch.truncated
+#check KacLandau.Hierarchy.Exchange.Distribution.tail
+#check KacLandau.Hierarchy.Exchange.LinearSystem.unique
+#check KacLandau.Hierarchy.Exchange.LinearSystem.differential
+#check KacLandau.Hierarchy.Exchange.nonnegative
+#check KacLandau.Appendix.classical_invariant
+#check KacLandau.Appendix.classical_small
+#check KacLandau.Appendix.classical_one
+#check KacLandau.Appendix.viscous_family
+#check KacLandau.Appendix.product_viscous_family
+#check KacLandau.Appendix.strong_viscous
+#check KacLandau.Appendix.strong_gaussian
+#check KacLandau.Appendix.strong_master
+#check KacLandau.Appendix.strong_viscosity_limit
+#check KacLandau.Appendix.strong_product_viscosity
+#check KacLandau.Appendix.cutoff_slope_impossible
+#check KacLandau.Appendix.profile_slope_impossible
+#check KacLandau.Appendix.soft_smooth
+#check KacLandau.Appendix.soft_slope_formula
+#check KacLandau.Appendix.soft_slope
+#check KacLandau.Appendix.soft_limit
+#check KacLandau.Hierarchy.Exchange.LinearSystem.all_levels
+#check KacLandau.Hierarchy.Exchange.place_mp
+#check KacLandau.Hierarchy.PhysicalBound.joint_convolution
+#check KacLandau.Hierarchy.Exchange.physical_extension
+#check KacLandau.Hierarchy.Exchange.density_probe
+#check KacLandau.Hierarchy.Exchange.Physical.source_norm
+#check KacLandau.Hierarchy.Exchange.Physical.source_linear
+#check KacLandau.Hierarchy.Exchange.Physical.localize_weight
+#check KacLandau.Hierarchy.Exchange.Physical.charge_tendsto_spatial
+#check KacLandau.Hierarchy.Exchange.Physical.realize
+#check KacLandau.Hierarchy.Exchange.Physical.represent
+#check KacLandau.Hierarchy.Exchange.Physical.forcing_lp
+#check KacLandau.Hierarchy.Exchange.Physical.Weak.localize
+#check KacLandau.Hierarchy.Exchange.Physical.Distributional.weak
+#check KacLandau.Hierarchy.Exchange.Physical.Distributional.system
+#check KacLandau.Hierarchy.Exchange.Physical.Distributional.positive_levels
+#check KacLandau.Hierarchy.Exchange.Physical.Distributional.unique
+#check KacLandau.Hierarchy.Exchange.Physical.Distributional.differential
+#check KacLandau.Hierarchy.Exchange.Physical.Distributional.nonnegative
+
 #print axioms KacLandau.paper
 #print axioms KacLandau.Article.bounded_tests
 #print axioms KacLandau.Article.sqrt_version
@@ -587,6 +662,81 @@ open scoped Topology ContDiff
 #print axioms KacLandau.Hierarchy.Bridge.Exhaustive.tail_of_sign
 #print axioms KacLandau.Hierarchy.Bridge.vanish_of_sign
 #print axioms KacLandau.Hierarchy.Bridge.projected_energy_limit
+
+#print axioms KacLandau.Spatial.mixed_raw_marginal
+#print axioms KacLandau.PDF.jointFisher_eq_score
+#print axioms KacLandau.JointFisher.finite_iff
+#print axioms KacLandau.InitialScore.tensor_jointFisher
+#print axioms KacLandau.IntegratedWeak.jointFisher_antitone
+#print axioms KacLandau.IntegratedWeak.jointScore_bound
+#print axioms KacLandau.IntegratedWeak.tensor_jointScore
+#print axioms KacLandau.IntegratedWeak.shiftFisher_antitone
+#print axioms KacLandau.IntegratedWeak.common_score
+#print axioms KacLandau.JointFisher.Angular.ClassicalMaster.antitone
+#print axioms KacLandau.JointFisher.Angular.limit_le
+#print axioms KacLandau.Hierarchy.Bridge.Moll.comm_bound
+#print axioms KacLandau.Hierarchy.Bridge.Moll.Local.gradient_estimate
+#print axioms KacLandau.Hierarchy.Bridge.Moll.Local.weak_derivative
+#print axioms KacLandau.Hierarchy.Bridge.Moll.regularize_strong
+#print axioms KacLandau.Hierarchy.Bridge.Moll.Local.strong_gradient
+#print axioms KacLandau.Hierarchy.Bridge.Moll.Local.renormalized
+#print axioms KacLandau.Hierarchy.Bridge.Moll.Local.identity
+#print axioms KacLandau.Hierarchy.Bridge.Moll.Local.renormalized_inequality
+#print axioms KacLandau.Hierarchy.Bridge.Moll.Local.landau_inequality
+#print axioms KacLandau.Hierarchy.Bridge.Moll.Equation.localize
+#print axioms KacLandau.Hierarchy.Bridge.Moll.Equation.landau
+#print axioms KacLandau.Hierarchy.Bridge.Moll.LocalField.of_restrict
+#print axioms KacLandau.Hierarchy.Exchange.charge_schur
+#print axioms KacLandau.Hierarchy.Exchange.divergence_bound
+#print axioms KacLandau.Hierarchy.Exchange.divergence_weak
+#print axioms KacLandau.Hierarchy.Exchange.bilinear_test
+#print axioms KacLandau.Hierarchy.Exchange.adjoint
+#print axioms KacLandau.Hierarchy.Exchange.rates
+#print axioms KacLandau.Hierarchy.Exchange.source_lower
+#print axioms KacLandau.Hierarchy.Exchange.drag_integrable
+#print axioms KacLandau.Hierarchy.Exchange.boundary_small
+#print axioms KacLandau.Hierarchy.Exchange.tensor_transport
+#print axioms KacLandau.Hierarchy.Exchange.tensor_transport_int
+#print axioms KacLandau.Hierarchy.Exchange.Patch.truncated
+#print axioms KacLandau.Hierarchy.Exchange.Distribution.tail
+#print axioms KacLandau.Hierarchy.Exchange.LinearSystem.unique
+#print axioms KacLandau.Hierarchy.Exchange.LinearSystem.differential
+#print axioms KacLandau.Hierarchy.Exchange.nonnegative
+#print axioms KacLandau.Appendix.classical_invariant
+#print axioms KacLandau.Appendix.classical_small
+#print axioms KacLandau.Appendix.classical_one
+#print axioms KacLandau.Appendix.viscous_family
+#print axioms KacLandau.Appendix.product_viscous_family
+#print axioms KacLandau.Appendix.strong_viscous
+#print axioms KacLandau.Appendix.strong_gaussian
+#print axioms KacLandau.Appendix.strong_master
+#print axioms KacLandau.Appendix.strong_viscosity_limit
+#print axioms KacLandau.Appendix.strong_product_viscosity
+#print axioms KacLandau.Appendix.cutoff_slope_impossible
+#print axioms KacLandau.Appendix.profile_slope_impossible
+#print axioms KacLandau.Appendix.soft_smooth
+#print axioms KacLandau.Appendix.soft_slope_formula
+#print axioms KacLandau.Appendix.soft_slope
+#print axioms KacLandau.Appendix.soft_limit
+#print axioms KacLandau.Hierarchy.Exchange.LinearSystem.all_levels
+#print axioms KacLandau.Hierarchy.Exchange.place_mp
+#print axioms KacLandau.Hierarchy.PhysicalBound.joint_convolution
+#print axioms KacLandau.Hierarchy.Exchange.physical_extension
+#print axioms KacLandau.Hierarchy.Exchange.density_probe
+#print axioms KacLandau.Hierarchy.Exchange.Physical.source_norm
+#print axioms KacLandau.Hierarchy.Exchange.Physical.source_linear
+#print axioms KacLandau.Hierarchy.Exchange.Physical.localize_weight
+#print axioms KacLandau.Hierarchy.Exchange.Physical.charge_tendsto_spatial
+#print axioms KacLandau.Hierarchy.Exchange.Physical.realize
+#print axioms KacLandau.Hierarchy.Exchange.Physical.represent
+#print axioms KacLandau.Hierarchy.Exchange.Physical.forcing_lp
+#print axioms KacLandau.Hierarchy.Exchange.Physical.Weak.localize
+#print axioms KacLandau.Hierarchy.Exchange.Physical.Distributional.weak
+#print axioms KacLandau.Hierarchy.Exchange.Physical.Distributional.system
+#print axioms KacLandau.Hierarchy.Exchange.Physical.Distributional.positive_levels
+#print axioms KacLandau.Hierarchy.Exchange.Physical.Distributional.unique
+#print axioms KacLandau.Hierarchy.Exchange.Physical.Distributional.differential
+#print axioms KacLandau.Hierarchy.Exchange.Physical.Distributional.nonnegative
 
 section
 open KacLandau.Article

@@ -37,6 +37,7 @@ Mathlib.MeasureTheory.Function.AEEqOfLIntegral
 Mathlib.MeasureTheory.Function.ConvergenceInMeasure
 Mathlib.MeasureTheory.Function.L2Space
 Mathlib.MeasureTheory.Function.LpSeminorm.Prod
+Mathlib.MeasureTheory.Function.LpSpace.InfiniteSum
 Mathlib.MeasureTheory.Integral.Bochner.ContinuousLinearMap
 Mathlib.MeasureTheory.Integral.DominatedConvergence
 Mathlib.MeasureTheory.Integral.IntervalIntegral.AbsolutelyContinuousFun
@@ -64,3 +65,4 @@ Mathlib.Tactic.Positivity
 Mathlib.Tactic.Ring
 Mathlib.Topology.ContinuousMap.SecondCountableSpace
 Mathlib.Topology.ContinuousMap.StoneWeierstrass
+Mathlib.Topology.UniformSpace.LocallyUniformConvergence

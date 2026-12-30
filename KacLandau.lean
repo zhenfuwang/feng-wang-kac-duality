@@ -22,5 +22,9 @@ import KacLandau.HierarchyProjectionMixed
 import KacLandau.ParticleRealization
 import KacLandau.AppendixProductLimit
 import KacLandau.HierarchyKernelLimits
+import KacLandau.FisherSoft
+import KacLandau.HierarchyPhysicalUniqueness
+import KacLandau.JointFisher
+import KacLandau.ParabolicProduct
 
 /-! # Kac's program for the Landau equation, ARMA 250, Article 72 (2026) -/

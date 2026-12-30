@@ -69,6 +69,27 @@ def checkHierarchy (env : Kernel.Environment) (locals : Std.HashSet Name) (root 
     let some ci := env.find? name | throw (IO.userError s!"missing constant {name}")
     for dep in ci.getUsedConstantsAsSet do
       if locals.contains dep && !seen.contains dep then pending := pending.push dep
+  if root == `KacLandau.Hierarchy.Exchange.Physical.Distributional.unique ||
+      root == `KacLandau.Hierarchy.Exchange.Physical.Distributional.differential then
+    for name in [`KacLandau.Hierarchy.Bridge.Moll.Local.renormalized_inequality,
+        `KacLandau.Hierarchy.Bridge.Moll.Equation.localize,
+        `KacLandau.Hierarchy.Exchange.physical_extension,
+        `KacLandau.Hierarchy.Exchange.density_probe,
+        `KacLandau.Hierarchy.Exchange.Physical.localize_weight,
+        `KacLandau.Hierarchy.Exchange.Physical.represent,
+        `KacLandau.Hierarchy.Exchange.Physical.charge_tendsto_spatial,
+        `KacLandau.Hierarchy.Exchange.Physical.forcing_lp,
+        `KacLandau.Hierarchy.Exchange.tensor_transport_int,
+        `KacLandau.Hierarchy.Exchange.boundary_small,
+        `KacLandau.Hierarchy.Exchange.source_lower,
+        `KacLandau.Hierarchy.Exchange.charge_schur,
+        `KacLandau.Hierarchy.Bridge.measurable_energy_uniqueness] do
+      unless seen.contains name do throw (IO.userError s!"missing distributional step {name} in {root}")
+    if root == `KacLandau.Hierarchy.Exchange.Physical.Distributional.differential then
+      unless seen.contains `KacLandau.Hierarchy.Bridge.Exhaustive.differential_limit do
+        throw (IO.userError "missing projection limit in distributional sign theorem")
+    IO.println s!"HIERARCHY {root} local={seen.size} localized=yes concentration=no"
+    return
   for name in [`KacLandau.Hierarchy.Bridge.spatial_identity, `KacLandau.Hierarchy.finite_hierarchy,
       `KacLandau.Hierarchy.Bridge.ramp_convergence] do
     unless seen.contains name do throw (IO.userError s!"missing hierarchy step {name} in {root}")
@@ -139,6 +160,8 @@ def run (dir : System.FilePath) : IO Unit := do
     out.flush
   for root in roots do
     unless theorems.contains root do throw (IO.userError s!"missing local theorem {root}")
+  checkHierarchy env names `KacLandau.Hierarchy.Exchange.Physical.Distributional.unique
+  checkHierarchy env names `KacLandau.Hierarchy.Exchange.Physical.Distributional.differential
   checkHierarchy env names `KacLandau.Hierarchy.Bridge.regular_limit
   checkHierarchy env names `KacLandau.Hierarchy.Bridge.projected_sequence
   checkHierarchy env names `KacLandau.Hierarchy.Bridge.projection_limit

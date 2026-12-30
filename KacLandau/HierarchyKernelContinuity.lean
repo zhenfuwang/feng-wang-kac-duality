@@ -15,7 +15,7 @@ section Pairings
 variable {X Z : Type} [MeasurableSpace X] [MeasurableSpace Z]
     {ν : Measure X} {μ : Measure Z} [IsProbabilityMeasure ν] [IsProbabilityMeasure μ]
 
-private theorem section_lp {g : Z × X → ℝ} (a : MemLp g 2 (μ.prod ν)) :
+theorem section_lp {g : Z × X → ℝ} (a : MemLp g 2 (μ.prod ν)) :
     ∀ᵐ z ∂μ, MemLp (fun x => g (z,x)) 2 ν := by
   filter_upwards [a.integrable_sq.prod_right_ae,(a.integrable (by norm_num)).prod_right_ae]
     with z i j
@@ -49,11 +49,11 @@ end Pairings
 variable {n : ℕ} {μ : Measure Velocity} [IsProbabilityMeasure μ]
     {V : Velocity × Velocity → ℝ} {u w : Config n → ℝ} {v : Config (n+2) → ℝ}
 
-private def sameRow (μ : Measure Velocity) (V : Velocity × Velocity → ℝ)
+def sameRow (μ : Measure Velocity) (V : Velocity × Velocity → ℝ)
     (g h : Config (n+1) → ℝ) (z : Velocity × Velocity) :=
   V z * (∫ x, g (prependVelocity z.1 x) * h (prependVelocity z.2 x) ∂law n μ)
 
-private theorem same_mixed {g h : Config (n+1) → ℝ}
+theorem same_mixed {g h : Config (n+1) → ℝ}
     (k : MemLp V 2 (μ.prod μ)) (a : MemLp g 2 (law (n+1) μ)) (b : MemLp h 2 (law (n+1) μ)) :
     Integrable (sameRow μ V g h) (μ.prod μ) ∧
     |∫ z, sameRow μ V g h z ∂μ.prod μ| ≤ rate μ V * (√(normSq μ g) * √(normSq μ h)) := by
@@ -77,7 +77,12 @@ private theorem same_mixed {g h : Config (n+1) → ℝ}
   rw [integral_prod_mul,(j _ a).2,(j _ b).2,Real.sqrt_mul
     (show 0 ≤ normSq μ g from integral_nonneg fun _ => sq_nonneg _)]
 
-private theorem higher_integrable (k : MemLp V 2 (μ.prod μ))
+theorem same_pair_bound {g h : Config (n+1) → ℝ}
+    (k : MemLp V 2 (μ.prod μ)) (a : MemLp g 2 (law (n+1) μ)) (b : MemLp h 2 (law (n+1) μ)) :
+    |samePair μ V g h| ≤ rate μ V * (√(normSq μ g) * √(normSq μ h)) :=
+  (same_mixed k a b).2
+
+theorem higher_integrable (k : MemLp V 2 (μ.prod μ))
     (a : MemLp u 2 (law n μ)) (d : MemLp v 2 (law (n+2) μ)) :
     Integrable (fun z => V z * (∫ x, u x * v (prependVelocity z.1
       (prependVelocity z.2 x)) ∂law n μ)) (μ.prod μ) := by

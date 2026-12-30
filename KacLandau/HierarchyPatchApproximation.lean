@@ -76,15 +76,14 @@ end System
 def positiveEnergy (f : Curve) (v : Levels) (n : ℕ) (t : ℝ) :=
   if n = 0 then 0 else levelEnergy f v n t
 
-theorem vanish_of_tail (h : SmoothSolution γ M f a) (info : FiniteFisher γ (f 0))
-    (mom : HighMoment γ (f 0)) (tp : 0 < T)
+theorem vanish_of_growth {Λ : ℝ → ℝ} (j : IntegrableOn Λ (Ioc 0 T))
+    (p : ∀ t ∈ Ioc 0 T, 0 ≤ Λ t)
     (sp : Rows.Spatial f T v) (cap : ∀ n, Cap (times T) volume (lift f (v n)) A)
     (tail : ∀ n, 0 < n → ∀ᵐ t ∂volume.restrict (Ioc 0 T), levelEnergy f v n t ≤
-      ∫ r in Ioc t T, budget γ f a v n r) :
+      ∫ r in Ioc t T, growthCost Λ (levelEnergy f v) n r) :
     ∀ n, 0 < n → ∀ᵐ t ∂times T, v n t =ᵐ[law n (f t).prob] 0 := by
-  have j := (interaction_control h info mom tp).1
   let E := positiveEnergy f v
-  let L := interactionRate γ f a
+  let L := Λ
   have b (n) : ∀ᵐ t ∂volume.restrict (Ioc 0 T), E n t ∈ Icc 0 (A^2) := by
     filter_upwards [cap_bound cap n] with t ht
     by_cases e : n = 0
@@ -105,12 +104,11 @@ theorem vanish_of_tail (h : SmoothSolution γ M f a) (info : FiniteFisher γ (f 
       change ‖2 * levelEnergy f v 2 t‖ ≤ _
       rw [Real.norm_eq_abs,abs_of_nonneg (mul_nonneg (by norm_num) ht.1)]
       exact mul_le_mul_of_nonneg_left ht.2 (by norm_num)
-    have r : growthCost L E n = budget γ f a v n := by
+    have r : growthCost L E n = growthCost Λ (levelEnergy f v) n := by
       funext t
-      simp [growthCost,E,positiveEnergy,e,budget,L]
+      simp [growthCost,E,positiveEnergy,e,L]
     rw [r]
-    exact budget_integrable cap j n
-  have p (t) (_ : t ∈ Ioc 0 T) : 0 ≤ L t := Real.sqrt_nonneg _
+    exact cost_integrable cap j n
   have e (n) : ∀ᵐ t ∂volume.restrict (Ioc 0 T), E n t ≤
       ∫ r in Ioc t T, growthCost L E n r := by
     by_cases hn : n = 0
@@ -125,7 +123,7 @@ theorem vanish_of_tail (h : SmoothSolution γ M f a) (info : FiniteFisher γ (f 
         ae_restrict_of_ae_restrict_of_subset sub (b (0+2))] with r hr x y
       exact mul_nonneg (p r (sub hr)) (add_nonneg (mul_nonneg (by positivity) x.1)
         (mul_nonneg (by positivity) y.1))
-    simpa [growthCost,E,positiveEnergy,hn,budget,L] using tail n (Nat.pos_of_ne_zero hn)
+    simpa [growthCost,E,positiveEnergy,hn,L] using tail n (Nat.pos_of_ne_zero hn)
   have z := measurable_energy_uniqueness (sq_nonneg A) b p j i e
   intro n hn
   have w := z n
@@ -134,6 +132,14 @@ theorem vanish_of_tail (h : SmoothSolution γ M f a) (info : FiniteFisher γ (f 
   simp only [E,positiveEnergy,hn.ne',↓reduceIte,levelEnergy,normSq] at ht
   exact ((integral_eq_zero_iff_of_nonneg (fun _ => sq_nonneg _) it.integrable_sq).mp ht).mono
     fun _ hx => sq_eq_zero_iff.mp hx
+
+theorem vanish_of_tail (h : SmoothSolution γ M f a) (info : FiniteFisher γ (f 0))
+    (mom : HighMoment γ (f 0)) (tp : 0 < T)
+    (sp : Rows.Spatial f T v) (cap : ∀ n, Cap (times T) volume (lift f (v n)) A)
+    (tail : ∀ n, 0 < n → ∀ᵐ t ∂volume.restrict (Ioc 0 T), levelEnergy f v n t ≤
+      ∫ r in Ioc t T, budget γ f a v n r) :
+    ∀ n, 0 < n → ∀ᵐ t ∂times T, v n t =ᵐ[law n (f t).prob] 0 :=
+  vanish_of_growth (interaction_control h info mom tp).1 (fun _ _ => Real.sqrt_nonneg _) sp cap tail
 
 theorem vanish_of_approximation (h : SmoothSolution γ M f a) (info : FiniteFisher γ (f 0))
     (mom : HighMoment γ (f 0)) (tp : 0 < T)

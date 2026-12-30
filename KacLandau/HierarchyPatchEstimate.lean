@@ -28,9 +28,9 @@ theorem cap_bound (b : ∀ n, Cap (times T) volume (lift f (v n)) A) (n : ℕ) :
   rw [lift_mass] at ht
   exact ⟨integral_nonneg fun _ => sq_nonneg _,ht⟩
 
-theorem budget_integrable (b : ∀ n, Cap (times T) volume (lift f (v n)) A)
-    (l : IntegrableOn (interactionRate γ f a) (Ioc 0 T)) (n : ℕ) :
-    IntegrableOn (budget γ f a v n) (Ioc 0 T) := by
+theorem cost_integrable {Λ : ℝ → ℝ} (b : ∀ n, Cap (times T) volume (lift f (v n)) A)
+    (l : IntegrableOn Λ (Ioc 0 T)) (n : ℕ) :
+    IntegrableOn (growthCost Λ (levelEnergy f v) n) (Ioc 0 T) := by
   have m (r : ℕ) : AEStronglyMeasurable (levelEnergy f v r) (volume.restrict (Ioc 0 T)) := by
     rw [Measure.restrict_congr_set Ioc_ae_eq_Icc]
     exact (mass_meas (b r).meas).congr (ae_of_all _ (lift_mass f (v r)))
@@ -42,6 +42,10 @@ theorem budget_integrable (b : ∀ n, Cap (times T) volume (lift f (v n)) A)
     (mul_nonneg (by positivity) y.1))]
   exact add_le_add (mul_le_mul_of_nonneg_left x.2 (by positivity))
     (mul_le_mul_of_nonneg_left y.2 (by positivity))
+
+theorem budget_integrable (b : ∀ n, Cap (times T) volume (lift f (v n)) A)
+    (l : IntegrableOn (interactionRate γ f a) (Ioc 0 T)) (n : ℕ) :
+    IntegrableOn (budget γ f a v n) (Ioc 0 T) := cost_integrable b l n
 
 namespace Frame
 variable (F : Frame γ δ T f a v n m) (b : Fin m → ℝ → ℝ)
